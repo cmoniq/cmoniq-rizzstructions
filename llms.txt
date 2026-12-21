@@ -1,0 +1,16 @@
+# @cmoniq/cmoniq-rizzstructions
+
+> Your agent gets the exact rule, handbook, or skill it needs at the exact moment it applies — paced across full, brief, and nudge forms without bloating every turn.
+
+Conditional, event-driven instruction delivery, project handbooks (`develop` / `use` scopes), craft domains, focus profiles, and Playbook Studio UI across OpenCode, Claude Code, Codex, and Antigravity.
+
+## Documentation
+- [README](README.md): Overview, capabilities at a glance, quick start, and Cmoniq companions.
+- [Quickstart](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, starter packs, target routing, and Studio UI.
+- [Technical Reference](docs/reference.md): Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, target identification, rizzplays, and focus profiles.
+
+## Bundled Agent Skills
+- [install-rizzstructions](skills/install-rizzstructions/SKILL.md): Agent procedure for install, `init`, `doctor`, `update`, and `uninstall`.
+- [use-rizzstructions](skills/use-rizzstructions/SKILL.md): Agent procedure for managing reminders, project handbooks, domains, skills, and dry-run routing.
+- [enrich-an-adopted-skill](skills/enrich-an-adopted-skill/SKILL.md): Agent procedure for adopting a native skill file and giving it `brief`, `nudge`, `priority`, and `trigger`.
+- [Minimal consumer example](examples/minimal-consumer/README.md): Self-contained neutral workspace for cold-start verification.

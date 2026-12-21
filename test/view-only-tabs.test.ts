@@ -1,0 +1,166 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { startRizzstructionsUiServer } from "../src/index.js"
+import { renderReadOnlyTabs } from "../src/ui/read-only-view.js"
+import type { StudioSkill } from "../src/ui/skills.js"
+import type { TargetRegistry } from "../src/targets/types.js"
+
+/**
+ * The read-only variant of the editing tabs of the studio.
+ *
+ * A field that cannot be changed is still a field, and a page of fields cannot be
+ * scanned. The view-only studio therefore shows the editing tabs as plain text, and the
+ * forms of a prompt fold away behind a summary, so that a page of reminders can be read
+ * at a glance.
+ */
+
+/** The controls of the editing tabs: none of them may survive in the read-only variant. */
+const CONTROLS = ["<input", "<textarea", "<select", "<button"]
+
+const REGISTRY: TargetRegistry = {
+  general: {
+    alwaysSkills: ["follow-simons-conventions"],
+    reminders: [
+      {
+        id: "precise",
+        title: "PRECISE CHANGES",
+        enabled: true,
+        forms: { full: "Long precise rule.", brief: "Long precise rule.", nudge: "Short precise." },
+      },
+    ],
+    conditionalInstructions: [
+      {
+        id: "stay-on-task",
+        label: "STAY ON TASK",
+        on: "prompt",
+        forms: { full: "Do not stray.", brief: "Do not stray.", nudge: "Stay on task." },
+      },
+    ],
+  },
+  targets: {
+    board: {
+      colour: "error",
+      description: "The board of the grove.",
+      match: { hosts: ["192.0.2.10"] },
+      scopes: {
+        develop: {
+          rules: "targets/board/AGENTS.md",
+          conditionalInstructions: [
+            {
+              id: "watch-the-board",
+              label: "Watch the board",
+              on: "prompt",
+              forms: { full: "Watch it.", brief: "Watch it.", nudge: "Watch." },
+            },
+          ],
+        },
+      },
+    },
+  },
+  domains: {
+    grove: { description: "The grove of the board." },
+  },
+}
+
+const SKILL: StudioSkill = {
+  id: "follow-simons-conventions",
+  scope: { kind: "general" },
+  alsoIn: [],
+  path: "skills/follow-simons-conventions/SKILL.md",
+  description: "The conventions of Simon.",
+  priority: "high",
+  triggers: [{ tools: ["bash"] }],
+  forms: {
+    full: { text: "Long form of the skill.", source: "body", tokens: 12 },
+    brief: { text: "Brief form of the skill.", source: "body", tokens: 4 },
+    nudge: { text: "Nudge form of the skill.", source: "body", tokens: 2 },
+  },
+  missingForms: [],
+  orphan: false,
+}
+
+/** The read-only tabs of a registry with a skill in it. */
+function readOnlyTabs() {
+  return renderReadOnlyTabs(REGISTRY, [SKILL])
+}
+
+test("the read-only tabs hold no control at all", () => {
+  const tabs = readOnlyTabs()
+  for (const [key, html] of Object.entries(tabs)) {
+    for (const control of CONTROLS) {
+      assert.equal(html.includes(control), false, `${key} holds ${control}`)
+    }
+  }
+})
+
+test("the read-only tabs show the rules as text", () => {
+  const tabs = readOnlyTabs()
+  assert.match(tabs.general, /PRECISE CHANGES/)
+  assert.match(tabs.general, /follow-simons-conventions/)
+  assert.match(tabs.general, /Do not stray\./)
+  assert.match(tabs.targets, /The board of the grove\./)
+  assert.match(tabs.targets, /targets\/board\/AGENTS\.md/)
+  assert.match(tabs.targets, /Watch the board/)
+  assert.match(tabs.domains, /The grove of the board\./)
+  assert.match(tabs.skills, /The conventions of Simon\./)
+  assert.match(tabs.skills, /Long form of the skill\./)
+})
+
+test("the forms of a prompt fold away", () => {
+  const tabs = readOnlyTabs()
+  assert.match(tabs.general, /<details class="prompt-forms"><summary>Forms<\/summary>/)
+  // The text of the form sits inside the summary that folds it away.
+  const details = /<details class="prompt-forms">([\s\S]*?)<\/details>/.exec(tabs.general)
+  assert.ok(details, "the general tab holds no folded forms")
+  assert.match(details[1], /Long precise rule\./)
+  assert.match(details[1], /Short precise\./)
+})
+
+/** The read-only tabs of a served page, as the page carries them. */
+function servedReadOnlyTabs(html: string): Record<string, string> {
+  const line = /const READ_ONLY_TABS = (.*);$/m.exec(html)
+  assert.ok(line, "the served page carries no read-only tabs")
+  return JSON.parse(line[1]) as Record<string, string>
+}
+
+test("the served view-only page carries the read-only tabs", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-read-only-tabs-"))
+  writeFileSync(join(dir, "targets.json"), JSON.stringify(REGISTRY, null, 2))
+
+  const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0, viewOnly: true })
+  try {
+    const html = await (await fetch(`${ui.url}/`)).text()
+    const tabs = servedReadOnlyTabs(html)
+    assert.deepEqual(Object.keys(tabs).sort(), ["domains", "general", "skills", "targets"])
+    for (const [key, tab] of Object.entries(tabs)) {
+      for (const control of CONTROLS) {
+        assert.equal(tab.includes(control), false, `${key} holds ${control}`)
+      }
+    }
+    assert.match(tabs.general, /PRECISE CHANGES/)
+  } finally {
+    await ui.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the normal studio keeps its editing controls", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-read-only-tabs-"))
+  writeFileSync(join(dir, "targets.json"), JSON.stringify(REGISTRY, null, 2))
+
+  const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
+  try {
+    const html = await (await fetch(`${ui.url}/`)).text()
+    // Without the mode there are no read-only tabs: the page draws the editing tabs
+    // itself, with their controls.
+    assert.deepEqual(servedReadOnlyTabs(html), {})
+    assert.match(html, /id="alwaysSkills"/)
+    assert.match(html, /id="saveBtn"/)
+  } finally {
+    await ui.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,36 @@
+{
+  "general": {
+    "description": "Baseline instructions active in every session.",
+    "reminders": [
+      {
+        "id": "breath-and-align",
+        "title": "BREATH & ALIGN",
+        "enabled": true,
+        "priority": "high",
+        "forms": {
+          "full": "Pause and breathe deeply before your next action. Check whether you are still aligned with every active instruction, request boundary, and verification requirement — and ask yourself what detail or obligation you might have forgotten.",
+          "brief": "Pause and check alignment with your active instructions. What detail might you have missed?",
+          "nudge": "Pause, breathe, and check alignment with your active instructions."
+        }
+      }
+    ]
+  },
+  "targets": {
+    "acme-api": {
+      "description": "Sample HTTP billing API service.",
+      "colour": "accent",
+      "rules": "targets/acme-api/AGENTS.md",
+      "rulesBrief": "Run npm test after edits, return structured JSON errors, and keep database migrations reversible.",
+      "rulesNudge": "Follow acme-api rules: npm test, structured JSON errors, reversible migrations.",
+      "match": {
+        "paths": [
+          "services/acme-api/"
+        ],
+        "keywords": [
+          "acme-api",
+          "billing endpoint"
+        ]
+      }
+    }
+  }
+}

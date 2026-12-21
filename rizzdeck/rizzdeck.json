@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "tool": "rizzstructions",
+  "version": "0.4.0",
+  "skills": [
+    {
+      "id": "use-rizzstructions",
+      "license": "FSL-1.1-ALv2",
+      "title": "Use rizzstructions",
+      "description": {
+        "base": "Inspect, test, validate, and manage rizzstructions playbooks (reminders, project handbooks/targets, craft domains, and skills) through the agent-first CLI with --json output."
+      },
+      "rizzplay": {
+        "priority": "normal",
+        "forms": {
+          "brief": "Use the rizzstructions CLI with --json to inspect, test, validate, and update reminders, domains, targets, and skills; all CLI writes share the Studio validation and atomic save path.",
+          "nudge": "Manage rizzstructions playbooks via CLI --json commands and validate before finishing."
+        },
+        "triggers": [
+          {
+            "promptMatches": "rizzstructions|targets\\.json|project handbook|craft domain|starter pack|instruction injection",
+            "pathContains": [
+              "targets.json",
+              "rizzstructions"
+            ]
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "overview",
+          "heading": "Overview",
+          "slices": [
+            {
+              "file": "slices/overview.md"
+            }
+          ]
+        },
+        {
+          "id": "playbook-discovery",
+          "heading": "Playbook Discovery",
+          "slices": [
+            {
+              "file": "slices/playbook-discovery.md"
+            }
+          ]
+        },
+        {
+          "id": "inspect-and-test-routing",
+          "heading": "1. Inspect and Test Routing",
+          "slices": [
+            {
+              "file": "slices/inspect-and-test-routing.md"
+            }
+          ]
+        },
+        {
+          "id": "manage-general-reminders",
+          "heading": "2. Manage General Reminders",
+          "slices": [
+            {
+              "file": "slices/manage-general-reminders.md"
+            }
+          ]
+        },
+        {
+          "id": "manage-craft-domains",
+          "heading": "3. Manage Craft Domains",
+          "slices": [
+            {
+              "file": "slices/manage-craft-domains.md"
+            }
+          ]
+        },
+        {
+          "id": "manage-project-handbooks-and-skills",
+          "heading": "4. Manage Project Handbooks (Targets) and Skills",
+          "slices": [
+            {
+              "file": "slices/manage-project-handbooks-and-skills.md"
+            }
+          ]
+        },
+        {
+          "id": "verification-checklist",
+          "heading": "5. Verification Checklist After Edits",
+          "slices": [
+            {
+              "file": "slices/verification-checklist.md"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "design-conditional-instructions",
+      "license": "FSL-1.1-ALv2",
+      "title": "Design conditional instructions",
+      "description": {
+        "base": "Discovers and authors just-in-time conditional instructions for project rizzdecks by mapping deterministic process steps, observable command outcomes, next-step follow-up actions, withdrawal conditions, and cmoniq-config gating. Use when designing or auditing a project's rizzdeck, workflow transitions, or conditional instructions in rizzstructions; not for managing general reminders or target routing."
+      },
+      "rizzplay": {
+        "always": false,
+        "priority": "normal",
+        "forms": {
+          "brief": "Map each stateful command and observable outcome to a narrow conditional instruction with followUpAction, an explicit until withdrawal condition, and cmoniq-config when-gating inside that project's rizzdeck.",
+          "nudge": "Turn deterministic process steps and outcomes into config-gated conditional instructions with explicit until withdrawal."
+        },
+        "triggers": [
+          {
+            "promptMatches": "conditional instruction|just-in-time|followUpAction|outputMatches|rizzdeck.*conditional|lifecycle.*instruction"
+          },
+          {
+            "pathContains": [
+              "rizzdeck/rizzdeck.json",
+              "rizzdeck/files/"
+            ]
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "when-and-why",
+          "heading": "1. Purpose and Project Fit",
+          "slices": [
+            {
+              "file": "slices/ci-when-and-why.md"
+            }
+          ]
+        },
+        {
+          "id": "discovery-procedure",
+          "heading": "2. Discover Conditional Instructions from State Transitions",
+          "slices": [
+            {
+              "file": "slices/ci-discovery-procedure.md"
+            }
+          ]
+        },
+        {
+          "id": "rizzdeck-and-config",
+          "heading": "3. Author in the Project Rizzdeck and Gate on `cmoniq-config`",
+          "slices": [
+            {
+              "file": "slices/ci-rizzdeck-and-config.md"
+            }
+          ]
+        },
+        {
+          "id": "pitfalls-and-verification",
+          "heading": "4. Pitfalls and Verification Loop",
+          "slices": [
+            {
+              "file": "slices/ci-pitfalls-and-check.md"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+/**
+ * The check of an installation of rizzstructions.
+ *
+ * The doctor reads the machine and answers what is ready and what is missing. Every check that
+ * fails names the way out: the exact command that makes the installation whole again.
+ */
+import { existsSync } from "node:fs"
+import { connect } from "node:net"
+import { dirname, join, resolve } from "node:path"
+import { inspectIdePlugins, detectInstalledIdes } from "@cmoniq/cmoniq-ide-adapter"
+import { defaultConfigDir } from "../config-dir.js"
+import { readServiceAddress } from "../service/address.js"
+import { cmoniqToolsPath, readCmoniqToolEntry } from "../service/cmoniq-tools.js"
+import { readTargetRegistry } from "../targets/registry.js"
+import { validateRegistryForSave } from "../targets/registry-validation.js"
+import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
+import { TOOL_NAME } from "./tools-registration.js"
+
+/** One check of the installation. */
+interface DoctorCheck {
+  /** The name of the check. */
+  readonly name: string
+  /** Whether the installation is ready for this check. */
+  readonly ok: boolean
+  /** What the check found. */
+  readonly detail: string
+  /** The command that makes the installation whole again. */
+  readonly remediation?: string
+}
+
+/** What the doctor found. */
+export interface DoctorResult {
+  /** Whether every check passed. */
+  readonly ok: boolean
+  /** The checks, in the order they ran. */
+  readonly checks: readonly DoctorCheck[]
+}
+
+/** What the doctor needs to know. */
+export interface DoctorOptions {
+  /** The folder of the playbook; the playbook of the machine when it is not given. */
+  readonly config?: string
+  /** The environment that names the folders of the machine. */
+  readonly env?: NodeJS.ProcessEnv
+}
+
+/** The package folder of a build, so that the doctor can name the command that builds it. */
+function packageDirOf(modulePath: string): string {
+  return resolve(dirname(modulePath), "..", "..")
+}
+
+/** Whether the service of the machine answers on its address. */
+async function serviceReachable(url: string, timeoutMs: number): Promise<boolean> {
+  let host: string
+  let port: number
+  try {
+    const parsed = new URL(url)
+    host = parsed.hostname
+    port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80))
+  } catch {
+    return false
+  }
+  return new Promise<boolean>((resolveReach) => {
+    const socket = connect({ host, port })
+    const finish = (reachable: boolean) => {
+      socket.destroy()
+      resolveReach(reachable)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once("connect", () => finish(true))
+    socket.once("timeout", () => finish(false))
+    socket.once("error", () => finish(false))
+  })
+}
+
+/** The check of the playbook: the folder, the registry of the playbook and its rules. */
+function checkPlaybook(configDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
+  const targetsPath = join(configDir, "targets.json")
+  if (!existsSync(targetsPath)) {
+    return {
+      name: "playbook",
+      ok: false,
+      detail: `no targets.json in ${configDir}`,
+      remediation: `rizzstructions init --yes --dir ${configDir}`,
+    }
+  }
+  const registry = readTargetRegistry(configDir)
+  if (!registry) {
+    return {
+      name: "playbook",
+      ok: false,
+      detail: `the targets.json in ${configDir} is not readable JSON`,
+      remediation: `rizzstructions init --yes --dir ${configDir} --force`,
+    }
+  }
+  const validation = validateRegistryForSave(registry, { env })
+  if (!validation.ok) {
+    return {
+      name: "playbook",
+      ok: false,
+      detail: `the targets.json in ${configDir} is not a valid registry: ${validation.error}`,
+      remediation: `rizzstructions init --yes --dir ${configDir} --force`,
+    }
+  }
+  return { name: "playbook", ok: true, detail: `the playbook of ${configDir} is valid` }
+}
+
+/** The check of the registry of the tools of the machine: the entry and the build it names. */
+function checkToolsRegistry(env: NodeJS.ProcessEnv): DoctorCheck {
+  const toolsPath = cmoniqToolsPath(env)
+  const entry = readCmoniqToolEntry(TOOL_NAME, env)
+  if (!entry) {
+    return {
+      name: "tools-registry",
+      ok: false,
+      detail: `${TOOL_NAME} is not registered in ${toolsPath}`,
+      remediation: "rizzstructions init --yes",
+    }
+  }
+  const hooks = Array.isArray(entry.ideHooks) ? entry.ideHooks : []
+  const first = hooks[0] as { entry?: unknown } | undefined
+  const modulePath = typeof first?.entry === "string" ? first.entry : ""
+  if (!modulePath) {
+    return {
+      name: "tools-registry",
+      ok: false,
+      detail: `the entry of ${TOOL_NAME} in ${toolsPath} names no build`,
+      remediation: "rizzstructions init --yes",
+    }
+  }
+  if (!existsSync(modulePath)) {
+    return {
+      name: "tools-registry",
+      ok: false,
+      detail: `the build ${modulePath} that ${toolsPath} names is not on disk`,
+      remediation: `npm --prefix ${packageDirOf(modulePath)} run build`,
+    }
+  }
+  return { name: "tools-registry", ok: true, detail: `${TOOL_NAME} is registered in ${toolsPath}` }
+}
+
+/** The check of the plugin slot of every IDE that is on the machine. */
+function checkIdeSlots(env: NodeJS.ProcessEnv): DoctorCheck[] {
+  const detected = detectInstalledIdes(env)
+  if (detected.length === 0) {
+    return [
+      {
+        name: "ide-slots",
+        ok: true,
+        detail: "no agentic IDE is installed on this machine",
+      },
+    ]
+  }
+  const inspection = inspectIdePlugins({ env, ides: [...detected] })
+  return inspection.slots.map((slot) => ({
+    name: `ide-slots:${slot.ide}`,
+    ok: slot.installed,
+    detail: slot.installed
+      ? `the plugin slot of ${slot.ide} is installed in ${slot.root}`
+      : `the plugin slot of ${slot.ide} is missing in ${slot.root}`,
+    remediation: slot.installed ? undefined : `rizzstructions init --yes --ide ${slot.ide}`,
+  }))
+}
+
+/** The check of the service of the machine: does it answer on its address. */
+async function checkService(env: NodeJS.ProcessEnv): Promise<DoctorCheck> {
+  const address = readServiceAddress(env)
+  if (!address) {
+    return {
+      name: "service",
+      ok: false,
+      detail: "no service of the machine announced itself",
+      remediation: "rizzstructions serve",
+    }
+  }
+  const reachable = await serviceReachable(address.url, 1000)
+  return {
+    name: "service",
+    ok: reachable,
+    detail: reachable
+      ? `the service of the machine answers on ${address.url}`
+      : `the service of the machine does not answer on ${address.url}`,
+    remediation: reachable ? undefined : "rizzstructions serve",
+  }
+}
+
+/**
+ * The check of the rizzplays of the governed tools: one line per tool.
+ *
+ * The check refreshes the rizzplays, so that a doctor that found a broken deck leaves the
+ * prompts of the other tools in step with their decks. A tool whose entry names no push
+ * function, or whose push function failed, keeps the rizzplay it has and is named here.
+ */
+async function checkRizzplays(env: NodeJS.ProcessEnv): Promise<DoctorCheck[]> {
+  let results: RizzplayRefreshResult[]
+  try {
+    results = await refreshRizzplays(env)
+  } catch (err) {
+    return [
+      {
+        name: "rizzplays",
+        ok: false,
+        detail: `the rizzplays cannot be written: ${err instanceof Error ? err.message : String(err)}`,
+        remediation: "rizzstructions rizzplays list --json",
+      },
+    ]
+  }
+
+  const byTool = new Map<string, RizzplayRefreshResult[]>()
+  for (const result of results) {
+    byTool.set(result.tool, [...(byTool.get(result.tool) ?? []), result])
+  }
+
+  return [...byTool.entries()].map(([tool, toolResults]) => {
+    const failed = toolResults.find((result) => result.status === "failed")
+    if (failed) {
+      return {
+        name: `rizzplays:${tool}`,
+        ok: false,
+        detail: `the rizzplay of ${tool} is not in step: ${failed.reason ?? "unknown reason"}`,
+        remediation: "rizzstructions rizzplays list --json",
+      }
+    }
+    const pushed = toolResults.some((result) => result.status === "pushed")
+    return {
+      name: `rizzplays:${tool}`,
+      ok: true,
+      detail: pushed
+        ? `the rizzplay of ${tool} was written by the tool now`
+        : `the rizzplay of ${tool} is fresh`,
+    }
+  })
+}
+
+/** Check the installation of rizzstructions on the machine. */
+export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResult> {
+  const env = options.env ?? process.env
+  const configDir = options.config?.trim() || defaultConfigDir(env)
+  const checks: DoctorCheck[] = [
+    checkPlaybook(configDir, env),
+    checkToolsRegistry(env),
+    ...checkIdeSlots(env),
+    ...(await checkRizzplays(env)),
+    await checkService(env),
+  ]
+  return { ok: checks.every((check) => check.ok), checks }
+}

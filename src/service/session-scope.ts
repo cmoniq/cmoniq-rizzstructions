@@ -1,0 +1,70 @@
+import { readTargetRegistry } from "../targets/registry.js"
+import type { TargetIdentificationResult } from "../targets/types.js"
+import { contractSummaryOf, type IdentificationOutcome } from "./identification.js"
+import type { ServiceEventRequest } from "./protocol.js"
+import { identifiedSnapshot } from "./scope.js"
+
+/**
+ * How long a moment waits for the identification of the work before it answers without it.
+ *
+ * The model of the machine may take longer than the turn that waits for it: the turn answers
+ * with what the service knows already, and the identification that comes late belongs to the
+ * session from then on.
+ */
+const IDENTIFICATION_WAIT_MS = 400
+
+/**
+ * The reading of the request contract, as the model reads it.
+ *
+ * The service holds the state of the contract namespace, so the reading of the contract
+ * travels with the work into the question.
+ */
+export function contractReadingOf(state: unknown): string | undefined {
+  return contractSummaryOf(state)
+}
+
+/**
+ * The identification of the work of a session, as far as the moment that waits for it goes.
+ *
+ * The answer that comes late still belongs to the session: `onLateAnswer` publishes it. A
+ * failure of the publication never breaks the session — the scope arrives with the next turn.
+ */
+export async function identifyWithinTheMoment(
+  running: Promise<IdentificationOutcome | undefined> | undefined,
+  onLateAnswer: (identification: TargetIdentificationResult) => void,
+): Promise<IdentificationOutcome | undefined> {
+  if (!running) return undefined
+  void running
+    .then((outcome) => {
+      if (outcome?.ok) onLateAnswer(outcome.identification)
+    })
+    .catch(() => undefined)
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), IDENTIFICATION_WAIT_MS)
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([running, deadline])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * The scope the service identified for a session, published as the scope of the session.
+ *
+ * The program that publishes its own scope overwrites it — the program decides, and the
+ * service speaks for it.
+ */
+export function publishIdentifiedScope(
+  engine: { setState(key: string, namespace: string, value: unknown): void } | undefined,
+  key: string,
+  request: ServiceEventRequest,
+  identification: TargetIdentificationResult,
+  configDir: string,
+): void {
+  if (!engine) return
+  const registry = readTargetRegistry(request.configDir ?? configDir)
+  engine.setState(key, "target", identifiedSnapshot(registry, request, identification))
+}

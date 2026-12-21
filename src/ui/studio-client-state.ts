@@ -1,0 +1,64 @@
+/**
+ * The state of the studio in the browser.
+ *
+ * The fragment lives apart from the page because the page has a budget of lines and the client
+ * script grows with every view that is added. The CSRF token, the view-only flag and the
+ * read-only tabs belong to the request, so the page hands them in.
+ */
+export function studioClientState(csrfToken: string, viewOnly: boolean, readOnlyTabs: string): string {
+  return `const CSRF = ${JSON.stringify(csrfToken)};
+const VIEW_ONLY = ${JSON.stringify(viewOnly)};
+const READ_ONLY_TABS = ${readOnlyTabs};
+let state = { registry: { general: { alwaysSkills: [], reminders: [] }, targets: {}, domains: {} }, signals: {} };
+let activeTab = "general";
+let selectedTarget = null;
+let selectedDomain = null;
+let dirty = false;
+
+function markDirty() {
+  dirty = true;
+  document.getElementById("dirtyBadge").classList.add("dirty");
+}
+
+function showToast(msg, kind = "ok") {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast " + kind;
+  el.style.display = "block";
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function csvToList(s) {
+  return String(s || "").split(",").map(x => x.trim()).filter(Boolean);
+}
+
+function listToCsv(arr) {
+  return Array.isArray(arr) ? arr.join(", ") : "";
+}
+
+// The domains of the registry: the overlays that cross the projects.
+function domainIds() {
+  return Object.keys(state.registry.domains || {});
+}
+
+async function loadState() {
+  const res = await fetch("/api/state");
+  const data = await res.json();
+  state = data;
+  state.registry.general = state.registry.general || { alwaysSkills: [], reminders: [] };
+  state.registry.general.reminders = state.registry.general.reminders || [];
+  state.registry.targets = state.registry.targets || {};
+  state.registry.domains = state.registry.domains || {};
+  const ids = Object.keys(state.registry.targets);
+  if (!selectedTarget || !state.registry.targets[selectedTarget]) selectedTarget = ids[0] || null;
+  const domainIds = Object.keys(state.registry.domains);
+  if (!selectedDomain || !state.registry.domains[selectedDomain]) selectedDomain = domainIds[0] || null;
+  render();
+}
+`
+}

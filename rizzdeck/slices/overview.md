@@ -1,0 +1,1 @@
+Use this skill for everyday playbook authoring, routing diagnostics, and registry updates with `rizzstructions`. All CLI mutations share the exact same validation and atomic write path as `rizzstructions ui`.

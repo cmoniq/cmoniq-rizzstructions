@@ -1,0 +1,154 @@
+<!-- generated: public-kit.readme-header -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/lockup-light.svg" />
+    <img src="./assets/lockup-light.svg" alt="rizzstructions by Cmoniq — Just-in-time agent instructions, playbooks, and craft domains" width="740" height="110" />
+  </picture>
+</p>
+
+<p align="center"><strong>Your agent gets the exact rule, handbook, or skill it needs at the exact moment it applies — paced across full, brief, and nudge forms without bloating every turn.</strong></p>
+
+<p align="center">
+  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 20 · Multi-IDE · Playbook Studio" width="584" />
+</p>
+
+<p align="center">
+  <a href="docs/quickstart.md"><strong>Quickstart</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="docs/reference.md"><strong>Technical Reference</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="llms.txt"><strong><code>llms.txt</code> (For Agents)</strong></a>
+</p>
+<!-- /generated -->
+
+---
+
+**rizzstructions** (`@cmoniq/cmoniq-rizzstructions`) delivers conditional, event-driven reminders, project handbooks, craft domains, and skills across OpenCode, Claude Code, Codex, and Antigravity. Instead of dumping every rule into one static prompt, it matches the active repository, edited paths, hosts, and keywords deterministically and paces every instruction across `full`, `brief`, and `nudge` forms.
+
+<!-- generated: public-kit.readme-glance -->
+- **Why** — Right rule at the right moment · 3-form pacing (`full` / `brief` / `nudge`) · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
+- **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound → [gains](#better-with-cmoniq)
+- **Start** — `npm install -g @cmoniq/cmoniq-rizzstructions` then `rizzstructions packs` → [Get Started](#get-started)
+- **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
+<!-- /generated -->
+
+```text
+WITHOUT rizzstructions — static AGENTS.md either stays tiny or bloats every turn:
+  all project rules + all skills pasted upfront -> context burned on irrelevant instructions
+
+WITH rizzstructions — deterministic routing + attention-budgeted pacing:
+  1. match       Layer 0 explicit pin -> Layer 1 repo/path/host/keyword signals (<1 ms, zero LLM)
+  2. window      opens conditional instructions on trigger, closes cleanly at turn-end or until-condition
+  3. pace        delivers full on activation/compaction, then brief or nudge inside the attention budget
+  4. govern      compiles sibling rizzplays & selectively adopts native skills without touching IDE settings
+```
+
+<p align="center"><sub><em>Event-driven instruction routing, 3-form pacing, and additive multi-IDE delivery.</em></sub></p>
+
+## Why rizzstructions
+
+- **Right rule at the right moment** — routes project handbooks (`develop` and `use` scopes), craft domains, and triggered skills deterministically in under 1 ms with zero LLM calls on Layer 0/1.
+- **3-form pacing (`full` / `brief` / `nudge`)** — delivers the full text on activation, trigger match, or compaction, then steps down to `brief` or `nudge` under `budgeted` or `every-n` cadences.
+- **Zero-friction multi-IDE coexistence** — installs additive plugin slots for OpenCode, Claude Code, Codex, and Antigravity without modifying `opencode.json`, `~/.claude/settings.json`, or user-authored native skills.
+- **Selective `adopt` and Playbook Studio** — adopt any native `SKILL.md` or Cmoniq tool `rizzplay` into your playbook (`unadopt` restores standalone skills), validate via CLI, or inspect live context mix in `rizzstructions ui`.
+
+<!-- generated: public-kit.readme-companions -->
+## Better with Cmoniq
+
+rizzstructions runs on its own. Each tool below adds a gain when it runs next to it.
+
+<details>
+<summary><img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rattorney</strong> — Deliver rattorney's config-aware rizzplay and enforce task-focus abilities automatically in your IDE.</summary>
+
+rizzstructions refreshes rattorney's compiled rizzplay through rattorney's push hook whenever rattorney's config changes, serves request-contract instructions by phase, and binds active task focus profiles without standalone skill duplication.
+
+```bash
+npm install -g @cmoniq/cmoniq-rattorney
+rattorney init --yes
+```
+
+→ [github.com/cmoniq/cmoniq-rattorney](https://github.com/cmoniq/cmoniq-rattorney)
+
+</details>
+
+<details>
+<summary><img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ squirrelevant</strong> — Preserves context landmarks and recall pointers across compaction while superseded injections drop out.</summary>
+
+On compaction.before, rizzstructions emits one preservation directive naming active scopes, open anchors, and squirrelevant recall pointers, while every injected prompt carries an origin mark so squirrelevant cuts older copies cleanly.
+
+```bash
+npm install -g @cmoniq/cmoniq-squirrelevant
+squirrelevant init --yes
+```
+
+→ [github.com/cmoniq/cmoniq-squirrelevant](https://github.com/cmoniq/cmoniq-squirrelevant)
+
+</details>
+
+<details>
+<summary><img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ tracehound</strong> — Inspect every rule, handbook, and skill delivery event in one read-only cross-tool session timeline.</summary>
+
+rizzstructions logs structured cmon_session and cmon_trace records via cmon-logging so tracehound can trace why each prompt fired alongside sibling tool events.
+
+```bash
+npm install -g @cmoniq/cmoniq-tracehound
+tracehound install-skill
+```
+
+→ [github.com/cmoniq/cmoniq-tracehound](https://github.com/cmoniq/cmoniq-tracehound)
+
+</details>
+
+<sub>All Cmoniq tools: <a href="https://github.com/cmoniq">github.com/cmoniq</a></sub>
+<!-- /generated -->
+
+## Get Started
+
+Requires **Node.js >= 20**. Runs 100% locally — only `breath-and-align` is enabled by default; all craft domains and additional reminders are opt-in.
+
+```bash
+npm install -g @cmoniq/cmoniq-rizzstructions   # 1. Install the CLI and Studio UI
+rizzstructions packs                           # 2. Inspect available neutral starter packs
+rizzstructions init --yes                      # 3. Write playbook, registry entry, and IDE plugin slots
+rizzstructions doctor --json                   # 4. Verify playbook, registry, plugin slots, and service
+```
+
+> [!TIP]
+> Ready to add a project handbook, dry-run routing, adopt a skill, or open the Studio UI? See the **[5-Minute Quickstart](docs/quickstart.md)** for a copy-paste agent setup prompt and workflow recipes.
+
+## Interface Surface
+
+| Command | Purpose |
+| :--- | :--- |
+| `rizzstructions init` / `update` / `doctor` / `uninstall` | Additive lifecycle management for playbook, tool registry, and IDE plugin slots |
+| `rizzstructions packs` / `validate` | List neutral starter packs or validate `targets.json` and playbook files |
+| `rizzstructions reminder` / `domain` / `skill` / `targets` | Mutate and test reminders, craft domains, skills, and project handbooks (`--json`) |
+| `rizzstructions adopt` / `unadopt` | Adopt a native `SKILL.md` or Cmoniq tool's `rizzplay` (or restore standalone skills) |
+| `rizzstructions rizzplays list` / `show` | Inspect compiled read-only `rizzplay` entries from sibling tools |
+| `rizzstructions focus` / `mcp` | Declare active session abilities and expose the focus MCP server |
+| `rizzstructions hook` / `serve` / `trace` | Run hook evaluation, background daemon, or inspect delivery trace logs |
+| `rizzstructions ui` | Launch the optional local Playbook Studio and Live Context Mix viewer |
+
+<!-- generated: public-kit.readme-footer -->
+## Documentation
+
+| Document | What's Inside |
+| :--- | :--- |
+| **[Quickstart Guide](docs/quickstart.md)** | 5-minute install, copy-paste agent setup prompt, starter packs, target routing, and Studio UI |
+| **[Technical Reference](docs/reference.md)** | Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, target identification, rizzplays, and focus profiles |
+| **[`llms.txt`](llms.txt)** | Compact machine-friendly entry point for coding agents |
+
+## License
+
+> [!NOTE]
+> Licensed under **Functional Source License 1.1 (`FSL-1.1-ALv2`)** — 100% readable source running locally on your machine, free for personal and internal work use, converting automatically to Apache-2.0 two years after each release.
+
+---
+
+<p align="center">
+  <img src="./assets/cmoniq-wordmark.svg" alt="Cmoniq" height="24" />
+  <br />
+  <sub>Part of the <strong>Cmoniq</strong> modular AI-engineering toolset &middot; <code>@cmoniq/cmoniq-rizzstructions</code></sub>
+</p>
+<!-- /generated -->

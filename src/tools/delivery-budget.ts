@@ -1,0 +1,103 @@
+import { DEFAULT_PROMPT_BYTES, DEFAULT_TOOL_BYTES } from "../core/budget.js"
+import { contextSectionText } from "../core/context-sections.js"
+import { sortDeliveries } from "../service/delivery.js"
+import type { ServiceDelivery } from "../service/protocol.js"
+
+// Cadence governs how often a rule is due. This limit covers the combined text, including
+// anchors and separators, leaving room for the other tools sharing the host hook.
+const NOTICE_BYTES = 600
+const separator = "\n\n"
+const bytes = (text: string) => Buffer.byteLength(text, "utf8")
+
+export interface DeliveryBudgetLimits {
+  readonly promptBytes?: number
+  readonly toolBytes?: number
+}
+
+export function deliveryKey(id: string): string {
+  return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge)$/, "") : id
+}
+
+function alternatives(item: ServiceDelivery): ServiceDelivery[] {
+  const versions = [item]
+  if (!item.shorter || item.form === "withdrawal") return versions
+  for (const form of ["brief", "nudge"] as const) {
+    if (item.form === form) break
+    const body = item.shorter[form]
+    if (!body?.trim()) continue
+    const origin = deliveryKey(item.id)
+    const skill = origin !== item.id
+    const id = skill ? origin + ":" + form : item.id
+    const label = skill ? origin.slice(6) + " (" + form + " skill)" : item.label
+    const title = skill ? "SKILL: " + origin.slice(6) + " (" + form + ")" : label.toUpperCase()
+    const text = contextSectionText(origin, title, body)
+    if (bytes(text) < bytes(versions.at(-1)!.text)) versions.push({ ...item, id, label, form, text })
+  }
+  return versions
+}
+
+function notice(ids: string[], room: number): string {
+  if (!ids.length) return ""
+  const prefix = "Omitted (instruction budget): "
+  const names: string[] = []
+  for (const id of ids) {
+    if (bytes(prefix + [...names, id].join(", ") + " +" + ids.length) > room) break
+    names.push(id)
+  }
+  return prefix + names.join(", ") + (names.length < ids.length ? " +" + (ids.length - names.length) : "")
+}
+
+export function fitDeliveries(
+  items: readonly ServiceDelivery[],
+  event: string,
+  reports: string,
+  limits?: DeliveryBudgetLimits,
+) {
+  const limit = event.startsWith("tool.")
+    ? (limits?.toolBytes ?? DEFAULT_TOOL_BYTES)
+    : (limits?.promptBytes ?? DEFAULT_PROMPT_BYTES)
+  const seen = new Set<string>()
+  const ordered = sortDeliveries(items).filter(item => {
+    const key = deliveryKey(item.id)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const join = (list: ServiceDelivery[], ...extra: string[]) =>
+    [...list.map(item => item.text), ...extra].filter(Boolean).join(separator)
+  const original = join(ordered, reports)
+  const omitted: string[] = []
+  if (bytes(original) <= limit) return { fresh: ordered, context: original, omitted }
+
+  // First reserve the shortest complete form of each section, then spend remaining
+  // space on stronger forms in priority order. Never cut through a mark or a command.
+  const report = bytes(reports) <= NOTICE_BYTES ? reports : "Missing instruction reports exceed the hook budget."
+  const choices = ordered.map(alternatives)
+  const selected: ServiceDelivery[][] = []
+  let room = limit - bytes(report) - (report ? separator.length : 0) + separator.length
+  for (const versions of choices) {
+    const size = bytes(versions.at(-1)!.text) + separator.length
+    if (size > room) omitted.push(versions[0].id)
+    else {
+      room -= size
+      selected.push(versions)
+    }
+  }
+  // Reserve only the space needed for a notice. A burst that fits as nudges costs none.
+  const noticeLimit = Math.floor(limit / 4)
+  const summaryOf = () => notice(omitted.map(deliveryKey), noticeLimit)
+  while (selected.length && omitted.length && room < bytes(summaryOf()) + separator.length) {
+    const last = selected.pop()!
+    omitted.unshift(last[0].id)
+    room += bytes(last.at(-1)!.text) + separator.length
+  }
+  const summary = summaryOf()
+  if (summary) room -= bytes(summary) + separator.length
+  const fresh = selected.map(versions => {
+    const min = bytes(versions.at(-1)!.text)
+    const best = versions.find(item => bytes(item.text) - min <= room)!
+    room -= bytes(best.text) - min
+    return best
+  })
+  return { fresh, omitted, context: join(fresh, report, summary) }
+}

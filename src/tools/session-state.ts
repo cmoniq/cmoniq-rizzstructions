@@ -1,0 +1,74 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { hostStateDir } from "../config-dir.js"
+
+/** The state of a session of an agentic IDE. */
+export interface SessionState {
+  /** The turn the injected conditional instructions belong to: the prompt id, or a hash of the prompt. */
+  turnKey: string
+  /** The prompt of the turn — tool calls and compactions are matched against it. */
+  prompt: string
+  /** The working directory of the session — the rules count it like a touched path. */
+  cwd: string
+  /** The ids of the conditional instructions spoken in this turn. */
+  injected: string[]
+  /** How often each conditional instruction was spoken in the session. */
+  counts: Record<string, number>
+  /** The reports the session already told: they speak once per session. */
+  told: string[]
+}
+
+/**
+ * The file that holds the state of a session of an agentic IDE.
+ *
+ * The env of the tool decides where the state lies: the tool runs inside the process of the
+ * host, and a sandbox of a test must not write into the state of the machine.
+ */
+function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): string {
+  return join(hostStateDir(ide, env), `${sessionId.replace(/[^a-zA-Z0-9._-]/g, "_")}.json`)
+}
+
+function emptyState(): SessionState {
+  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [] }
+}
+
+/** The state of a session — an empty one when nothing is known about it. */
+export function readSessionState(ide: string, sessionId: string, env: NodeJS.ProcessEnv): SessionState {
+  try {
+    const parsed = JSON.parse(readFileSync(statePath(ide, sessionId, env), "utf8")) as Partial<SessionState>
+    return {
+      turnKey: typeof parsed.turnKey === "string" ? parsed.turnKey : "",
+      prompt: typeof parsed.prompt === "string" ? parsed.prompt : "",
+      cwd: typeof parsed.cwd === "string" ? parsed.cwd : "",
+      injected: Array.isArray(parsed.injected)
+        ? parsed.injected.filter((id): id is string => typeof id === "string")
+        : [],
+      counts: parsed.counts && typeof parsed.counts === "object" ? parsed.counts : {},
+      told: Array.isArray(parsed.told)
+        ? parsed.told.filter((id): id is string => typeof id === "string")
+        : [],
+    }
+  } catch {
+    return emptyState()
+  }
+}
+
+/** Write the state of a session — a failure costs a repeated conditional instruction, never a tool call. */
+export function writeSessionState(
+  ide: string,
+  sessionId: string,
+  state: SessionState,
+  env: NodeJS.ProcessEnv,
+): void {
+  try {
+    mkdirSync(hostStateDir(ide, env), { recursive: true })
+    writeFileSync(statePath(ide, sessionId, env), JSON.stringify(state, null, 2))
+  } catch {
+    // The state is an optimization of the delivery, not a part of the evaluation.
+  }
+}
+
+/** Forget the state of a session — the session that is gone keeps nothing. */
+export function forgetSessionState(ide: string, sessionId: string, env: NodeJS.ProcessEnv): void {
+  rmSync(statePath(ide, sessionId, env), { force: true })
+}

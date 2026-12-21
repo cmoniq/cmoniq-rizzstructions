@@ -1,0 +1,102 @@
+---
+name: "use-rizzstructions"
+description: "Inspect, test, validate, and manage rizzstructions playbooks (reminders, project handbooks/targets, craft domains, and skills) through the agent-first CLI with --json output."
+license: "FSL-1.1-ALv2"
+---
+
+# Use rizzstructions
+
+## Overview
+
+Use this skill for everyday playbook authoring, routing diagnostics, and registry updates with `rizzstructions`. All CLI mutations share the exact same validation and atomic write path as `rizzstructions ui`.
+
+## Playbook Discovery
+
+Commands resolve the playbook directory in this order:
+1. `--config <dir>`
+2. `$RIZZSTRUCTIONS_CONFIG_DIR`
+3. `~/.config/rizzstructions` (when it contains `targets.json`)
+4. `~/.config/opencode`
+
+Always pass `--json` on read/mutation commands to receive machine-readable JSON on stdout while keeping human notes on stderr.
+
+## 1. Inspect and Test Routing
+
+```bash
+# List registered project handbooks
+rizzstructions targets list --json
+
+# Describe one handbook
+rizzstructions targets describe <id> --json
+
+# Dry-run deterministic routing for a prompt, edited path, or repo name
+rizzstructions targets test --text "<prompt>" --path "<relative/path>" --repo "<repo>" --json
+
+# Validate targets.json (or a specific file with --file)
+rizzstructions validate --json
+
+# Inspect recent delivery traces
+rizzstructions trace --tail 20 --json
+```
+
+## 2. Manage General Reminders
+
+```bash
+rizzstructions reminder list --json
+rizzstructions reminder enable <id> --json
+rizzstructions reminder disable <id> --json
+rizzstructions reminder set <id> --stdin <<'JSON'
+{
+  "title": "SHORT TITLE",
+  "enabled": true,
+  "priority": "normal",
+  "forms": {
+    "full": "Full instruction text read once on entry.",
+    "brief": "Compressed instruction for mid-session reminders.",
+    "nudge": "One-line nudge."
+  }
+}
+JSON
+rizzstructions reminder remove <id> --json
+```
+
+`reminder enable <id>` activates an existing reminder or installs a starter pack reminder (such as `simplicity-first` or `delete-superseded-code`).
+
+## 3. Manage Craft Domains
+
+```bash
+rizzstructions domain list --json
+rizzstructions domain enable <id> --json
+rizzstructions domain disable <id> --json
+rizzstructions domain set <id> --stdin <<'JSON'
+{
+  "description": "Cross-project craft domain summary.",
+  "rules": "domains/<id>/AGENTS.md",
+  "rulesBrief": "Compressed rules.",
+  "rulesNudge": "Short nudge.",
+  "match": { "keywords": ["keyword-one", "keyword-two"] }
+}
+JSON
+rizzstructions domain remove <id> --json
+```
+
+`domain enable <id>` materializes starter craft domains (`general-development`, `testing-and-reliability`, `requirements-engineering`, `technical-writing`, `web-design`) together with their `AGENTS.md` rule files.
+
+## 4. Manage Project Handbooks (Targets) and Skills
+
+```bash
+# Upsert or remove a project handbook
+rizzstructions targets set <id> --stdin < target.json
+rizzstructions targets remove <id> --json
+
+# List, upsert (writes registry entry + skill body), or remove skills
+rizzstructions skill list --json
+rizzstructions skill set <id> --stdin < skill.json
+rizzstructions skill remove <id> --json
+```
+
+## 5. Verification Checklist After Edits
+
+1. Run `rizzstructions validate --json` and confirm `ok: true`.
+2. Run `rizzstructions targets test --text "..." --path "..." --json` to verify expected routing.
+3. For visual inspection without editing risk, launch `rizzstructions ui --view-only`.

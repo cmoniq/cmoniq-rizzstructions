@@ -1,0 +1,101 @@
+import { contextSectionText } from "../core/context-sections.js"
+import type { RizzstructionsEngine } from "../core/engine.js"
+import type { DeliverySink } from "../core/types.js"
+import { activeIdsOf, reasonsOf } from "./history-record.js"
+import { MOMENT_EVENTS } from "./moments.js"
+import type { ServiceDelivery, ServiceEventRequest, ServiceMoment, ServiceWithdrawal } from "./protocol.js"
+
+/**
+ * The sink of the engine: one way out, the transcript of the session.
+ *
+ * The service does not know how a program carries a prompt out; it hands the text over, and the
+ * adapter of the program writes it where the program reads it.
+ */
+const TRANSCRIPT_SINK: DeliverySink = { pushTranscript: () => {} }
+
+/** What one moment of a session produced. */
+export interface RegistryDeliveryGroup {
+  /** The moment that was evaluated. */
+  readonly moment: ServiceMoment
+  /** The instructions the moment delivered. */
+  readonly deliveries: ServiceDelivery[]
+  /** The prompts that left the session in the moment. */
+  readonly withdrawals: ServiceWithdrawal[]
+  /** The prompts that were active before the moment. */
+  readonly before: ReadonlySet<string>
+  /** The prompts that were active after the moment. */
+  readonly after: ReadonlySet<string>
+  /** The reason each delivered instruction spoke. */
+  readonly reasons: ReadonlyMap<string, string>
+}
+
+/**
+ * The instructions of the registry that are due for the moments of a session.
+ *
+ * The engine speaks for the session: the service that identified the session on its own
+ * published its scope before, so that the rules of the project handbook and of the craft
+ * domains travel with the transcript as well.
+ *
+ * The moments are kept apart, because the record of the history tells one step at a time: a
+ * view that watches a session sees which moment spoke, not only that something did.
+ */
+export async function registryDeliveries(
+  engine: RizzstructionsEngine,
+  key: string,
+  request: ServiceEventRequest,
+  payload: Record<string, unknown>,
+): Promise<{
+  readonly deliveries: ServiceDelivery[]
+  readonly withdrawals: ServiceWithdrawal[]
+  readonly groups: RegistryDeliveryGroup[]
+}> {
+  const deliveries: ServiceDelivery[] = []
+  const withdrawals: ServiceWithdrawal[] = []
+  const groups: RegistryDeliveryGroup[] = []
+  for (const moment of request.moments) {
+    const mapping = MOMENT_EVENTS[moment]
+    if (!mapping) continue
+    const before = activeIdsOf(engine, key)
+    const traceBefore = engine.getTrace(key).length
+    const groupDeliveries: ServiceDelivery[] = []
+    const groupWithdrawals: ServiceWithdrawal[] = []
+    for (const event of mapping.canonical) {
+      const delivered = await engine.evaluate(key, event, payload, TRANSCRIPT_SINK)
+      for (const instruction of delivered) {
+        // The engine does not carry the priority of a rule in its answer: the rules of the
+        // session do.
+        const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
+        const delivery: ServiceDelivery = {
+          id: instruction.ruleId,
+          owner: instruction.owner,
+          label: instruction.label,
+          form: instruction.form,
+          shorter: instruction.shorter,
+          text: contextSectionText(instruction.ruleId, instruction.label.toUpperCase(), instruction.text),
+          ...(rule?.priority ? { priority: rule.priority } : {}),
+          ...(rule?.scope ? { scope: rule.scope } : {}),
+        }
+        groupDeliveries.push(delivery)
+        deliveries.push(delivery)
+        if (instruction.form === "withdrawal") {
+          // The prompt left the session: the notice travels with the transcript, the report
+          // tells the developer that it cannot be taken out of it again.
+          const withdrawal: ServiceWithdrawal = { id: instruction.ruleId, owner: instruction.owner, text: instruction.text, reason: "not-belonging" }
+          groupWithdrawals.push(withdrawal)
+          withdrawals.push(withdrawal)
+        }
+      }
+    }
+    const trace = engine.getTrace(key)
+    const fresh = trace.length >= traceBefore ? trace.slice(traceBefore) : trace
+    groups.push({
+      moment,
+      deliveries: groupDeliveries,
+      withdrawals: groupWithdrawals,
+      before,
+      after: activeIdsOf(engine, key),
+      reasons: reasonsOf(fresh),
+    })
+  }
+  return { deliveries, withdrawals, groups }
+}

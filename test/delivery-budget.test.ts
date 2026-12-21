@@ -1,0 +1,49 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { fitDeliveries, deliveryKey } from "../src/tools/delivery-budget.js"
+import { contextSectionText } from "../src/core/context-sections.js"
+import { parseContextSections, endAnchorText } from "../src/core/context-marks.js"
+import type { ServiceDelivery } from "../src/service/protocol.js"
+
+function section(id: string, priority: ServiceDelivery["priority"] = "normal"): ServiceDelivery {
+  return { id, priority, label: id, owner: "skills", form: "full",
+    text: contextSectionText(id, id, "🎯".repeat(4000)), shorter: { brief: "Do the check.", nudge: "Check." } }
+}
+
+test("TST-RIZ-047: simultaneous first deliveries keep current obligations and whole anchors", () => {
+  const items = Array.from({ length: 40 }, (_, i) => section("skill:fixture-" + i + ":full"))
+  const result = fitDeliveries([...items, section("accountability-card", "critical")], "prompt", "")
+  assert.ok(Buffer.byteLength(result.context) <= 5600)
+  assert.equal(result.fresh[0].id, "accountability-card")
+  assert.ok(result.fresh.length > 1)
+  assert.ok(result.context.includes("fixture-39"))
+  assert.equal(result.omitted.length + result.fresh.length, 41)
+  const sections = parseContextSections(result.context)
+  assert.equal(sections.length, result.fresh.length)
+  for (const item of sections) assert.ok(result.context.includes(endAnchorText(item.id)))
+})
+test("TST-RIZ-037: no partial oversized instruction and no false delivery", () => {
+  const item = { ...section("oversize"), shorter: undefined }
+  const result = fitDeliveries([item], "tool.after", "service unavailable")
+  assert.equal(result.fresh.length, 0)
+  assert.match(result.context, /oversize/)
+  assert.match(result.context, /service unavailable/)
+  assert.ok(Buffer.byteLength(result.context) <= 1800)
+})
+test("a skill is one instruction across forms, and a small section stays unchanged", () => {
+  const a = section("skill:one:full")
+  const b = { ...a, id: "skill:one:brief", form: "brief" as const }
+  assert.equal(deliveryKey(a.id), deliveryKey(b.id))
+  assert.equal(fitDeliveries([a,b], "tool.after", "").fresh.length, 1)
+  const small = { ...a, text: "Keep me" }
+  assert.equal(fitDeliveries([small], "prompt", "").context, small.text)
+})
+test("configured promptBytes and toolBytes override defaults so all instructions fit", () => {
+  const items = Array.from({ length: 10 }, (_, i) => section("skill:wide-" + i + ":full"))
+  const result = fitDeliveries(items, "prompt", "", { promptBytes: 250000, toolBytes: 100000 })
+  assert.equal(result.omitted.length, 0)
+  assert.equal(result.fresh.length, 10)
+  const toolResult = fitDeliveries([section("skill:wide-tool:full")], "tool.after", "", { toolBytes: 50000 })
+  assert.equal(toolResult.omitted.length, 0)
+  assert.equal(toolResult.fresh.length, 1)
+})

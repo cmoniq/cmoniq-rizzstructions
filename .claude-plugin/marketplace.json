@@ -1,0 +1,14 @@
+{
+  "name": "rizzstructions",
+  "description": "rizzstructions: conditional instructions for coding agents",
+  "owner": {
+    "name": "Simon"
+  },
+  "plugins": [
+    {
+      "name": "rizzstructions",
+      "source": "./hosts/claude-code",
+      "description": "Speaks the conditional instructions of your rizzstructions targets.json into Claude Code sessions."
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+<!-- generated: public-kit.docs-breadcrumb -->
+<p align="left">
+  <img src="../assets/icon.svg" alt="rizzstructions" width="28" height="28" align="absmiddle" />
+  &nbsp;&nbsp;
+  <a href="../README.md">README</a> &nbsp;/&nbsp; <a href="quickstart.md">Quickstart</a> &nbsp;/&nbsp; <strong>Technical Reference</strong> &nbsp;/&nbsp; <a href="../llms.txt"><code>llms.txt</code></a>
+</p>
+<!-- /generated -->
+
+# rizzstructions Technical Reference
+
+Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, 3-layer target identification, scopes, `rizzplay` governance, focus profiles, and Studio UI for `@cmoniq/cmoniq-rizzstructions`.
+
+<!-- generated: public-kit.reference-jump -->
+> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model, Cadences & Activation Windows](#prompt-model-cadences--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Delivery Across IDEs](#delivery-across-ides)
+<!-- /generated -->
+
+---
+
+## CLI Commands
+
+### Lifecycle & Setup
+
+| Command | Flags | Description |
+| :--- | :--- | :--- |
+| `rizzstructions init` | `--dir <path>`, `--packs <id1,id2>`, `--ide auto\|opencode\|claude-code\|antigravity\|codex\|none`, `--yes`, `--force`, `--json` | Write starter playbook, register in `~/.config/cmoniq/cmoniq-tools.json`, and install IDE plugin slots |
+| `rizzstructions update` | `--config <dir>`, `--json` | Re-apply IDE wiring and tools-registry entry without touching playbook files |
+| `rizzstructions doctor` | `--config <dir>`, `--json` | Verify playbook validity, registry entry, IDE plugin slots, and service health |
+| `rizzstructions uninstall` | `--remove-config`, `--config <dir>`, `--json` | Remove registry entry and plugin wiring (`--remove-config` also deletes playbook directory) |
+| `rizzstructions packs` | `--json` | Print the catalog of available neutral starter packs |
+| `rizzstructions version` | — | Print the CLI version |
+| `rizzstructions help` | — | Print full CLI usage |
+
+### Playbook & Governance
+
+Every registry command shares the validation and write path of Studio UI and prints JSON on `stdout` with `--json` (diagnostics stay on `stderr`).
+
+| Command | Flags | Description |
+| :--- | :--- | :--- |
+| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json` and referenced rule/skill files |
+| `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
+| `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
+| `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies |
+| `rizzstructions targets list\|test\|describe\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage project handbooks and dry-run routing (`test`) |
+| `rizzstructions adopt <path-to-SKILL.md>` | `--domain <id>`, `--target <id>`, `--brief <text>`, `--nudge <text>`, `--priority low\|normal\|high\|critical`, `--trigger <json>`, `--remove-native`, `--json` | Import a native `SKILL.md` into the playbook |
+| `rizzstructions adopt <tool>` | `--json` | Delegate a Cmoniq tool's skills to `rizzstructions` via its compiled `rizzplay` |
+| `rizzstructions unadopt <tool>` | `--ide auto\|<ide>[,<ide>]`, `--json` | Restore a Cmoniq tool's standalone native IDE skills |
+| `rizzstructions rizzplays list` | `--json` | List loaded compiled `rizzplay` files from sibling tools |
+| `rizzstructions rizzplays show <tool>` | `--surface tools+cli\|cli`, `--json` | Inspect a tool's compiled `rizzplay` entries |
+
+### Runtime, Focus & Studio
+
+| Command | Flags | Description |
+| :--- | :--- | :--- |
+| `rizzstructions focus` | `--session <id>`, `--abilities <name>` (repeatable), `--requests <id>` | Set active session focus abilities |
+| `rizzstructions mcp` | `--config <dir>` | Start the stdio MCP server exposing `focus_work` |
+| `rizzstructions hook` | `--event pre-tool\|post-tool\|prompt`, `--tool <name>`, `--path <file>`, `--command <line>`, `--prompt <text>`, `--repo <name>`, `--cwd <dir>`, `--config <dir>`, `--stdin`, `--json` | Evaluate conditional instructions for a single hook event |
+| `rizzstructions serve` | `--host <h>`, `--port <p>`, `--config <dir>` | Run the local HTTP hook/evaluation service |
+| `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--log <path>`, `--json` | Inspect recent delivery trace entries |
+| `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Live Context Mix) |
+
+---
+
+## Configuration Resolution
+
+Playbook rules load in strict precedence order:
+1. `--config <dir>`
+2. `$RIZZSTRUCTIONS_CONFIG_DIR`
+3. `~/.config/rizzstructions` (when it contains `targets.json`)
+4. `~/.config/opencode`
+
+Installed tools and single-owner skill governance (`governedBy: "self"` vs. `"rizzstructions"`) are tracked in `~/.config/cmoniq/cmoniq-tools.json` via `@cmoniq/cmoniq-config`.
+
+---
+
+## Prompt Model, Cadences & Activation Windows
+
+Every reminder, rule file, skill, and conditional instruction shares three forms:
+- **`full`** — complete instruction delivered on activation, trigger match, or compaction.
+- **`brief`** — compact mid-session reminder.
+- **`nudge`** — single-line hint when attention budget is tight.
+
+Unwritten weaker forms fall back cleanly to the next stronger form. Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
+- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) to choose `full`, `brief`, or `nudge`.
+- **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
+
+Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"turn-end"`, `"scope-end"`, or a matching condition.
+
+---
+
+## 3-Layer Target Identification & Scopes
+
+1. **Layer 0 (Explicit Pin):** `target <name>` or `develop <name>` in a user prompt (`confidence: 1.0`).
+2. **Layer 1 (Deterministic Signals):** Repository (`1.0`), file path (`0.90`), host/IP (`0.85`), and 2+ keyword matches (`0.55`) evaluated in under 1 ms with zero LLM calls, including live `pre-tool` drift detection.
+3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is tied; always fails open to deterministic layers on error.
+
+Each target supports two scopes plus cross-cutting craft domains:
+- **`develop`:** At most one active project handbook being worked on.
+- **`use`:** Zero or more usage manuals loaded alongside `develop` only when explicitly requested (`use <id>`) or matched by `scopes.use.match`.
+- **`domains`:** Cross-project craft domains (0..N active per session) and named `focusProfiles` validated against registered abilities and compiled `rizzplay` skills.
+
+---
+
+## Delivery Across IDEs
+
+The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files.
+
+<!-- generated: public-kit.docs-footer -->
+---
+
+<p align="center">
+  <a href="quickstart.md">&larr; Back to Quickstart</a> &nbsp;&middot;&nbsp; <a href="../README.md">README</a>
+  <br /><br />
+  <img src="../assets/cmoniq-wordmark.svg" alt="Cmoniq" height="20" />
+</p>
+<!-- /generated -->

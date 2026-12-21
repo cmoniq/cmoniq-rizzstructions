@@ -1,0 +1,158 @@
+import type { RizzstructionsEngine } from "../core/engine.js"
+import { estimateTokens } from "../core/prompt.js"
+import type { TargetSessionSnapshot } from "../targets/types.js"
+import {
+  emptyScopes,
+  type InjectionActivePrompt,
+  type InjectionDelivery,
+  type InjectionFillRatio,
+  type InjectionForm,
+  type InjectionReason,
+  type InjectionScopes,
+  type InjectionTransition,
+} from "./history-protocol.js"
+import type { ServiceDelivery, ServiceMoment } from "./protocol.js"
+
+/**
+ * The record of a step, read out of the state of the engine.
+ *
+ * The engine knows which prompts are active, which of them came and went, and which form of
+ * which prompt was delivered. The record turns that state into the neutral shape that every
+ * interface reads, so that no interface has to know how the engine works.
+ */
+
+/** The reasons a delivery can have, as the engine names them. */
+const REASONS: readonly InjectionReason[] = ["activation", "trigger", "compaction", "budget", "every-n"]
+
+/** The ids of the prompts that are active in a session. */
+export function activeIdsOf(engine: RizzstructionsEngine, key: string): Set<string> {
+  const snapshot = engine.exportSessions().find((entry) => entry.sessionID === key)
+  const ids = new Set<string>()
+  for (const [id, ledger] of snapshot?.rules ?? []) {
+    if (ledger.active) ids.add(id)
+  }
+  return ids
+}
+
+/** The prompts that are active in a session, with the budget they have earned. */
+export function activePromptsOf(engine: RizzstructionsEngine, key: string): InjectionActivePrompt[] {
+  const snapshot = engine.exportSessions().find((entry) => entry.sessionID === key)
+  const prompts: InjectionActivePrompt[] = []
+  for (const [id, ledger] of snapshot?.rules ?? []) {
+    if (!ledger.active) continue
+    const rule = engine.listRules().find((entry) => entry.id === id)
+    prompts.push({
+      id,
+      ...(rule?.scope ? { scope: rule.scope } : {}),
+      priority: rule?.priority ?? "normal",
+      cadence: rule?.cadence?.kind ?? "budgeted",
+      windowState: rule?.trigger ? "triggered" : "scope",
+      fillRatio: fillRatioOf(ledger.account, ledger.lengths),
+    })
+  }
+  return prompts
+}
+
+/**
+ * The prompts that came into the session or left it in a step.
+ *
+ * A prompt that came in belongs to its scope, unless it waits for a trigger — then the
+ * trigger is the reason. A prompt that left waited for its window until the window closed; a
+ * session that was deleted takes every prompt with it.
+ */
+export function transitionsOf(
+  engine: RizzstructionsEngine,
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>,
+  moment: ServiceMoment,
+): InjectionTransition[] {
+  const transitions: InjectionTransition[] = []
+  for (const id of after) {
+    if (before.has(id)) continue
+    const rule = engine.listRules().find((entry) => entry.id === id)
+    transitions.push({
+      id,
+      kind: "activated",
+      reason: rule?.trigger ? "trigger" : "scope",
+      ...(rule?.trigger?.followUpAction ? { followUpAction: rule.trigger.followUpAction } : {}),
+    })
+  }
+  const left = moment === "session-deleted" ? before : [...before].filter((id) => !after.has(id))
+  for (const id of left) {
+    const rule = engine.listRules().find((entry) => entry.id === id)
+    const reason =
+      moment === "session-deleted"
+        ? "session-deleted"
+        : rule?.until === "step-end"
+          ? "step-end"
+          : rule?.until === "turn-end"
+            ? "turn-end"
+            : "until"
+    transitions.push({ id, kind: "deactivated", reason })
+  }
+  return transitions
+}
+
+/** The instructions that were delivered, with the reason each of them spoke. */
+export function deliveriesOf(
+  deliveries: readonly ServiceDelivery[],
+  reasons: ReadonlyMap<string, string>,
+): InjectionDelivery[] {
+  return deliveries.map((delivery) => {
+    const form = formOf(delivery)
+    const reason = form === "notice" ? "withdrawal" : reasonOf(reasons.get(delivery.id))
+    return {
+      id: delivery.id,
+      ...(delivery.scope ? { scope: delivery.scope } : {}),
+      form,
+      reason,
+      tokens: estimateTokens(delivery.text),
+      text: delivery.text,
+    }
+  })
+}
+
+/** The scopes of a session: the project handbook, the usage manuals and the craft domains. */
+export function scopesOf(snapshot: TargetSessionSnapshot | undefined): InjectionScopes {
+  if (!snapshot) return emptyScopes()
+  return {
+    projectHandbooks: snapshot.handbooks,
+    usageManuals: (snapshot.useTargets ?? []).map((entry) => entry.id),
+    craftDomains: (snapshot.activeDomains ?? []).map((entry) => entry.id),
+  }
+}
+
+/** The reasons the engine gave for the deliveries of a step. */
+export function reasonsOf(trace: readonly { readonly action: string; readonly ruleId: string; readonly detail?: string }[]): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const entry of trace) {
+    if (entry.action !== "fired" || !entry.detail) continue
+    const reason = entry.detail.split(":")[1]
+    if (reason) reasons.set(entry.ruleId, reason)
+  }
+  return reasons
+}
+
+/** The form of a delivery, as the history tells it. */
+function formOf(delivery: ServiceDelivery): InjectionForm {
+  if (delivery.form === "withdrawal") return "notice"
+  return delivery.form ?? "full"
+}
+
+/** The reason of a delivery, when the engine named one. */
+function reasonOf(reason: string | undefined): InjectionReason {
+  return REASONS.find((entry) => entry === reason) ?? "activation"
+}
+
+/** How much of the budget a prompt has earned, per form. */
+function fillRatioOf(
+  account: { full: number; brief: number; nudge: number },
+  lengths: { full: number; brief: number; nudge: number },
+): InjectionFillRatio {
+  const ratio = (earned: number, length: number): number => (length > 0 ? earned / length : 0)
+  return {
+    full: ratio(account.full, lengths.full),
+    brief: ratio(account.brief, lengths.brief),
+    nudge: ratio(account.nudge, lengths.nudge),
+  }
+}

@@ -1,0 +1,78 @@
+/**
+ * The studio server.
+ *
+ * The server serves the page, keeps the CSRF gate, answers the dry run of the project handbook
+ * and writes the playbook as a whole.
+ */
+import test from "node:test"
+import assert from "node:assert/strict"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
+import { BASE_REGISTRY } from "./ui-registry-double.js"
+
+test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets, and saves atomically", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-ui-"))
+  writeFileSync(join(dir, "targets.json"), JSON.stringify(BASE_REGISTRY, null, 2))
+
+  const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
+  try {
+    // 1. Serves HTML studio
+    const htmlRes = await fetch(`${ui.url}/`)
+    assert.equal(htmlRes.status, 200)
+    assert.match(await htmlRes.text(), /rizzstructions studio/)
+
+    // 2. Returns current state + auto-extracted signals
+    const stateRes = await fetch(`${ui.url}/api/state`)
+    const stateBody = (await stateRes.json()) as { registry: TargetRegistry; signals: Record<string, any> }
+    assert.equal(stateBody.registry.general?.reminders?.length, 2)
+    assert.equal(stateBody.signals.board.hosts.includes("192.0.2.10"), true)
+
+    // 3. Rejects POST without CSRF token
+    const badRes = await fetch(`${ui.url}/api/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ registry: BASE_REGISTRY }),
+    })
+    assert.equal(badRes.status, 403)
+
+    // 4. Dry-run target test works on draft registry
+    const testRes = await fetch(`${ui.url}/api/test-target`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
+      body: JSON.stringify({ registry: BASE_REGISTRY, text: "check 192.0.2.10" }),
+    })
+    const testBody = (await testRes.json()) as {
+      handbooks: Array<{ id: string; role: string; score: number; reasons: string[] }>; competitors: Array<{ id: string; why: string }>
+      useTargets: Array<{ id: string }>
+    }
+    assert.deepEqual(testBody.handbooks.map((h) => [h.id, h.role]), [["board", "nested"]])
+    assert.deepEqual(testBody.competitors, [])
+    assert.deepEqual(testBody.useTargets, [])
+
+    // 5. Save persists edited reminders & target conditional instructions to targets.json
+    const updated: TargetRegistry = {
+      ...BASE_REGISTRY,
+      general: {
+        ...BASE_REGISTRY.general,
+        reminders: [
+          ...BASE_REGISTRY.general!.reminders!,
+          { id: "stay-on-task", title: "STAY ON TASK", enabled: true, forms: { full: "Do not stray.", brief: "Do not stray.", nudge: "Stay on task." } },
+        ],
+      },
+    }
+    const saveRes = await fetch(`${ui.url}/api/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
+      body: JSON.stringify({ registry: updated }),
+    })
+    assert.equal(saveRes.status, 200)
+    const savedOnDisk = JSON.parse(readFileSync(join(dir, "targets.json"), "utf8")) as TargetRegistry
+    assert.equal(savedOnDisk.general?.reminders?.length, 3)
+    assert.equal(savedOnDisk.general?.reminders?.[2]?.id, "stay-on-task")
+  } finally {
+    await ui.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

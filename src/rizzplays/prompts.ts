@@ -1,0 +1,125 @@
+/**
+ * The prompts of a rizzplay, as the prompts of a session.
+ *
+ * A rizzplay holds the prompts of a tool: its skills, its reminders and its conditional
+ * instructions. They reach the sessions as prompts of the engine, under the owner of the tool,
+ * so that the scheduler, the attention budget, the triggers and the studio treat them like any
+ * other prompt.
+ */
+import type { Rizzplay, RizzplayPrompt, RizzplaySkill } from "@cmoniq/cmoniq-rizzler"
+import { validatePromptForms, type PromptForms, type PromptTrigger } from "../core/prompt.js"
+import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
+
+/** The events a prompt of a deck speaks on when the deck names none. */
+const DEFAULT_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction"]
+
+/** The events a skill with a trigger speaks on: the work of the session answers to them. */
+const TRIGGERED_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction", "tool.before", "tool.after"]
+
+/** The cadence of a prompt that names none: the attention budget paces it. */
+const BUDGETED_CADENCE = { kind: "budgeted" } as const
+
+/**
+ * The id of a prompt of a tool.
+ *
+ * The tool and the kind are part of the id: two tools may name a prompt the same way, and the
+ * engine holds one prompt per id.
+ */
+function promptId(tool: string, kind: string, id: string): string {
+  return `rizzplay:${tool}:${kind}:${id}`
+}
+
+/** Whether the three forms of a prompt are there. */
+function hasForms(forms: PromptForms): boolean {
+  return validatePromptForms(forms).length === 0
+}
+
+/**
+ * The prompt of a reminder or of a conditional instruction of a deck.
+ *
+ * A prompt whose forms are incomplete cannot be delivered: the engine refuses such a prompt,
+ * and a broken rizzplay must not break the session of a user.
+ *
+ * The `when` of the deck is not read: the rizzplay was compiled against it, and a prompt whose
+ * condition does not hold is not in the rizzplay at all.
+ */
+function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): ConditionalInstruction | undefined {
+  if (!hasForms(prompt.forms)) return undefined
+  const trigger: PromptTrigger | undefined = prompt.trigger
+    ? { when: prompt.trigger.when, followUpAction: prompt.trigger.followUpAction }
+    : undefined
+  return {
+    id: promptId(tool, kind, prompt.id),
+    owner: tool,
+    governedBy: tool,
+    scope: `tool:${tool}`,
+    label: prompt.title,
+    ...(prompt.purpose !== undefined ? { purpose: prompt.purpose } : {}),
+    on: prompt.on ?? DEFAULT_EVENTS,
+    forms: prompt.forms,
+    priority: prompt.priority,
+    cadence: prompt.cadence ?? BUDGETED_CADENCE,
+    ...(trigger !== undefined ? { trigger } : {}),
+    ...(prompt.until !== undefined ? { until: prompt.until } : {}),
+  }
+}
+
+/**
+ * The prompt of a skill of a deck.
+ *
+ * A skill that is always needed speaks like a reminder. A skill that waits for its triggers
+ * opens its window when one of them answers to the work, so it speaks on the events that carry
+ * the work of the session.
+ *
+ * The priority of the deck is the priority of the prompt: the engine has no priority that
+ * changes with the work, so the priority of the compilation of the deck holds.
+ */
+function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction | undefined {
+  if (!hasForms(skill.forms)) return undefined
+  const triggered = !skill.always && skill.triggers.length > 0
+  const [first, ...rest] = skill.triggers
+  return {
+    id: promptId(tool, "skill", skill.id),
+    owner: tool,
+    governedBy: tool,
+    scope: `tool:${tool}`,
+    label: skill.title,
+    purpose: skill.description,
+    on: triggered ? TRIGGERED_EVENTS : DEFAULT_EVENTS,
+    forms: skill.forms,
+    priority: skill.priority,
+    cadence: BUDGETED_CADENCE,
+    ...(triggered
+      ? {
+          trigger: {
+            when: first,
+            any: rest.map((entry) => entry),
+            followUpAction: `Follow the skill "${skill.title}" of ${tool}.`,
+          },
+        }
+      : {}),
+  }
+}
+
+/**
+ * The prompts of a rizzplay, as the prompts of the engine.
+ *
+ * The prompts of a tool keep the shape of the reminders of the registry: the owner of the tool,
+ * the scope of the tool, and the mark that says which tool governs them.
+ */
+export function compileRizzplayPrompts(rizzplay: Rizzplay, tool: string): ConditionalInstruction[] {
+  const prompts: ConditionalInstruction[] = []
+  for (const skill of rizzplay.skills) {
+    const prompt = skillPrompt(skill, tool)
+    if (prompt) prompts.push(prompt)
+  }
+  for (const reminder of rizzplay.reminders) {
+    const prompt = deckPrompt(reminder, tool, "reminder")
+    if (prompt) prompts.push(prompt)
+  }
+  for (const instruction of rizzplay.conditionalInstructions) {
+    const prompt = deckPrompt(instruction, tool, "instruction")
+    if (prompt) prompts.push(prompt)
+  }
+  return prompts
+}

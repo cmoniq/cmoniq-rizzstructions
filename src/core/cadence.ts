@@ -1,0 +1,250 @@
+import {
+  PROMPT_FORM_KINDS,
+  PROMPT_PRIORITY_WEIGHTS,
+  everyNForm,
+  matchesPromptCondition,
+  matchesPromptTrigger,
+  type PromptCadence,
+  type PromptFacts,
+  type PromptFormKind,
+  type PromptPriority,
+} from "./prompt.js"
+import type { AttentionBudget } from "./budget.js"
+import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
+import type { InstructionContext, ConditionalInstruction, InstructionEvent } from "./types.js"
+
+/** Why a prompt speaks in a step. */
+export type CadenceReason = "activation" | "trigger" | "compaction" | "budget" | "every-n"
+
+/** The events that count as a step of a session: a prompt or a tool call. */
+const STEP_EVENTS = new Set<string>(["prompt", "tool.after"])
+
+/** Whether the event counts as a step of the session, which the cadence and the budget count. */
+export function isStepEvent(event: InstructionEvent): boolean {
+  return STEP_EVENTS.has(event)
+}
+
+/** The priority a prompt has when it says nothing about its priority. */
+export const DEFAULT_PRIORITY: PromptPriority = "normal"
+
+/** A prompt of a session that is active, with the weight it holds in the budget. */
+export interface ActivePrompt {
+  readonly id: string
+  readonly priority: PromptPriority
+}
+
+/** What the activation window of a prompt decides in one step. */
+export type Activation =
+  | { readonly kind: "quiet" }
+  | { readonly kind: "paced" }
+  | { readonly kind: "speak"; readonly reason: CadenceReason }
+
+/**
+ * The facts of the moment, as the conditions of a prompt read them.
+ *
+ * The prompt of the moment falls back to the prompt of the session: a moment that carries no
+ * prompt of its own — a tool call — still belongs to the work the session was asked to do,
+ * and a condition on the words of that work still answers to it.
+ */
+export function factsOf(ctx: InstructionContext, env: readonly string[]): PromptFacts {
+  const payload = ctx.payload as Record<string, unknown>
+  const contract = ctx.state<{ phase?: string }>("contract")
+  const scope = ctx.state<{ lastPrompt?: string }>("target")
+  return {
+    tool: typeof payload.tool === "string" ? payload.tool : undefined,
+    path: typeof payload.path === "string" ? payload.path : undefined,
+    command: typeof payload.command === "string" ? payload.command : undefined,
+    output: typeof payload.output === "string" ? payload.output : undefined,
+    prompt: typeof payload.text === "string" ? payload.text : scope?.lastPrompt,
+    contractPhase: contract?.phase,
+    env,
+  }
+}
+
+/** The prompts of the session that are active, with the weight they hold in the budget. */
+export function activePrompts(rules: Iterable<ConditionalInstruction>, rt: SessionRuntime): ActivePrompt[] {
+  const active: ActivePrompt[] = []
+  for (const instruction of rules) {
+    const ledger = rt.rules.get(instruction.id)
+    if (!ledger?.active) continue
+    active.push({ id: instruction.id, priority: instruction.priority ?? "normal" })
+  }
+  return active
+}
+
+/**
+ * The activation window of a prompt: does it speak now, and why.
+ *
+ * A prompt with a trigger starts inactive and waits for its condition; a prompt without one belongs
+ * to its scope for as long as the scope lasts. A prompt whose window is over does not come back.
+ */
+export function decideActivation(
+  instruction: ConditionalInstruction,
+  led: RuleSessionLedger,
+  rt: SessionRuntime,
+  facts: PromptFacts,
+): Activation {
+  if (led.expired) return { kind: "quiet" }
+  const triggered = instruction.trigger ? matchesPromptTrigger(instruction.trigger, facts) : false
+  if (!led.active) {
+    if (instruction.trigger && !triggered) return { kind: "quiet" }
+    led.active = true
+    led.activatedTurn = rt.turn
+    led.steps = 1
+    if (instruction.trigger) led.triggerTurn = rt.turn
+    return { kind: "speak", reason: "activation" }
+  }
+  if (instruction.trigger && triggered && led.triggerTurn !== rt.turn) {
+    led.triggerTurn = rt.turn
+    return { kind: "speak", reason: "trigger" }
+  }
+  return { kind: "paced" }
+}
+
+/**
+ * Whether the activation window of an active prompt is over.
+ *
+ * A prompt without an explicit window belongs to its scope until the scope ends; a prompt with a
+ * trigger may open a new window when the trigger matches again.
+ */
+export function windowClosed(
+  instruction: ConditionalInstruction,
+  led: RuleSessionLedger,
+  rt: SessionRuntime,
+  facts: PromptFacts,
+): boolean {
+  if (!instruction.until) return false
+  if (instruction.until === "step-end") return true
+  if (instruction.until === "turn-end") return rt.turn > led.activatedTurn
+  if (instruction.until === "scope-end") return false
+  return matchesPromptCondition(instruction.until, facts)
+}
+
+/**
+ * The credit every active prompt earns in one step.
+ *
+ * The credit of the step is shared by the weights of the priorities, and a form keeps at most the
+ * credit of one injection: a form that hoards the credit of many steps would spend the budget of
+ * many steps in one step.
+ */
+export function earnStep(
+  ledgers: Map<string, RuleSessionLedger>,
+  prompts: readonly ActivePrompt[],
+  budget: AttentionBudget,
+): void {
+  const totalWeight = prompts.reduce((sum, prompt) => sum + PROMPT_PRIORITY_WEIGHTS[prompt.priority], 0)
+  if (totalWeight <= 0) return
+  const perStepBudget = budget.tokensPerWindow / budget.windowSteps
+  for (const prompt of prompts) {
+    const ledger = ledgers.get(prompt.id)
+    if (!ledger) continue
+    const share = PROMPT_PRIORITY_WEIGHTS[prompt.priority] / totalWeight
+    const perStep = perStepBudget * share
+    for (const form of PROMPT_FORM_KINDS) {
+      const earned = Math.min(ledger.account[form] + perStep * budget.formSplit[form], ledger.lengths[form])
+      ledger.account[form] = earned
+    }
+  }
+}
+
+/** The strongest form the account of a prompt covers, or undefined when it covers none. */
+function affordableForm(ledger: RuleSessionLedger): PromptFormKind | undefined {
+  for (const form of PROMPT_FORM_KINDS) {
+    const length = ledger.lengths[form]
+    if (length <= 0) continue
+    if (ledger.account[form] >= length) return form
+  }
+  return undefined
+}
+
+/** Charge a delivered form against the account of the prompt. */
+export function chargeForm(ledger: RuleSessionLedger, form: PromptFormKind): void {
+  ledger.account[form] = Math.max(0, ledger.account[form] - ledger.lengths[form])
+}
+
+/**
+ * Empty the attention budget a prompt has earned.
+ *
+ * A compaction empties the context of the session: what the prompt has earned is gone with it,
+ * and the budget of the prompt starts over with the steps that follow.
+ */
+function resetCadenceBudget(ledger: RuleSessionLedger): void {
+  ledger.account.full = 0
+  ledger.account.brief = 0
+  ledger.account.nudge = 0
+}
+
+/**
+ * The budgets a compaction forgets.
+ *
+ * The summary dropped what the context held: the attention budget every prompt has earned is
+ * gone with it, and the steps that follow earn a new one.
+ */
+export function resetCompactionBudgets(rules: ReadonlyMap<string, RuleSessionLedger>): void {
+  for (const ledger of rules.values()) resetCadenceBudget(ledger)
+}
+
+/**
+ * The events a compaction speaks: the moment before the compaction and the moment after it.
+ *
+ * A compaction empties the context of the session, so both moments belong to it: the one
+ * before hands the summarizer its instructions, the one after restores the lean forms.
+ */
+export function isCompactionEvent(event: InstructionEvent): boolean {
+  return event === "compaction" || event === "compaction.before"
+}
+
+/**
+ * The form a compaction speaks.
+ *
+ * A compaction speaks the lean form of the prompts: the context that holds them is gone, and a
+ * burst of full forms would fill the fresh context with what it just lost. Only a critical
+ * prompt keeps its full form — its text is the one the session cannot work without.
+ */
+function compactionForm(priority: PromptPriority): {
+  readonly form: PromptFormKind
+  readonly reason: CadenceReason
+} {
+  return { form: priority === "critical" ? "full" : "brief", reason: "compaction" }
+}
+
+/**
+ * The form a rule speaks in a step.
+ *
+ * The activation window decides first — a prompt that must speak says the full form — then a
+ * compaction takes its lean form, then the cadence of the rule and the budget of the session
+ * decide what is left.
+ */
+export function formOf(
+  instruction: ConditionalInstruction,
+  led: RuleSessionLedger,
+  activation: Activation,
+  event: InstructionEvent,
+): { readonly form: PromptFormKind; readonly reason: CadenceReason } | undefined {
+  if (activation.kind === "speak") return { form: "full", reason: activation.reason }
+  const priority = instruction.priority ?? DEFAULT_PRIORITY
+  if (isCompactionEvent(event)) return compactionForm(priority)
+  const cadence = instruction.cadence ?? { kind: "budgeted" }
+  if (cadence.kind === "every-n") {
+    return everyNDecision(priority, cadence, led.steps)
+  }
+  const form = affordableForm(led)
+  return form ? { form, reason: "budget" } : undefined
+}
+
+/**
+ * The form an every-n prompt speaks in this step.
+ *
+ * The prompt speaks every n steps; the form it speaks in rises with the multiples of the interval
+ * that the priority of the prompt names.
+ */
+function everyNDecision(
+  priority: PromptPriority,
+  cadence: PromptCadence,
+  steps: number,
+): { readonly form: PromptFormKind; readonly reason: CadenceReason } | undefined {
+  if (cadence.kind !== "every-n") return undefined
+  const interval = Math.max(1, cadence.n)
+  if (steps % interval !== 0) return undefined
+  return { form: everyNForm(priority, steps / interval), reason: "every-n" }
+}

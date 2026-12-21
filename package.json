@@ -1,0 +1,58 @@
+{
+  "name": "@cmoniq/cmoniq-rizzstructions",
+  "version": "0.4.0",
+  "description": "Just-in-time agent instructions, playbooks, and craft domains",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmoniq/cmoniq-rizzstructions.git"
+  },
+  "homepage": "https://github.com/cmoniq/cmoniq-rizzstructions#readme",
+  "bugs": {
+    "url": "https://github.com/cmoniq/cmoniq-rizzstructions/issues"
+  },
+  "author": "Simon",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "rizzstructions": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "llms.txt",
+    "docs",
+    "assets",
+    "skills",
+    "rizzdeck",
+    "examples/minimal-consumer"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist/src dist/test && tsc && chmod +x dist/src/cli.js && node ../lib/publish_build.mjs .",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs --import ./dist/test/suite-setup.js dist/test/*.test.js; else node --test --test-concurrency=4 --import ./dist/test/suite-setup.js dist/test/*.test.js; fi",
+    "skills:compile": "rizzler compile rizzdeck --skills skills",
+    "skills:check": "rizzler compile rizzdeck --skills skills --check",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@cmoniq/cmoniq-config": "^0.2.0",
+    "@cmoniq/cmoniq-ide-adapter": "^0.2.0",
+    "@cmoniq/cmoniq-logging": "^0.3.0",
+    "@cmoniq/cmoniq-rizzler": "^0.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,288 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+import { pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
+
+/**
+ * The lifecycle commands of the command line.
+ *
+ * Every command answers with a result on the standard output and keeps its notes on the error
+ * output. With `--json` the result is a JSON document an agent can read.
+ */
+
+const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
+
+interface Sandbox {
+  readonly home: string
+  readonly env: NodeJS.ProcessEnv
+  readonly cleanup: () => void
+}
+
+/** A machine of its own for the command: the home, the configuration and the tools registry. */
+function sandbox(): Sandbox {
+  const home = mkdtempSync(join(tmpdir(), "rizz-lifecycle-"))
+  const config = join(home, ".config")
+  mkdirSync(config, { recursive: true })
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    XDG_CONFIG_HOME: config,
+    XDG_STATE_HOME: join(home, ".local", "state"),
+    CMONIQ_TOOLS_FILE: join(config, "cmoniq", "cmoniq-tools.json"),
+  }
+  return { home, env, cleanup: () => rmSync(home, { recursive: true, force: true }) }
+}
+
+function run(box: Sandbox, args: readonly string[]): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: box.env })
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+}
+
+test("packs prints the catalogue of the starter packs as a JSON document on stdout", () => {
+  const box = sandbox()
+  try {
+    const answer = run(box, ["packs", "--json"])
+
+    assert.equal(answer.status, 0)
+    const document = JSON.parse(answer.stdout) as { command: string; packs: { id: string }[] }
+    assert.equal(document.command, "packs")
+    assert.ok(document.packs.length > 0)
+    assert.ok(document.packs.some((pack) => pack.id === "breath-and-align"))
+    // The notes of the run stay on the error output.
+    assert.ok(answer.stderr.includes("breath-and-align"))
+    assert.doesNotMatch(answer.stdout, /breath-and-align \(reminder\)/)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("init refuses without --yes and names the command that installs it", () => {
+  const box = sandbox()
+  try {
+    const answer = run(box, ["init", "--json"])
+
+    assert.equal(answer.status, 1)
+    const document = JSON.parse(answer.stdout) as { ok: boolean; wayOut: string }
+    assert.equal(document.ok, false)
+    assert.match(document.wayOut, /^rizzstructions init --yes/)
+    assert.ok(answer.stderr.includes("REFUSED:"))
+    // Nothing was written.
+    assert.equal(existsSync(join(box.env.XDG_CONFIG_HOME as string, "rizzstructions")), false)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("init writes the playbook, registers the tool and installs the plugin slot of the IDE", () => {
+  const box = sandbox()
+  try {
+    const opencodeConfig = join(box.env.XDG_CONFIG_HOME as string, "opencode")
+    mkdirSync(opencodeConfig, { recursive: true })
+    const opencodeSettings = join(opencodeConfig, "opencode.json")
+    const claudeSettings = join(box.home, ".claude", "settings.json")
+    mkdirSync(join(box.home, ".claude"), { recursive: true })
+    writeFileSync(opencodeSettings, `${JSON.stringify({ model: "a-model" }, null, 2)}\n`, "utf8")
+    writeFileSync(claudeSettings, `${JSON.stringify({ theme: "dark" }, null, 2)}\n`, "utf8")
+
+    const answer = run(box, ["init", "--yes", "--ide", "opencode", "--json"])
+
+    assert.equal(answer.status, 0)
+    const document = JSON.parse(answer.stdout) as {
+      ok: boolean
+      playbookDir: string
+      toolsPath: string
+      ides: string[]
+    }
+    assert.equal(document.ok, true)
+    assert.deepEqual(document.ides, ["opencode"])
+
+    // The playbook of the starter is there.
+    assert.ok(existsSync(join(document.playbookDir, "targets.json")))
+
+    // The tool is registered in the registry of the tools of the machine.
+    const registry = JSON.parse(readFileSync(document.toolsPath, "utf8")) as {
+      tools: Record<string, { playbook?: string; ideHooks?: { id?: string; entry?: string; create?: string }[] }>
+    }
+    assert.equal(registry.tools.rizzstructions?.playbook, document.playbookDir)
+    assert.ok(registry.tools.rizzstructions?.ideHooks?.[0]?.entry)
+
+    // Both tools of rizzstructions answer the events of a session: the registry names them
+    // both, next to each other, so that the interface of the agentic IDEs loads them both.
+    const hooks = registry.tools.rizzstructions?.ideHooks ?? []
+    assert.deepEqual(
+      hooks.map((hook) => hook.create),
+      ["createRizzstructionsTool", "createProjectHandbooksTool"],
+    )
+    assert.deepEqual(
+      hooks.map((hook) => hook.id),
+      ["rizzstructions", "project-handbooks"],
+    )
+    // Both come from the same module: the build of rizzstructions itself.
+    assert.equal(hooks[0]?.entry, hooks[1]?.entry)
+
+    // The plugin slot of OpenCode is installed, where ide-adapter says it lives.
+    const slot = pluginSlotRoot("opencode", box.env)
+    assert.ok(existsSync(slot), "the plugin slot of OpenCode is missing")
+    assert.match(readFileSync(slot, "utf8"), /loadRegisteredIdeTools/)
+
+    // The settings of the IDE are the same as they were.
+    assert.match(readFileSync(opencodeSettings, "utf8"), /a-model/)
+    assert.match(readFileSync(claudeSettings, "utf8"), /dark/)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("init keeps an existing targets.json unless --force is given", () => {
+  const box = sandbox()
+  try {
+    const playbookDir = join(box.home, "playbook")
+    mkdirSync(playbookDir, { recursive: true })
+    const targetsPath = join(playbookDir, "targets.json")
+    writeFileSync(targetsPath, `${JSON.stringify({ general: { reminders: [] } }, null, 2)}\n`, "utf8")
+
+    const kept = run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--json"])
+    assert.equal(kept.status, 0)
+    assert.equal((JSON.parse(kept.stdout) as { targetsPreserved: boolean }).targetsPreserved, true)
+    assert.match(readFileSync(targetsPath, "utf8"), /"reminders": \[\]/)
+
+    const replaced = run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--force", "--json"])
+    assert.equal(replaced.status, 0)
+    assert.equal((JSON.parse(replaced.stdout) as { targetsPreserved: boolean }).targetsPreserved, false)
+    assert.match(readFileSync(targetsPath, "utf8"), /breath-and-align/)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("init makes the playbook ignore the generated files of the store", () => {
+  const box = sandbox()
+  try {
+    // The playbook of the machine lies in a git work tree: the store of the rizzplays is
+    // written into it, and the work of the developer must stay clean of it.
+    writeFileSync(join(box.env.XDG_CONFIG_HOME as string, ".git"), "gitdir: /nowhere\n", "utf8")
+
+    const answer = run(box, ["init", "--yes", "--ide", "none", "--json"])
+
+    assert.equal(answer.status, 0, answer.stderr)
+    const document = JSON.parse(answer.stdout) as { ok: boolean; playbookDir: string; ignored: boolean }
+    assert.equal(document.ok, true)
+    assert.equal(document.ignored, true, "the playbook ignores the generated files")
+    const ignore = readFileSync(join(document.playbookDir, ".gitignore"), "utf8")
+    assert.match(ignore, /^\.generated\/$/m)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("doctor reports every check of the installation with the way out of a missing one", () => {
+  const box = sandbox()
+  try {
+    const answer = run(box, ["doctor", "--json"])
+
+    assert.equal(answer.status, 1)
+    const document = JSON.parse(answer.stdout) as {
+      ok: boolean
+      checks: { name: string; ok: boolean; detail: string; remediation?: string }[]
+    }
+    assert.equal(document.ok, false)
+    const names = document.checks.map((check) => check.name)
+    assert.ok(names.includes("playbook"))
+    assert.ok(names.includes("tools-registry"))
+    assert.ok(names.includes("service"))
+    const playbook = document.checks.find((check) => check.name === "playbook")
+    assert.equal(playbook?.ok, false)
+    assert.match(playbook?.remediation ?? "", /rizzstructions init --yes/)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("doctor passes once the playbook and the registration of the tool are there", () => {
+  const box = sandbox()
+  try {
+    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+
+    const answer = run(box, ["doctor", "--json"])
+    const document = JSON.parse(answer.stdout) as {
+      checks: { name: string; ok: boolean }[]
+    }
+    const playbook = document.checks.find((check) => check.name === "playbook")
+    const tools = document.checks.find((check) => check.name === "tools-registry")
+    assert.equal(playbook?.ok, true)
+    assert.equal(tools?.ok, true)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("uninstall takes the entry of the tool out and keeps the other tools", () => {
+  const box = sandbox()
+  try {
+    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+
+    const registryPath = join(box.env.CMONIQ_TOOLS_FILE as string)
+    const registry = JSON.parse(readFileSync(registryPath, "utf8")) as {
+      tools: Record<string, unknown>
+    }
+    registry.tools["another-tool"] = { package: "@cmoniq/cmoniq-another" }
+    writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8")
+
+    // Both tools of rizzstructions were registered.
+    const hooks = (registry.tools.rizzstructions as { ideHooks?: { create?: string }[] }).ideHooks ?? []
+    assert.deepEqual(
+      hooks.map((hook) => hook.create),
+      ["createRizzstructionsTool", "createProjectHandbooksTool"],
+    )
+
+    const answer = run(box, ["uninstall", "--json"])
+
+    assert.equal(answer.status, 0)
+    const document = JSON.parse(answer.stdout) as { removed: boolean }
+    assert.equal(document.removed, true)
+    const after = JSON.parse(readFileSync(registryPath, "utf8")) as {
+      tools: Record<string, unknown>
+    }
+    // The entry of rizzstructions is gone: both of its tools are gone with it.
+    assert.equal(after.tools.rizzstructions, undefined)
+    assert.deepEqual(after.tools["another-tool"], { package: "@cmoniq/cmoniq-another" })
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("uninstall keeps the playbook unless --remove-config is given", () => {
+  const box = sandbox()
+  try {
+    const playbookDir = join(box.home, "playbook")
+    assert.equal(run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none"]).status, 0)
+    assert.ok(existsSync(join(playbookDir, "targets.json")))
+
+    const kept = run(box, ["uninstall", "--config", playbookDir, "--json"])
+    assert.equal(kept.status, 0)
+    assert.ok(existsSync(join(playbookDir, "targets.json")))
+
+    const removed = run(box, ["uninstall", "--config", playbookDir, "--remove-config", "--json"])
+    assert.equal(removed.status, 0)
+    assert.equal(existsSync(playbookDir), false)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("an IDE that does not exist is refused by its name", () => {
+  const box = sandbox()
+  try {
+    const answer = run(box, ["init", "--yes", "--ide", "vscode"])
+
+    assert.equal(answer.status, 1)
+    assert.ok(answer.stderr.includes('unknown IDE "vscode"'))
+    assert.ok(answer.stderr.includes("opencode, claude-code, antigravity"))
+  } finally {
+    box.cleanup()
+  }
+})
