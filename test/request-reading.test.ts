@@ -14,18 +14,33 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   const pushed: string[] = []
   const sink: DeliverySink = { pushTranscript: (text) => void pushed.push(text) }
 
-  // 1. Reading phase -> fires with four-ears fields and anti-filler rule.
+  // 1. Reading phase -> fires with four-ears fields, strict ear separation, and anti-filler rules.
   engine.setState("s1", "contract", { phase: "reading", isChatOnly: false })
   engine.noteUserPrompt("s1")
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1)
   assert.match(pushed[0]!, /Four-ears request reading/)
+  assert.match(pushed[0]!, /strict ear separation/)
+  assert.match(pushed[0]!, /NEVER summarize what the user asks for/)
   assert.match(pushed[0]!, /self-disclosure/)
+  assert.match(pushed[0]!, /wants X/)
   assert.match(pushed[0]!, /requested-action/)
   assert.match(pushed[0]!, /expected-result/)
   assert.match(pushed[0]!, /higher-goal/)
   assert.match(pushed[0]!, /neutral/)
   assert.match(pushed[0]!, /chat/)
+
+  // Brief form also carries the zero cross-field copying guidance.
+  const instr = createRequestReadingInstruction()
+  const rendered = instr.render?.({
+    sessionID: "s1",
+    event: "prompt",
+    state: () => ({ phase: "reading", isChatOnly: false }) as never,
+  } as never)
+  assert.ok(rendered && typeof rendered === "object" && "forms" in rendered)
+  assert.match(rendered.forms.brief ?? "", /ZERO cross-field copying/)
+  assert.match(rendered.forms.brief ?? "", /NEVER "user asks to\.\.\."/)
+  assert.match(rendered.forms.brief ?? "", /wants X/)
 
   // 2. Working phase -> stays silent (zero tokens once reading is recorded).
   pushed.length = 0

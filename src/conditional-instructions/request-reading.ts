@@ -20,12 +20,13 @@ export function renderRequestReading(snapshot: RequestReadingSnapshot | undefine
   if (snapshot.phase !== "reading") return undefined
 
   return [
-    "Four-ears request reading (before changing anything):",
-    "- Record your reading with `read_request` (or `rattorney request reading --session <id> --json '...'`).",
-    '- Message fields: `facts` (one prose string stating what the message says), plus optional `self-disclosure` (what it reveals about the user\'s state, priorities, or constraints) and `mood` (`[{"target","sentiment"}]` for real non-neutral tone only).',
-    '- Split into one `requests[]` entry per distinct deliverable (never merge two tasks): `title` (<= 65 chars), required non-empty `requested-action` and `expected-result`, plus optional `higher-goal` (broader purpose) and `ambiguity` (`{"text","verdict":"blocking"|"unimportant"}`).',
-    '- Omit optional fields (`self-disclosure`, `mood`, `higher-goal`, `ambiguity`) when not clearly observed — never write filler like "neutral" or "None.".',
-    '- For a pure question or read-only message with no task, use `chat` (e.g. `"no task - read-only"`) with `facts` instead of `requests`.',
+    "Four-ears request reading (before changing anything) — strict ear separation, NEVER copy the same info into multiple fields:",
+    "- Record with `read_request` (or `rattorney request reading --session <id> --json '...'`).",
+    '- `facts` (optional): ONLY objective situation, repo/system state, decisions, or constraints — NEVER summarize what the user asks for ("Simon asks to..." belongs in `requested-action`; omit `facts` on bare commands).',
+    '- `self-disclosure` (optional, human only): ONLY what the wording reveals about the speaker (values, standards, priorities, mental model) — NEVER re-list requested features as "User wants X".',
+    '- `mood` (optional, human only): `[{"target","sentiment"}]` with a short attitude/feeling label (`"frustrated"`, `"emphatic"`, `"appreciative"`, `"skeptical"`) — NEVER `"neutral"` filler and NEVER action desires like `"wants X"` (refused).',
+    '- `requests[]`: one entry per deliverable (never merge tasks) with `title` (<= 65 chars), concrete `requested-action` (what to do), distinct verifiable `expected-result` (proof when done), optional `higher-goal` (broader WHY beyond `expected-result`), and optional `ambiguity` (`{"text","verdict":"blocking"|"unimportant"}`, including factual misconceptions).',
+    '- Omit optional fields when not genuinely observed (never write filler like `"None."` or `"neutral"`). For pure read-only turns with no task, use `chat` (e.g. `"no task - read-only"`).',
   ].join("\n")
 }
 
@@ -65,9 +66,9 @@ export function createRequestReadingInstruction(opts?: {
         forms: {
           full: text,
           brief:
-            'Record a four-ears reading (`read_request` / `rattorney request reading`): `facts`, one `requests[]` entry per deliverable (required `requested-action` + `expected-result`, optional `higher-goal`/`ambiguity`), optional `self-disclosure`/`mood` only when genuinely observed (no "neutral"/"None." filler), or `chat` for read-only turns.',
+            'Record a four-ears reading (`read_request` / `rattorney request reading`) with ZERO cross-field copying: `facts` = objective state/decisions/constraints only (NEVER "user asks to...", omit on bare commands); `self-disclosure` = speaker values/priorities only (never a restated task list); `mood` = real attitude label (never "neutral"/"wants X"); `requests[]` = concrete `requested-action` + distinct verifiable `expected-result` + optional broader `higher-goal` / `ambiguity`; or `chat` for read-only turns.',
           nudge:
-            "Record your four-ears reading (`read_request` / `rattorney request reading`) before acting; omit optional fields rather than writing neutral filler.",
+            "Record a non-overlapping four-ears reading (`read_request` / `rattorney request reading`) before acting; keep each ear distinct and omit ungrounded optional fields.",
         },
         detail: "reading",
         summary: "Four-ears request reading cue (phase=reading).",
