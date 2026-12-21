@@ -1,6 +1,7 @@
 import { FOCUS_WORK_ARGUMENT_SCHEMA, FOCUS_WORK_DESCRIPTION, FOCUS_WORK_TOOL_NAME } from "@cmoniq/cmoniq-ide-adapter"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
+import { VERSION } from "../cli-help.js"
 import { setFocusOfSession } from "../tools/focus-command.js"
 
 /**
@@ -84,7 +85,7 @@ export function handleRizzstructionsMcpRequest(
       result: {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: {} },
-        serverInfo: { name: "rizzstructions", version: "0.1.0" },
+        serverInfo: { name: "rizzstructions", version: VERSION },
       },
     }
   }

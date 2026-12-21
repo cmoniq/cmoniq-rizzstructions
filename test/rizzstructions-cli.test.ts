@@ -1,7 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
+import { handleRizzstructionsMcpRequest } from "../src/mcp/focus-mcp-server.js"
 
 /**
  * The command line of rizzstructions — the levels of the tool.
@@ -100,4 +102,21 @@ test("TST-HRN-094: a word the level does not know is refused by its name", () =>
   assert.ok(unknownFlag.stderr.includes("at the level: rizzstructions hook"))
   assert.ok(unknownFlag.stderr.includes("flags of this level:"))
   assert.ok(unknownFlag.stderr.includes("--event"))
+})
+
+test("CLI version, help, and MCP initialize report the version from package.json", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
+
+  const versionResult = run(["version"])
+  assert.equal(versionResult.status, 0)
+  assert.equal(versionResult.stdout.trim(), pkg.version)
+
+  const helpResult = run(["help"])
+  assert.equal(helpResult.status, 0)
+  assert.ok(helpResult.stdout.startsWith(`rizzstructions ${pkg.version} `))
+
+  const init = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" })
+  const result = init?.result as { serverInfo?: { name: string; version: string } } | undefined
+  assert.equal(result?.serverInfo?.name, "rizzstructions")
+  assert.equal(result?.serverInfo?.version, pkg.version)
 })
