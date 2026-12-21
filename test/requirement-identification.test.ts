@@ -1,0 +1,281 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import {
+  RizzstructionsEngine,
+  compileServiceRules,
+  createRequirementIdentificationInstruction,
+  readOntology,
+  renderRequirementIdentification,
+  type ContractRequirementContext,
+  type DeliverySink,
+  type RequirementOpeningSnapshot,
+} from "../src/index.js"
+
+/**
+ * Proves TST-RIZ-077 — the system requirements whose proof this suite carries.
+ */
+
+/** The ontology of a workspace: the concepts and the words to avoid of its requirements. */
+function writeOntology(dir: string, concepts: readonly unknown[]): void {
+  mkdirSync(join(dir, ".reqcoon"), { recursive: true })
+  writeFileSync(join(dir, ".reqcoon", "ontology.json"), JSON.stringify({ version: 1, concepts }))
+}
+
+/** The concept of the ontology of the workspace of the tests. */
+const LANDING = {
+  id: "landing",
+  label: "Branch landing",
+  definition: "Integration of committed work from a worktree into its base branch.",
+  avoid: ["review-ready branch"],
+}
+
+/** The snapshot of the contract state of a session in the reading phase. */
+function snapshot(context?: ContractRequirementContext): RequirementOpeningSnapshot {
+  return {
+    phase: "reading",
+    isChatOnly: false,
+    requirements: {
+      registered: true,
+      searched: false,
+      projects: ["rizzstructions"],
+      ...(context ? { context } : {}),
+    },
+  }
+}
+
+/** The text the instruction delivers for a session in the reading phase. */
+async function delivered(workspace: string | undefined, state: RequirementOpeningSnapshot): Promise<string> {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [
+    createRequirementIdentificationInstruction({ workspace }),
+  ])
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (text) => void pushed.push(text) }
+  engine.setState("ses-1", "contract", state)
+  engine.noteUserPrompt("ses-1")
+  await engine.evaluate("ses-1", "prompt", {}, sink)
+  return pushed.join("\n")
+}
+
+test("without a requirement context the instruction asks for the search", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    writeOntology(dir, [LANDING])
+    const text = await delivered(dir, snapshot())
+    assert.match(text, /reqcoon search/, "the search is asked for")
+    assert.doesNotMatch(text, /SRQ-RIZ-075/, "no requirement is named")
+    assert.doesNotMatch(text, /Branch landing/, "no concept is named")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a fresh requirement context replaces the search with the governing requirements and the concepts of the ontology", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    writeOntology(dir, [LANDING])
+    const text = await delivered(
+      dir,
+      snapshot({
+        governing: [{ id: "SRQ-RIZ-075" }, { id: "SRQ-RAT-187" }],
+        concepts: ["landing"],
+        fresh: true,
+        changed: [],
+        source: "task",
+      }),
+    )
+    assert.match(text, /SRQ-RIZ-075/, "the governing requirement is named")
+    assert.match(text, /SRQ-RAT-187/, "every governing requirement is named")
+    assert.match(text, /Branch landing/, "the label of the concept is named")
+    assert.match(
+      text,
+      /Integration of committed work from a worktree into its base branch/,
+      "the definition of the concept is named",
+    )
+    assert.match(text, /review-ready branch/, "the word to avoid is named")
+    assert.doesNotMatch(text, /reqcoon search/, "the search is not asked for")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a requirement context that is not fresh names the changed requirements with the instruction to show them again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    writeOntology(dir, [LANDING])
+    const text = await delivered(
+      dir,
+      snapshot({
+        governing: [{ id: "SRQ-RIZ-075" }, { id: "SRQ-RAT-187" }],
+        concepts: ["landing"],
+        fresh: false,
+        changed: ["SRQ-RAT-187"],
+        source: "task",
+      }),
+    )
+    assert.match(text, /SRQ-RAT-187/, "the changed requirement is named")
+    assert.match(text, /reqcoon show/, "the instruction to show it again is given")
+    assert.match(text, /reqcoon search/, "the search is still asked for")
+    assert.doesNotMatch(text, /Branch landing/, "the concepts are not named")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the ontology of the workspace is read when the instruction is rendered", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    const instruction = createRequirementIdentificationInstruction({ workspace: dir })
+    const state = snapshot({
+      governing: [{ id: "SRQ-RIZ-075" }],
+      concepts: ["landing"],
+      fresh: true,
+      changed: [],
+      source: "task",
+    })
+    // The workspace holds no ontology yet: the instruction names the governing requirements alone.
+    const engine = new RizzstructionsEngine()
+    engine.replaceOwnerRules("request-contract", [instruction])
+    const pushed: string[] = []
+    const sink: DeliverySink = { pushTranscript: (text) => void pushed.push(text) }
+    engine.setState("ses-1", "contract", state)
+    engine.noteUserPrompt("ses-1")
+    await engine.evaluate("ses-1", "prompt", {}, sink)
+    assert.doesNotMatch(pushed.join("\n"), /Branch landing/, "the concept is not named yet")
+
+    // The ontology arrives: the next rendering names the concept.
+    writeOntology(dir, [LANDING])
+    pushed.length = 0
+    engine.noteUserPrompt("ses-1")
+    await engine.evaluate("ses-1", "prompt", {}, sink)
+    assert.match(pushed.join("\n"), /Branch landing/, "the concept is named")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the service reads the ontology of the workspace of the requirements", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    mkdirSync(join(dir, ".reqcoon", "projects"), { recursive: true })
+    writeOntology(dir, [LANDING])
+    const registry = join(dir, "cmoniq-tools.json")
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        version: 1,
+        tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } },
+      }),
+    )
+    const machine = { CMONIQ_TOOLS_FILE: registry, RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook") }
+    const rules = await compileServiceRules(undefined, dir, [], machine)
+    const instruction = rules.byOwner.get("request-contract")?.find(
+      (rule) => rule.id === "requirement-identification",
+    )
+    assert.ok(instruction, "the instruction of the requirements is compiled")
+    const rendered = await instruction.render?.({
+      sessionID: "ses-1",
+      event: "prompt",
+      payload: {},
+      turn: 1,
+      toolCalls: 0,
+      now: 0,
+      state: <T = unknown>() =>
+        snapshot({
+          governing: [{ id: "SRQ-RIZ-075" }],
+          concepts: ["landing"],
+          fresh: true,
+          changed: [],
+          source: "task",
+        }) as unknown as T,
+    })
+    assert.match(String(rendered?.forms.full), /Branch landing/, "the concept of the workspace is named")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the requirement identification speaks in the reading phase with reqcoon not registered in the registry of Cmoniq tools", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    mkdirSync(join(dir, ".reqcoon", "projects"), { recursive: true })
+    writeOntology(dir, [LANDING])
+    // The registry holds rattorney alone: reqcoon is not registered in it.
+    const registry = join(dir, "cmoniq-tools.json")
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        version: 1,
+        tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } },
+      }),
+    )
+    const machine = { CMONIQ_TOOLS_FILE: registry, RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook") }
+    const rules = await compileServiceRules(undefined, dir, [], machine)
+    const ids = (rules.byOwner.get("request-contract") ?? []).map((rule) => rule.id)
+    assert.ok(ids.includes("requirement-identification"), "the instruction of the requirements speaks")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a workspace without an ontology names the governing requirements alone", () => {
+  const text = renderRequirementIdentification(
+    snapshot({
+      governing: [{ id: "SRQ-RIZ-075" }],
+      concepts: ["landing"],
+      fresh: true,
+      changed: [],
+      source: "task",
+    }),
+  )
+  assert.match(String(text), /SRQ-RIZ-075/, "the governing requirement is named")
+  assert.doesNotMatch(String(text), /landing/, "the concept is not named")
+})
+
+test("an ontology that cannot be read holds no concept and refuses nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    mkdirSync(join(dir, ".reqcoon"), { recursive: true })
+    writeFileSync(join(dir, ".reqcoon", "ontology.json"), "{ not json")
+    const text = await delivered(
+      dir,
+      snapshot({
+        governing: [{ id: "SRQ-RIZ-075" }],
+        concepts: ["landing"],
+        fresh: true,
+        changed: [],
+        source: "task",
+      }),
+    )
+    assert.match(text, /SRQ-RIZ-075/, "the governing requirement is named")
+    assert.doesNotMatch(text, /landing/, "the concept of a broken file is not named")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a concept the ontology does not know is not named", () => {
+  const text = renderRequirementIdentification(
+    snapshot({
+      governing: [{ id: "SRQ-RIZ-075" }],
+      concepts: ["landing", "unknown-concept"],
+      fresh: true,
+      changed: [],
+      source: "task",
+    }),
+    readOntology(undefined),
+  )
+  assert.match(String(text), /SRQ-RIZ-075/, "the governing requirement is named")
+  assert.doesNotMatch(String(text), /unknown-concept/, "the unknown concept is not named")
+})
+
+test("a fresh context that names no requirement tells the agent to leave the list empty", () => {
+  const text = renderRequirementIdentification(
+    snapshot({ governing: [], concepts: [], fresh: true, changed: [], source: "task" }),
+  )
+  assert.match(String(text), /names no requirement/, "the empty context is named")
+  assert.doesNotMatch(String(text), /reqcoon search/, "the search is not asked for")
+})

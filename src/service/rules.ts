@@ -14,7 +14,7 @@ import { compileTargetInstructions } from "../targets/conditional-instructions.j
 import { compileGeneralReminderPrompts } from "../targets/reminders.js"
 import { compileRulePrompts } from "../targets/rules.js"
 import type { TargetRegistry } from "../targets/types.js"
-import { chainReport } from "./chain-report.js"
+import { chainReport, findReqcoonWorkspace } from "./chain-report.js"
 import { isCmoniqToolEnabled } from "./cmoniq-tools.js"
 import { readToolConfig } from "./tool-config.js"
 
@@ -85,9 +85,10 @@ export async function compileServiceRules(
       ...(requestsOn ? [createRequestReadingInstruction(), createResponseOpeningInstruction()] : []),
       // The instruction of the requirements speaks when reqcoon is registered and enabled: the
       // agent searches the requirements that govern the work and names them before the reading
-      // is recorded.
+      // is recorded. The ontology of the workspace of the requirements is read from that
+      // workspace - the one the report of the chain reads.
       ...(requestsOn && (reqcoonLookupOn || isCmoniqToolEnabled("reqcoon", env))
-        ? [createRequirementIdentificationInstruction()]
+        ? [createRequirementIdentificationInstruction({ workspace: findReqcoonWorkspace(configDir) })]
         : []),
       ...(offlineCacheOn ? [createOfflineModeInstruction()] : []),
       ...(requestsOn ? createAccountabilityInstructions({ owner: "request-contract" }) : []),
