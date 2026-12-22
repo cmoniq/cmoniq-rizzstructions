@@ -259,6 +259,7 @@ function runUninstallCommand(args: readonly string[], json: boolean): number {
       configRemoved: result.configRemoved,
       slotsRemoved: result.slotsRemoved,
       slotFilesRemoved: result.slotFilesRemoved,
+      skillsRemoved: result.skillsRemoved,
       slotsPreservedFor: result.slotsPreservedFor,
       unadopted: result.unadopted,
       kept: result.kept,

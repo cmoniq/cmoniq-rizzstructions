@@ -132,6 +132,21 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
     // The settings of the IDE are the same as they were.
     assert.match(readFileSync(opencodeSettings, "utf8"), /a-model/)
     assert.match(readFileSync(claudeSettings, "utf8"), /dark/)
+
+    // rizzstructions registered its own rizzdeck and delivered its own rizzplay into the store.
+    const selfEntry = registry.tools.rizzstructions as {
+      rizzdeck?: string
+      pushFunction?: { entry?: string; push?: string }
+    }
+    assert.ok(selfEntry.rizzdeck?.endsWith("rizzdeck"), "rizzstructions must record its own rizzdeck")
+    assert.equal(selfEntry.pushFunction?.push, "pushRizzstructionsRizzplay")
+    const selfRizzplay = join(document.playbookDir, ".generated", "rizzplays", "rizzstructions.json")
+    assert.ok(existsSync(selfRizzplay), "init must deliver rizzstructions' own rizzplay")
+
+    // Uninstall removes rizzstructions' own rizzplay cleanly alongside its registry entry.
+    const uninstalled = run(box, ["uninstall", "--json"])
+    assert.equal(uninstalled.status, 0, uninstalled.stderr)
+    assert.equal(existsSync(selfRizzplay), false, "uninstall must remove rizzstructions' own rizzplay")
   } finally {
     box.cleanup()
   }

@@ -14,6 +14,7 @@
  */
 import { type CmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import { deckOf, namedGovernor } from "@cmoniq/cmoniq-rizzler"
+import { TOOL_NAME } from "./tools-registration.js"
 
 export { deckOf, governorOf, namedGovernor, nativeSkillsOf } from "@cmoniq/cmoniq-rizzler"
 
@@ -26,6 +27,7 @@ export { deckOf, governorOf, namedGovernor, nativeSkillsOf } from "@cmoniq/cmoni
 export function adoptableTools(registry: CmoniqToolsRegistry): string[] {
   const names: string[] = []
   for (const [name, entry] of Object.entries(registry.tools)) {
+    if (name === TOOL_NAME) continue
     if (entry.enabled === false) continue
     if (deckOf(entry) === undefined) continue
     if (namedGovernor(entry) === "rizzstructions") continue

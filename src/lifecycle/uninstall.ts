@@ -10,6 +10,7 @@ import { defaultConfigDir } from "../config-dir.js"
 import { governedToolsOf } from "../rizzplays/governed-tools.js"
 import { cmoniqToolsPath, readCmoniqToolsRegistry, removeCmoniqToolEntry } from "../service/cmoniq-tools.js"
 import { installedIdes } from "./standalone-skills.js"
+import { removeRizzstructionsSkills } from "./self-skills.js"
 import { unadoptTool } from "./unadopt-tool.js"
 import { TOOL_NAME } from "./tools-registration.js"
 
@@ -37,6 +38,8 @@ export interface UninstallResult {
   readonly slotsRemoved: readonly string[]
   /** The managed plugin-slot files that were removed. */
   readonly slotFilesRemoved: readonly string[]
+  /** rizzstructions' own skill or rizzplay files removed via rizzler. */
+  readonly skillsRemoved: readonly string[]
   /** Other registered tools whose enabled IDE hooks kept the shared plugin slots in place. */
   readonly slotsPreservedFor: readonly string[]
   /** The tools that got their skills back before the tool was removed. */
@@ -57,6 +60,7 @@ function unadoptGovernedTools(env: NodeJS.ProcessEnv): { unadopted: string[]; ke
   }
   const ides = installedIdes(env)
   for (const tool of governedToolsOf(registry)) {
+    if (tool.name === TOOL_NAME) continue
     const outcome = unadoptTool(tool.name, ides, env)
     if (outcome.ok) {
       unadopted.push(tool.name)
@@ -92,6 +96,7 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   // The skills of the governed tools go back to the tools before the entry of rizzstructions is
   // taken out: the governor of a tool that names none is rizzstructions while it is registered.
   const governance = unadoptGovernedTools(env)
+  const skillsRemoved = removeRizzstructionsSkills(env).removed
   const removed = removeCmoniqToolEntry(TOOL_NAME, env)
   const slots = removeUnusedIdeSlots(env)
   const configDir = options.config?.trim() || defaultConfigDir(env)
@@ -107,6 +112,7 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
     configRemoved,
     slotsRemoved: slots.slotsRemoved,
     slotFilesRemoved: slots.slotFilesRemoved,
+    skillsRemoved,
     slotsPreservedFor: slots.slotsPreservedFor,
     unadopted: governance.unadopted,
     kept: governance.kept,

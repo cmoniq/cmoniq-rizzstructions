@@ -13,6 +13,7 @@ import { materializeStarterPlaybook } from "../starter/catalog.js"
 import { cmoniqToolsPath, readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "../service/cmoniq-tools.js"
 import { ignoreGeneratedFolders } from "./gitignore.js"
 import { idesOfSelection, type IdeSelection } from "./ide-selection.js"
+import { installRizzstructionsSkills } from "./self-skills.js"
 import { adoptableTools } from "./tool-governance.js"
 import { TOOL_NAME, rizzstructionsToolEntry } from "./tools-registration.js"
 
@@ -130,6 +131,10 @@ export function runInit(options: InitOptions = {}): InitOutcome {
   // ignores the generated files, so that they never reach a commit by accident.
   const ignored = ignoreGeneratedFolders([playbookDir, defaultConfigDir(env), defaultPlaybookDir(env)])
 
+  // Deliver rizzstructions' own bundled skills/rizzplay via rizzler (respecting --ide selection).
+  const selfSkills = installRizzstructionsSkills(env, [...ides])
+  const writtenFiles = [...starter.writtenFiles, ...(selfSkills?.written ?? []), ...(selfSkills?.rizzplays ?? [])]
+
   // The tools that could be adopted are read after the registration of rizzstructions: the
   // registry of the machine is the one the user reads.
   let adoptable: string[] = []
@@ -146,7 +151,7 @@ export function runInit(options: InitOptions = {}): InitOutcome {
       playbookDir,
       targetsPath,
       targetsPreserved: starter.targetsPreserved,
-      writtenFiles: starter.writtenFiles,
+      writtenFiles,
       unknownPacks: starter.unknownPacks,
       toolsPath,
       ides: installed.slots.map((slot) => slot.ide),

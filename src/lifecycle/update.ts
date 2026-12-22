@@ -25,6 +25,7 @@ import {
 import { defaultConfigDir } from "../config-dir.js"
 import { cmoniqToolsPath, readCmoniqToolEntry, upsertCmoniqToolEntry } from "../service/cmoniq-tools.js"
 import { readTargetRegistry } from "../targets/registry.js"
+import { syncRizzstructionsSkills } from "./self-skills.js"
 import { TOOL_NAME, rizzstructionsToolEntry } from "./tools-registration.js"
 
 /** What the update needs to know. */
@@ -148,9 +149,24 @@ function refreshToolEntry(
 ): { toolsPath: string; written: boolean } {
   const toolsPath = cmoniqToolsPath(env)
   const stored = readCmoniqToolEntry(TOOL_NAME, env)
-  const hooks = rizzstructionsToolEntry({ playbook: configDir, modulePath }).ideHooks
-  if (stored && sameValue(stored.ideHooks, hooks)) return { toolsPath, written: false }
-  upsertCmoniqToolEntry(TOOL_NAME, { ...(stored ?? {}), ideHooks: hooks }, env)
+  const desired = rizzstructionsToolEntry({ playbook: configDir, modulePath })
+  const inStep =
+    stored !== undefined &&
+    sameValue(stored.ideHooks, desired.ideHooks) &&
+    sameValue(stored.rizzdeck, desired.rizzdeck) &&
+    sameValue(stored.pushFunction, desired.pushFunction)
+  if (inStep) return { toolsPath, written: false }
+  upsertCmoniqToolEntry(
+    TOOL_NAME,
+    {
+      ...(stored ?? {}),
+      ideHooks: desired.ideHooks,
+      ...(desired.rizzdeck === undefined ? {} : { rizzdeck: desired.rizzdeck }),
+      ...(desired.governedBy === undefined ? {} : { governedBy: desired.governedBy }),
+      ...(desired.pushFunction === undefined ? {} : { pushFunction: desired.pushFunction }),
+    },
+    env,
+  )
   return { toolsPath, written: true }
 }
 
@@ -207,7 +223,8 @@ export function runUpdate(options: UpdateOptions = {}): UpdateOutcome {
     }
   }
 
-  const writtenFiles = [...wiring.written]
+  const selfSkills = syncRizzstructionsSkills(env)
+  const writtenFiles = [...wiring.written, ...(selfSkills?.written ?? []), ...(selfSkills?.removed ?? [])]
   if (entry.written) writtenFiles.push(toolsPath)
   return {
     ok: true,
