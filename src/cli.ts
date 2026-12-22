@@ -283,6 +283,13 @@ export async function runCli(argv: string[]): Promise<number> {
   return 0
 }
 
+/**
+ * Whether the process was started through the command of the CLI itself.
+ *
+ * A library that imports the CLI must not run its dispatch, so the guard compares the entry
+ * of the process with the module of the CLI. The entry is resolved through its real path,
+ * because a symlink — the usual way of installing a command — names another file.
+ */
 function isDirectEntrypoint(): boolean {
   const entry = process.argv[1]
   if (!entry) return false

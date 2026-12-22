@@ -42,10 +42,12 @@ export interface ParsedContextSection {
   readonly id: string
 }
 
+/** The line that opens a context section: it names the kind, the origin and the id of the section. */
 const START_ANCHOR = new RegExp(
   `${MARK_PREFIX} This is the start of a context section that holds the (\\S+) of (\\S+) within your context: (\\S+)\\.`,
 )
 
+/** The line that closes a context section: it names the id of the section it closes. */
 const END_ANCHOR = new RegExp(
   `${MARK_PREFIX} This is the end of the context section (\\S+)\\.`,
 )

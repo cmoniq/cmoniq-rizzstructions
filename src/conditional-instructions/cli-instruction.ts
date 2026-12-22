@@ -3,6 +3,7 @@ import { detectMachineEnv } from "../core/machine-env.js"
 import {
   matchesEnvFilter,
   matchesPromptCondition,
+  priorityRank,
   type PromptFacts,
   type PromptFormKind,
   type PromptPriority,
@@ -310,8 +311,7 @@ export function evaluateCliInstructions(input: CliInstructionInput): CliInstruct
     })
   }
 
-  const order: Record<PromptPriority, number> = { critical: 0, high: 1, normal: 2, low: 3 }
-  matches.sort((a, b) => order[a.priority] - order[b.priority] || a.id.localeCompare(b.id))
+  matches.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.id.localeCompare(b.id))
 
   // One conditional instruction speaks once: the id is the name of the instruction, not of its carrier.
   const seen = new Set<string>()

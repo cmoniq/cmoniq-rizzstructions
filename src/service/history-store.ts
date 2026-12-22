@@ -4,7 +4,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  statSync,
 } from "node:fs"
 import { join } from "node:path"
 import {
@@ -20,7 +19,8 @@ import {
   type InjectionStepRecord,
   type SessionSummary,
 } from "./history-protocol.js"
-import { firstLineOf, lastLineOf, parseLine } from "./history-lines.js"
+import { mtimeOf, sizeOf } from "./history-file.js"
+import { firstLineOf, lastRecordOf, parseLine } from "./history-lines.js"
 
 /**
  * The store of the injection history: one file per session, appended to and never rewritten.
@@ -223,7 +223,7 @@ export class HistoryStore {
       return next
     }
     const file = this.fileOf(key)
-    const last = file ? parseLine(lastLineOf(join(this.dir, file))) : undefined
+    const last = file ? lastRecordOf(join(this.dir, file)) : undefined
     const next = (last?.seq ?? 0) + 1
     this.seqs.set(key, next)
     return next
@@ -321,25 +321,7 @@ export class HistoryStore {
 
   /** The stamp of a file: the moment it changed and its size. */
   private stampOf(file: string): string {
-    return `${this.mtimeOf(join(this.dir, file)) ?? 0}:${sizeOf(join(this.dir, file))}`
-  }
-
-  /** The moment a file changed last, or nothing when the file is gone. */
-  private mtimeOf(path: string): number | undefined {
-    try {
-      return statSync(path).mtimeMs
-    } catch {
-      return undefined
-    }
-  }
-}
-
-/** The size of a file, or zero when the file is gone. */
-function sizeOf(path: string): number {
-  try {
-    return statSync(path).size
-  } catch {
-    return 0
+    return `${mtimeOf(join(this.dir, file)) ?? 0}:${sizeOf(join(this.dir, file))}`
   }
 }
 

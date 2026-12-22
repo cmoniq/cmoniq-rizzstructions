@@ -1,5 +1,6 @@
 import { evaluateCliInstructions, type CliInstructionMatch } from "../conditional-instructions/cli-instruction.js"
 import { contextSectionText } from "../core/context-sections.js"
+import { priorityRank } from "../core/prompt.js"
 import { MOMENT_EVENTS } from "../service/moments.js"
 import type { ServiceDelivery, ServiceMoment } from "../service/protocol.js"
 
@@ -16,9 +17,8 @@ function evaluateMoments(
       if (!byId.has(match.id)) byId.set(match.id, match)
     }
   }
-  const order: Record<string, number> = { critical: 0, high: 1, normal: 2, low: 3 }
   return [...byId.values()].sort(
-    (a, b) => (order[a.priority] ?? 2) - (order[b.priority] ?? 2) || a.id.localeCompare(b.id),
+    (a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.id.localeCompare(b.id),
   )
 }
 

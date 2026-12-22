@@ -78,7 +78,6 @@ export interface RizzstructionsServiceState {
   readonly missing: readonly string[]
 }
 
-/** What the tool remembers about a session between two events. */
 /** The fields of the outcome line of an ask of the service. */
 const ASK_FIELDS = ["session", "moments", "state", "deliveries", "missing"] as const
 

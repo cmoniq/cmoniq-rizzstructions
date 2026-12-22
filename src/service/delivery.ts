@@ -1,4 +1,4 @@
-import type { PromptPriority } from "../core/prompt.js"
+import { priorityRank } from "../core/prompt.js"
 import type { ServiceDelivery, ServiceEventRequest } from "./protocol.js"
 
 /**
@@ -33,9 +33,6 @@ export function instructionPayload(facts: ServiceEventRequest["overrides"]): Rec
   }
 }
 
-/** The order of the priorities: the strongest prompt speaks first. */
-const PRIORITY_ORDER: Record<PromptPriority, number> = { critical: 0, high: 1, normal: 2, low: 3 }
-
 /** The order of the forms: the strongest form of a prompt speaks first. */
 const FORM_ORDER: Record<string, number> = { full: 0, brief: 1, nudge: 2, withdrawal: 3 }
 
@@ -44,7 +41,7 @@ function deliveryOrder(item: ServiceDelivery): number {
   const group = item.id.startsWith("rule:") ? 1
     : item.id.startsWith("skill:") || item.id.includes(":skill:") ? 2
     : item.id.startsWith("reminder:") ? 3 : 0
-  return PRIORITY_ORDER[item.priority ?? "normal"] * 100 + group * 10 + (FORM_ORDER[item.form ?? "nudge"] ?? 9)
+  return priorityRank(item.priority ?? "normal") * 100 + group * 10 + (FORM_ORDER[item.form ?? "nudge"] ?? 9)
 }
 
 /** Stable sorting before deduplication retains the highest-ranked delivery for each id. */

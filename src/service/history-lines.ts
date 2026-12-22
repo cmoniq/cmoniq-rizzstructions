@@ -12,7 +12,7 @@ import type { InjectionStepRecord } from "./history-protocol.js"
 /** The bytes read at once to know the first line of a file. */
 const HEAD_CHUNK = 4096
 
-/** The bytes read at once to know the last line of a file. */
+/** The bytes read at once to know the last records of a file. */
 const TAIL_CHUNK = 65536
 
 /** The byte that ends a line of a file of the history. */
@@ -63,43 +63,70 @@ export function firstLineOf(path: string): string {
 }
 
 /**
- * The last line of a file, read without reading the rest of it.
+ * The last record of a file, read without reading the rest of it.
  *
- * The time of the last record of a session sits in the last line, and the archive needs
- * nothing else of the file. A record with the text of its instructions is longer than a chunk,
- * so the file is read backwards until the start of the line is found.
+ * The time of the last record of a session and its sequence number are what the archive and
+ * a restarted service need, and a crash in the middle of an append can leave a broken line at
+ * the end of the file. The lines are therefore read from the end backwards until one of them
+ * holds a record.
  */
-export function lastLineOf(path: string): string {
+export function lastRecordOf(path: string): InjectionStepRecord | undefined {
   const fd = openSync(path, "r")
   try {
     const size = fstatSync(fd).size
-    if (size === 0) return ""
-    const window = Buffer.alloc(Math.min(size, TAIL_CHUNK))
-    const read = readSync(fd, window, 0, window.length, size - window.length)
-    // The newline that closes the last record is not part of it.
-    let end = read
-    while (end > 0 && window[end - 1] === NEWLINE) end -= 1
-    const newline = window.subarray(0, end).lastIndexOf(NEWLINE)
-    if (newline >= 0) {
-      return window.subarray(newline + 1, end).toString("utf8")
-    }
-    // The window holds no end of a line: the last line is longer than the window, so the file
-    // is read backwards until the start of the line is found.
-    const line: Buffer[] = [window.subarray(0, end)]
-    let start = size - window.length
-    while (start > 0) {
-      const chunk = Buffer.alloc(Math.min(TAIL_CHUNK, start))
-      const count = readSync(fd, chunk, 0, chunk.length, start - chunk.length)
-      const cut = chunk.subarray(0, count).lastIndexOf(NEWLINE)
-      if (cut >= 0) {
-        line.unshift(chunk.subarray(cut + 1, count))
-        break
+    let end = size
+    // The part of the line that reaches over the border into the chunk read before this one.
+    let rest: Buffer = Buffer.alloc(0)
+    while (end > 0) {
+      const length = Math.min(end, TAIL_CHUNK)
+      const start = end - length
+      const window = Buffer.alloc(length)
+      readSync(fd, window, 0, length, start)
+      const lines = splitLines(window)
+      // The last piece of the chunk is the head of a line that reaches over the border into
+      // the chunk read after, the first piece the tail of a line that reaches over the
+      // border into the chunk read before.
+      const tail = lines.pop() ?? Buffer.alloc(0)
+      const head = lines.shift() ?? Buffer.alloc(0)
+      // The line that reaches over the border holds its head in this chunk and its tail in
+      // the chunk read before.
+      const overBorder = recordOf(Buffer.concat([tail, rest]))
+      if (overBorder) return overBorder
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const record = recordOf(lines[i])
+        if (record) return record
       }
-      line.unshift(chunk.subarray(0, count))
-      start -= chunk.length
+      if (start === 0) {
+        // The first line of the file reaches over no border.
+        const first = recordOf(head)
+        if (first) return first
+      }
+      rest = head
+      end = start
     }
-    return Buffer.concat(line).toString("utf8")
+    return undefined
   } finally {
     closeSync(fd)
   }
+}
+
+/** The lines of a chunk of bytes, without the newline that ends them. */
+function splitLines(chunk: Buffer): Buffer[] {
+  const lines: Buffer[] = []
+  let from = 0
+  for (let i = 0; i < chunk.length; i++) {
+    if (chunk[i] !== NEWLINE) continue
+    lines.push(chunk.subarray(from, i))
+    from = i + 1
+  }
+  lines.push(chunk.subarray(from))
+  return lines
+}
+
+/** The record a line holds, or nothing when the line is broken or holds no record. */
+function recordOf(line: Buffer): InjectionStepRecord | undefined {
+  const parsed: unknown = parseLine(line.toString("utf8"))
+  if (typeof parsed !== "object" || parsed === null) return undefined
+  const at = (parsed as { at?: unknown }).at
+  return typeof at === "number" ? (parsed as InjectionStepRecord) : undefined
 }

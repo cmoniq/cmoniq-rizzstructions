@@ -24,6 +24,17 @@ export type PromptPriority = "critical" | "high" | "normal" | "low"
 /** The priorities, from the strongest to the weakest. */
 export const PROMPT_PRIORITIES: readonly PromptPriority[] = ["critical", "high", "normal", "low"]
 
+/**
+ * The rank of a priority in the ladder, from the strongest to the weakest.
+ *
+ * A priority that is not one of the known ones ranks like a normal prompt: it must never
+ * jump to the front of the context.
+ */
+export function priorityRank(priority: string): number {
+  const rank = PROMPT_PRIORITIES.indexOf(priority as PromptPriority)
+  return rank >= 0 ? rank : PROMPT_PRIORITIES.indexOf("normal")
+}
+
 /** The weight of a priority in the attention budget: the critical prompt takes eight shares. */
 export const PROMPT_PRIORITY_WEIGHTS: Record<PromptPriority, number> = {
   critical: 8,

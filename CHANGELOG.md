@@ -29,9 +29,9 @@ All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this fi
 
 ## 0.6.1 - 2026-12-22
 
-### fixed
+### Fixed
 
-- resolve symlinks via realpathSync in CLI entrypoint guard (SRQ-HRN-093)
+- Resolve the symlink of the command of the CLI before the guard that keeps a library from running its dispatch.
 
 ## 0.6.0 - 2026-12-22
 

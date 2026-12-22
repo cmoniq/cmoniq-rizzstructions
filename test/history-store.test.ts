@@ -1,37 +1,17 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { emptyScopes, HistoryStore, type InjectionStepRecord } from "../src/index.js"
+import { HistoryStore, type InjectionStepRecord } from "../src/index.js"
+import { makeHistoryDir, recordOf } from "./history-harness.js"
 
 /**
  * The store of the history: one file per session, appended to and never rewritten.
  *
  * The store is the memory of the service: a view that reads a session that is gone reads the
- * same record as a view that watches it live.
+ * same record as a view that watches it live. The archive of the histories is part of the
+ * store, so its tests live here too.
  */
-
-/** A directory for the history of the tests. */
-function makeHistoryDir(): string {
-  return mkdtempSync(join(tmpdir(), "rizz-history-store-"))
-}
-
-/** A record of a step, with the fields the store cares about. */
-function recordOf(session: string, step: number, moment: string): InjectionStepRecord {
-  return {
-    seq: 0,
-    at: Date.now(),
-    program: "opencode",
-    session,
-    step,
-    moment,
-    scopes: emptyScopes(),
-    activePrompts: [],
-    transitions: [],
-    deliveries: [],
-  }
-}
 
 test("the store appends one record per step of a session", () => {
   const dir = makeHistoryDir()
@@ -60,6 +40,35 @@ test("the sequence number of a session survives a restart of the service", () =>
 
     const record = new HistoryStore({ dir }).append(recordOf("s1", 2, "prompt"))
     assert.equal(record.seq, 2)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the sequence number of a session survives a broken line at the end of its history", () => {
+  const dir = makeHistoryDir()
+  try {
+    const first = { ...recordOf("s1", 1, "prompt"), seq: 1 }
+    writeFileSync(join(dir, "opencode__s1.jsonl"), `${JSON.stringify(first)}\n{"seq":2,"at":`, "utf8")
+
+    const record = new HistoryStore({ dir }).append(recordOf("s1", 2, "prompt"))
+    assert.equal(record.seq, 2, "the sequence number follows the last record of the file")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the sequence number of a session survives a record that a crash left broken", () => {
+  const dir = makeHistoryDir()
+  try {
+    const store = new HistoryStore({ dir })
+    store.append(recordOf("s1", 1, "prompt"))
+    store.append(recordOf("s1", 2, "prompt"))
+    // A crash in the middle of an append leaves a half record at the end of the file.
+    appendFileSync(join(dir, "opencode__s1.jsonl"), '{"seq":3,"at":', "utf8")
+
+    const record = new HistoryStore({ dir }).append(recordOf("s1", 3, "prompt"))
+    assert.equal(record.seq, 3, "the sequence number follows the last record that is whole")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -299,38 +308,75 @@ test("the sequence number of a session survives a last record that is longer tha
   }
 })
 
-test("the archive deletes files older than archive retention and caps archive bytes oldest-first", () => {
+test("the archive deletes a history that was archived longer than the retention", () => {
+  const dir = makeHistoryDir()
+  try {
+    const clock = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    const store = new HistoryStore({ dir, now: () => clock, archiveKeepDays: 14, maxArchiveBytes: 0 })
+
+    // Two histories that are idle for more than two days: one of them is older than the
+    // retention of the archive, the other one is not.
+    const ancient = { ...recordOf("ancient", 1, "prompt"), at: clock - 20 * day }
+    const recent = { ...recordOf("recent", 1, "prompt"), at: clock - 10 * day }
+    writeFileSync(join(dir, "opencode__ancient.jsonl"), `${JSON.stringify(ancient)}\n`, "utf8")
+    writeFileSync(join(dir, "opencode__recent.jsonl"), `${JSON.stringify(recent)}\n`, "utf8")
+
+    store.archiveIdle()
+
+    assert.ok(!existsSync(join(dir, "archive", "opencode__ancient.jsonl")), "the history older than the retention is deleted")
+    assert.ok(existsSync(join(dir, "archive", "opencode__recent.jsonl")), "the history within the retention stays in the archive")
+    assert.ok(!existsSync(join(dir, "opencode__ancient.jsonl")), "the deleted history left the live directory")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the archive evicts the oldest history when the archive grows over its byte cap", () => {
+  const dir = makeHistoryDir()
+  try {
+    const clock = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    // A history of a session that received a lot of text, followed by a line that a crash
+    // left behind: the record of the session still decides when the history was alive.
+    const historyOf = (session: string, at: number): string =>
+      `${JSON.stringify({ ...recordOf(session, 1, "prompt"), at })}\n${"x".repeat(300)}\n`
+    const oldest = historyOf("oldest", clock - 6 * day)
+    const middle = historyOf("middle", clock - 5 * day)
+    const newest = historyOf("newest", clock - 4 * day)
+    // The cap holds the two newer histories, but not the third.
+    const cap = Buffer.byteLength(oldest) + Buffer.byteLength(middle) + 10
+    const store = new HistoryStore({ dir, now: () => clock, archiveKeepDays: 0, maxArchiveBytes: cap })
+
+    writeFileSync(join(dir, "opencode__oldest.jsonl"), oldest, "utf8")
+    writeFileSync(join(dir, "opencode__middle.jsonl"), middle, "utf8")
+    writeFileSync(join(dir, "opencode__newest.jsonl"), newest, "utf8")
+
+    store.archiveIdle()
+
+    assert.ok(!existsSync(join(dir, "opencode__oldest.jsonl")), "the oldest history left the live directory")
+    assert.ok(!existsSync(join(dir, "archive", "opencode__oldest.jsonl")), "the oldest history was archived and then evicted")
+    assert.ok(existsSync(join(dir, "archive", "opencode__middle.jsonl")), "the second oldest history survives the cap")
+    assert.ok(existsSync(join(dir, "archive", "opencode__newest.jsonl")), "the newest history survives the cap")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the archive sweeps the idle histories while the service appends", () => {
   const dir = makeHistoryDir()
   try {
     let clock = 1_700_000_000_000
     const day = 24 * 60 * 60 * 1000
-    const store = new HistoryStore({
-      dir,
-      now: () => clock,
-      archiveKeepDays: 14,
-      maxArchiveBytes: 500,
-    })
+    const store = new HistoryStore({ dir, now: () => clock })
 
-    // Seed three histories at different times so all three move into archive/ after 2 days.
-    const ancient = { ...recordOf("ancient", 1, "prompt"), at: clock - 20 * day }
-    const oldBig = { ...recordOf("old-big", 1, "prompt"), at: clock - 5 * day }
-    const recentBig = { ...recordOf("recent-big", 1, "prompt"), at: clock - 3 * day }
-    writeFileSync(join(dir, "opencode__ancient.jsonl"), `${JSON.stringify(ancient)}\n`, "utf8")
-    writeFileSync(join(dir, "opencode__old-big.jsonl"), `${JSON.stringify(oldBig)}\n${"x".repeat(300)}\n`, "utf8")
-    writeFileSync(join(dir, "opencode__recent-big.jsonl"), `${JSON.stringify(recentBig)}\n`, "utf8")
-
-    store.archiveIdle()
-
-    assert.ok(!existsSync(join(dir, "archive", "opencode__ancient.jsonl")), "archived file older than 14 days is deleted")
-    assert.ok(!existsSync(join(dir, "archive", "opencode__old-big.jsonl")), "oldest archived file over byte cap is evicted")
-    assert.ok(existsSync(join(dir, "archive", "opencode__recent-big.jsonl")), "newest archived file within cap survives")
-
-    // Long-running daemon also archives idle sessions during append() once the interval elapses.
     store.append({ ...recordOf("live", 1, "prompt"), at: clock })
     clock += 3 * day
     store.append({ ...recordOf("later", 1, "prompt"), at: clock })
-    assert.ok(!existsSync(join(dir, "opencode__live.jsonl")), "idle live history archived during append()")
-    assert.ok(existsSync(join(dir, "archive", "opencode__live.jsonl")), "archived live history moved into archive/")
+
+    assert.ok(!existsSync(join(dir, "opencode__live.jsonl")), "the idle history left the live directory")
+    assert.ok(existsSync(join(dir, "archive", "opencode__live.jsonl")), "the idle history moved into the archive")
+    assert.ok(existsSync(join(dir, "opencode__later.jsonl")), "the history that received a record stays live")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

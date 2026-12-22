@@ -21,6 +21,12 @@ export function deliveryKey(id: string): string {
   return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge)$/, "") : id
 }
 
+/**
+ * The text of a section without the marks that name it.
+ *
+ * An IDE that cannot carry the marks of a context section receives the section as plain
+ * text, so the marks would only clutter what the agent reads.
+ */
 function plainSectionText(title: string, body: string): string {
   const cleanTitle = title.trim()
   return cleanTitle ? `${cleanTitle}\n${body.trim()}` : body.trim()
