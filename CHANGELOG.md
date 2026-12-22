@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.6.0 - 2026-12-22
+
+### Added
+
+- Replace generic requirement-search instructions with the active claimed task's governing requirements and concepts when task requirement context is available.
+
+### Fixed
+
+- Sharpen the four-ears request-reading cue for strict ear separation without cross-field copying.
+- Stage TypeScript build output and swap compiled files into `dist/` atomically during rebuilds so running hosts never encounter missing modules.
+
+### Documentation
+
+- Document claimed-task requirement context injection in the request-contract documentation.
+
 ## 0.5.0 - 2026-12-21
 
 ### Added
