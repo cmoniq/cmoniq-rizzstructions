@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Logger } from "@cmoniq/cmoniq-logging"
@@ -198,7 +199,9 @@ export async function startServiceOnDemand(
       return undefined
     }
     try {
+      // Pin the detached daemon to tmpdir() so it never holds a session worktree's cwd open.
       const child = spawn(interpreter, [resolveCurrentCliPath(), "serve"], {
+        cwd: tmpdir(),
         detached: true,
         stdio: "ignore",
         env: { ...env, ...inheritedEnv(logger) },
