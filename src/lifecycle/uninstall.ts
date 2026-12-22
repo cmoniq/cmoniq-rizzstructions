@@ -16,7 +16,7 @@ import { TOOL_NAME } from "./tools-registration.js"
 /** What the command needs to know. */
 export interface UninstallOptions {
   /** Whether the folder of the playbook is removed as well. */
-  readonly removeConfig?: boolean
+  readonly purge?: boolean
   /** The folder of the playbook; the playbook of the machine when it is not given. */
   readonly config?: string
   /** The environment that names the folders of the machine. */
@@ -96,7 +96,7 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   const slots = removeUnusedIdeSlots(env)
   const configDir = options.config?.trim() || defaultConfigDir(env)
   let configRemoved = false
-  if (options.removeConfig && existsSync(configDir)) {
+  if (options.purge && existsSync(configDir)) {
     rmSync(configDir, { recursive: true, force: true })
     configRemoved = true
   }

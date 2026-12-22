@@ -7,7 +7,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { pluginAreaDir, pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
 
-/** Tests for rizzstructions uninstall slot cleanup and default --remove-config behavior (SRQ-RIZ-068/069). */
+/** Tests for rizzstructions uninstall slot cleanup and default --purge behavior (SRQ-RIZ-068/069). */
 
 const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
@@ -106,14 +106,14 @@ test("rizzstructions uninstall preserves shared IDE plugin slots when another ho
   }
 })
 
-test("rizzstructions uninstall --remove-config deletes the default playbook directory without --config", () => {
+test("rizzstructions uninstall --purge deletes the default playbook directory without --config", () => {
   const box = createSandbox()
   try {
     const defaultPlaybook = join(box.env.XDG_CONFIG_HOME as string, "rizzstructions")
     assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
     assert.equal(existsSync(join(defaultPlaybook, "targets.json")), true)
 
-    const uninstall = run(box, ["uninstall", "--remove-config", "--json"])
+    const uninstall = run(box, ["uninstall", "--purge", "--json"])
     assert.equal(uninstall.status, 0, uninstall.stderr)
     const payload = JSON.parse(uninstall.stdout) as { configDir: string; configRemoved: boolean }
     assert.equal(payload.configDir, defaultPlaybook)

@@ -209,7 +209,7 @@ async function runDoctorCommand(args: readonly string[], json: boolean): Promise
 /** The command that removes rizzstructions from the machine. */
 function runUninstallCommand(args: readonly string[], json: boolean): number {
   const result = runUninstall({
-    removeConfig: hasFlag(args, "--remove-config"),
+    purge: hasFlag(args, "--purge"),
     config: flagValue(args, "--config"),
   })
   reportNote(

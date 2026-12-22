@@ -96,7 +96,7 @@ rizzstructions ui --view-only
 rizzstructions uninstall --json
 
 # Unregister and remove the playbook directory too
-rizzstructions uninstall --remove-config --json
+rizzstructions uninstall --purge --json
 ```
 
 ## Minimal Example Workspace

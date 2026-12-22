@@ -73,5 +73,5 @@ one of the installation.
 rizzstructions uninstall --json
 
 # Remove both tool registration and the playbook directory
-rizzstructions uninstall --remove-config --json
+rizzstructions uninstall --purge --json
 ```

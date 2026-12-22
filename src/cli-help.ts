@@ -58,7 +58,7 @@ Usage:
                     [--yes] [--force] [--json]
   rizzstructions update [--config <dir>] [--json]
   rizzstructions doctor [--config <dir>] [--json]
-  rizzstructions uninstall [--remove-config] [--config <dir>] [--json]
+  rizzstructions uninstall [--purge] [--config <dir>] [--json]
   rizzstructions packs [--json]
   rizzstructions validate [--config <dir>] [--file <path>] [--json]
   rizzstructions reminder list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
@@ -93,7 +93,7 @@ The lifecycle commands install rizzstructions on a machine, bring it up to date 
                installation)
   doctor       check the playbook, the tool registry, the plugin slots and the service
   uninstall    take the entry of the tool out of the registry of the tools of the machine
-  --remove-config  remove the folder of the playbook as well
+  --purge      remove the folder of the playbook as well
   packs        print the catalogue of the starter packs
 
 Every command of the lifecycle prints a JSON document on stdout with --json; the notes of the run

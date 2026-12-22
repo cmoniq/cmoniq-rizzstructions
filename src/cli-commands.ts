@@ -293,8 +293,8 @@ export const LEVELS: LevelNode = {
     {
       name: "uninstall",
       summary: "remove rizzstructions from the machine",
-      usage: "[--remove-config] [--config <dir>] [--json]",
-      flags: ["--remove-config", "--config", "--json"],
+      usage: "[--purge] [--config <dir>] [--json]",
+      flags: ["--purge", "--config", "--json"],
       children: [],
     },
     {

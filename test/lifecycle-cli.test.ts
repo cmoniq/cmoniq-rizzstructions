@@ -270,7 +270,7 @@ test("uninstall takes the entry of the tool out and keeps the other tools", () =
   }
 })
 
-test("uninstall keeps the playbook unless --remove-config is given", () => {
+test("uninstall keeps the playbook unless --purge is given", () => {
   const box = sandbox()
   try {
     const playbookDir = join(box.home, "playbook")
@@ -281,7 +281,7 @@ test("uninstall keeps the playbook unless --remove-config is given", () => {
     assert.equal(kept.status, 0)
     assert.ok(existsSync(join(playbookDir, "targets.json")))
 
-    const removed = run(box, ["uninstall", "--config", playbookDir, "--remove-config", "--json"])
+    const removed = run(box, ["uninstall", "--config", playbookDir, "--purge", "--json"])
     assert.equal(removed.status, 0)
     assert.equal(existsSync(playbookDir), false)
   } finally {
