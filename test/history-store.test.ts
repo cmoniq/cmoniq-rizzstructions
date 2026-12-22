@@ -298,3 +298,40 @@ test("the sequence number of a session survives a last record that is longer tha
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("the archive deletes files older than archive retention and caps archive bytes oldest-first", () => {
+  const dir = makeHistoryDir()
+  try {
+    let clock = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    const store = new HistoryStore({
+      dir,
+      now: () => clock,
+      archiveKeepDays: 14,
+      maxArchiveBytes: 500,
+    })
+
+    // Seed three histories at different times so all three move into archive/ after 2 days.
+    const ancient = { ...recordOf("ancient", 1, "prompt"), at: clock - 20 * day }
+    const oldBig = { ...recordOf("old-big", 1, "prompt"), at: clock - 5 * day }
+    const recentBig = { ...recordOf("recent-big", 1, "prompt"), at: clock - 3 * day }
+    writeFileSync(join(dir, "opencode__ancient.jsonl"), `${JSON.stringify(ancient)}\n`, "utf8")
+    writeFileSync(join(dir, "opencode__old-big.jsonl"), `${JSON.stringify(oldBig)}\n${"x".repeat(300)}\n`, "utf8")
+    writeFileSync(join(dir, "opencode__recent-big.jsonl"), `${JSON.stringify(recentBig)}\n`, "utf8")
+
+    store.archiveIdle()
+
+    assert.ok(!existsSync(join(dir, "archive", "opencode__ancient.jsonl")), "archived file older than 14 days is deleted")
+    assert.ok(!existsSync(join(dir, "archive", "opencode__old-big.jsonl")), "oldest archived file over byte cap is evicted")
+    assert.ok(existsSync(join(dir, "archive", "opencode__recent-big.jsonl")), "newest archived file within cap survives")
+
+    // Long-running daemon also archives idle sessions during append() once the interval elapses.
+    store.append({ ...recordOf("live", 1, "prompt"), at: clock })
+    clock += 3 * day
+    store.append({ ...recordOf("later", 1, "prompt"), at: clock })
+    assert.ok(!existsSync(join(dir, "opencode__live.jsonl")), "idle live history archived during append()")
+    assert.ok(existsSync(join(dir, "archive", "opencode__live.jsonl")), "archived live history moved into archive/")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

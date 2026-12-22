@@ -4,10 +4,15 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   statSync,
 } from "node:fs"
 import { join } from "node:path"
+import {
+  DEFAULT_ARCHIVE_KEEP_DAYS,
+  DEFAULT_MAX_ARCHIVE_BYTES,
+  moveIdleHistories,
+  pruneHistoryArchive,
+} from "./history-archive.js"
 import {
   emptyScopes,
   historyFileName,
@@ -31,6 +36,10 @@ export interface HistoryStoreOptions {
   readonly dir: string
   /** The clock of the store — the wall clock of the machine by default. */
   readonly now?: () => number
+  /** Days to keep archived history files before deleting them (default: 14; 0 disables). */
+  readonly archiveKeepDays?: number
+  /** Maximum total bytes retained inside `archive/` (default: 200 MiB; 0 disables). */
+  readonly maxArchiveBytes?: number
 }
 
 /** The filter a reader of the history uses. */
@@ -45,9 +54,6 @@ export interface HistoryFilter {
   readonly includeText?: boolean
 }
 
-/** How many days a history waits before it moves into the archive. */
-const ARCHIVE_AFTER_DAYS = 2
-
 /** How many minutes pass between two rounds of the archive. */
 const ARCHIVE_EVERY_MS = 5 * 60 * 1000
 
@@ -57,6 +63,8 @@ const LAST_ARCHIVE = new Map<string, number>()
 export class HistoryStore {
   private readonly dir: string
   private readonly now: () => number
+  private readonly archiveKeepDays: number
+  private readonly maxArchiveBytes: number
   /** The sequence number of the last record of every session. */
   private readonly seqs = new Map<string, number>()
   /** The readers that wait for the records of the sessions. */
@@ -73,6 +81,8 @@ export class HistoryStore {
   constructor(options: HistoryStoreOptions) {
     this.dir = options.dir
     this.now = options.now ?? (() => Date.now())
+    this.archiveKeepDays = options.archiveKeepDays ?? DEFAULT_ARCHIVE_KEEP_DAYS
+    this.maxArchiveBytes = options.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES
     if (this.archiveDue()) this.archiveIdle()
   }
 
@@ -97,6 +107,7 @@ export class HistoryStore {
     this.summaryCache.delete(file)
     this.remember(file, stored.seq)
     this.notify(stored)
+    if (this.archiveDue()) this.archiveIdle()
     return stored
   }
 
@@ -181,33 +192,19 @@ export class HistoryStore {
   }
 
   /**
-   * Move the histories that received no record for two days into the archive.
-   *
-   * The archive keeps the file: a history is never deleted, because a session that is gone
-   * is still a session somebody may ask about.
+   * Move the histories that received no record for two days into the archive,
+   * then prune archived files past retention age or the archive byte cap.
    */
   archiveIdle(): number {
-    const limit = this.now() - ARCHIVE_AFTER_DAYS * 24 * 60 * 60 * 1000
-    const archive = join(this.dir, "archive")
-    let moved = 0
-    for (const file of this.files()) {
-      const path = join(this.dir, file)
-      let seen = this.mtimeOf(path)
-      if (seen === undefined) continue
-      if (seen >= limit) {
-        // The file was touched recently, so the time of its last record decides.
-        const last = parseLine(lastLineOf(path))
-        seen = last?.at ?? seen
-      }
-      if (seen >= limit) continue
-      mkdirSync(archive, { recursive: true })
-      renameSync(path, join(archive, file))
+    const nowMs = this.now()
+    const moved = moveIdleHistories(this.dir, this.files(), nowMs)
+    for (const file of moved) {
       this.identities.delete(file)
       this.summaryCache.delete(file)
-      moved += 1
     }
-    LAST_ARCHIVE.set(this.dir, this.now())
-    return moved
+    pruneHistoryArchive(this.dir, nowMs, this.archiveKeepDays, this.maxArchiveBytes)
+    LAST_ARCHIVE.set(this.dir, nowMs)
+    return moved.length
   }
 
   /** Whether the archive of this history is due: it ran a moment ago. */

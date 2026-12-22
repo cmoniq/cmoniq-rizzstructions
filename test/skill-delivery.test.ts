@@ -258,7 +258,9 @@ test("the Antigravity adapter takes the forms of the service and names the skill
       invocationNum: 0,
       lastUserInput: "fix the web design and css layout of the landing page",
     })
-    assert.match(firstText, /skill:web-craft/)
+    assert.match(firstText, /SKILL: web-craft \(full\)/)
+    assert.match(firstText, /The body of web-craft/)
+    assert.doesNotMatch(firstText, /Informative note to all agents:/)
     assert.doesNotMatch(firstText, /cannot be taken out of the context/)
 
     const secondText = await antigravityHook({

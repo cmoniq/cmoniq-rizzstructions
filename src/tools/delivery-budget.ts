@@ -1,4 +1,5 @@
 import { DEFAULT_PROMPT_BYTES, DEFAULT_TOOL_BYTES } from "../core/budget.js"
+import { stripContextMarks } from "../core/context-marks.js"
 import { contextSectionText } from "../core/context-sections.js"
 import { sortDeliveries } from "../service/delivery.js"
 import type { ServiceDelivery } from "../service/protocol.js"
@@ -12,13 +13,20 @@ const bytes = (text: string) => Buffer.byteLength(text, "utf8")
 export interface DeliveryBudgetLimits {
   readonly promptBytes?: number
   readonly toolBytes?: number
+  /** When false, omit squirrelevant context-section landmark wrappers before measuring budget. */
+  readonly includeContextMarks?: boolean
 }
 
 export function deliveryKey(id: string): string {
   return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge)$/, "") : id
 }
 
-function alternatives(item: ServiceDelivery): ServiceDelivery[] {
+function plainSectionText(title: string, body: string): string {
+  const cleanTitle = title.trim()
+  return cleanTitle ? `${cleanTitle}\n${body.trim()}` : body.trim()
+}
+
+function alternatives(item: ServiceDelivery, includeMarks: boolean): ServiceDelivery[] {
   const versions = [item]
   if (!item.shorter || item.form === "withdrawal") return versions
   for (const form of ["brief", "nudge"] as const) {
@@ -30,7 +38,7 @@ function alternatives(item: ServiceDelivery): ServiceDelivery[] {
     const id = skill ? origin + ":" + form : item.id
     const label = skill ? origin.slice(6) + " (" + form + " skill)" : item.label
     const title = skill ? "SKILL: " + origin.slice(6) + " (" + form + ")" : label.toUpperCase()
-    const text = contextSectionText(origin, title, body)
+    const text = includeMarks ? contextSectionText(origin, title, body) : plainSectionText(title, body)
     if (bytes(text) < bytes(versions.at(-1)!.text)) versions.push({ ...item, id, label, form, text })
   }
   return versions
@@ -56,8 +64,12 @@ export function fitDeliveries(
   const limit = event.startsWith("tool.")
     ? (limits?.toolBytes ?? DEFAULT_TOOL_BYTES)
     : (limits?.promptBytes ?? DEFAULT_PROMPT_BYTES)
+  const includeMarks = limits?.includeContextMarks !== false
+  const normalized = includeMarks
+    ? items
+    : items.map((item) => ({ ...item, text: stripContextMarks(item.text) }))
   const seen = new Set<string>()
-  const ordered = sortDeliveries(items).filter(item => {
+  const ordered = sortDeliveries(normalized).filter(item => {
     const key = deliveryKey(item.id)
     if (seen.has(key)) return false
     seen.add(key)
@@ -72,7 +84,7 @@ export function fitDeliveries(
   // First reserve the shortest complete form of each section, then spend remaining
   // space on stronger forms in priority order. Never cut through a mark or a command.
   const report = bytes(reports) <= NOTICE_BYTES ? reports : "Missing instruction reports exceed the hook budget."
-  const choices = ordered.map(alternatives)
+  const choices = ordered.map((item) => alternatives(item, includeMarks))
   const selected: ServiceDelivery[][] = []
   let room = limit - bytes(report) - (report ? separator.length : 0) + separator.length
   for (const versions of choices) {

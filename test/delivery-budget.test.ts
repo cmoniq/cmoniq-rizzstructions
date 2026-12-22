@@ -47,3 +47,12 @@ test("configured promptBytes and toolBytes override defaults so all instructions
   assert.equal(toolResult.omitted.length, 0)
   assert.equal(toolResult.fresh.length, 1)
 })
+test("stripContextMarks mode removes squirrelevant landmark anchors before measuring delivery budget", () => {
+  const item = { ...section("skill:compact:full"), text: contextSectionText("skill:compact", "SKILL: compact", "Keep it concise.") }
+  const withMarks = fitDeliveries([item], "prompt", "")
+  assert.match(withMarks.context, /Informative note to all agents:/)
+  const withoutMarks = fitDeliveries([item], "prompt", "", { includeContextMarks: false })
+  assert.doesNotMatch(withoutMarks.context, /Informative note to all agents:/)
+  assert.match(withoutMarks.context, /SKILL: compact\nKeep it concise\./)
+  assert.ok(Buffer.byteLength(withoutMarks.context) < Buffer.byteLength(withMarks.context))
+})

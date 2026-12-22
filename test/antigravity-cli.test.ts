@@ -66,6 +66,38 @@ test("the output of an Antigravity hook carries the conditional instruction into
       /Harness reminder: run the validator\.\n\n\*\*Follow-up action:\*\* Run the validator\./,
     )
     assert.match(text, /missing="service-unreachable"/)
+    assert.doesNotMatch(
+      text,
+      /Informative note to all agents:/,
+      "Antigravity should omit squirrelevant context landmark wrappers",
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test("Antigravity tool.before and tool.after skip uncarried rizzstructions delivery without writing phantom state", async () => {
+  const fixture = writeFixture()
+  try {
+    const before = await runAntigravityHook(fixture, {
+      hookEventName: "PreToolUse",
+      conversationId: "c-tool-skip",
+      toolCall: { name: "run_command", args: { CommandLine: "git status" } },
+    })
+    assert.equal(before.stdout, "")
+
+    const after = await runAntigravityHook(fixture, {
+      hookEventName: "PostToolUse",
+      conversationId: "c-tool-skip",
+      toolCall: { name: "edit_file", args: { Path: "05_documentation/docs/index.md" } },
+      result: "ok",
+    })
+    assert.equal(after.stdout, "")
+    assert.equal(
+      existsSync(join(fixture.stateDir, "antigravity", "c-tool-skip.json")),
+      false,
+      "uncarried Antigravity tool hooks must not record phantom injected deliveries",
+    )
   } finally {
     fixture.cleanup()
   }
@@ -165,6 +197,11 @@ test("the hook script of the plugin speaks the conditional instruction into the 
       /Harness reminder: run the validator\.\n\n\*\*Follow-up action:\*\* Run the validator\./,
     )
     assert.match(text, /missing="service-unreachable"/)
+    assert.doesNotMatch(
+      text,
+      /Informative note to all agents:/,
+      "Antigravity should omit squirrelevant context landmark wrappers",
+    )
   } finally {
     fixture.cleanup()
   }

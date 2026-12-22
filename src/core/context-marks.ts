@@ -46,6 +46,19 @@ const START_ANCHOR = new RegExp(
   `${MARK_PREFIX} This is the start of a context section that holds the (\\S+) of (\\S+) within your context: (\\S+)\\.`,
 )
 
+const END_ANCHOR = new RegExp(
+  `${MARK_PREFIX} This is the end of the context section (\\S+)\\.`,
+)
+
+/** Remove start/end context-section anchor lines for IDEs that do not route through squirrelevant. */
+export function stripContextMarks(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !START_ANCHOR.test(line) && !END_ANCHOR.test(line))
+    .join("\n")
+    .trim()
+}
+
 /** The context sections a text carries, in the order they stand in it. */
 export function parseContextSections(text: string): ParsedContextSection[] {
   const sections: ParsedContextSection[] = []

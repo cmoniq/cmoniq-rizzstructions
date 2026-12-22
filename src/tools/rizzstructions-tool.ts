@@ -1,15 +1,13 @@
 import { deliveryKey, fitDeliveries } from "./delivery-budget.js"
 import { createHash } from "node:crypto"
-import type { Action, ActionReport, Event, Tool } from "@cmoniq/cmoniq-ide-adapter"
-import { evaluateCliInstructions, type CliInstructionMatch } from "../conditional-instructions/cli-instruction.js"
-import { contextSectionText } from "../core/context-sections.js"
+import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
 import { toolBeforeOutcome } from "./focus-refusal.js"
+import { localDeliveries } from "./local-deliveries.js"
 import { outputForMatching } from "../core/matched-output.js"
 import { ASK_SUBJECT } from "../logging/events.js"
 import { createRizzstructionsLogger } from "../logging/logger.js"
 import { askServiceForMoments, publishServiceState } from "../service/client.js"
 import { MISSING_SERVICE_DETAIL, renderMissingReports } from "../service/missing.js"
-import { MOMENT_EVENTS } from "../service/moments.js"
 import {
   isEventAnswer,
   type HookFactOverrides,
@@ -92,7 +90,7 @@ export function createRizzstructionsTool(options: RizzstructionsToolOptions = {}
   return {
     id: "rizzstructions",
     order: RIZZSTRUCTIONS_TOOL_ORDER,
-    handle: (event) => handleEvent(event, withDefaults(options)),
+    handle: (event, context) => handleEvent(event, withDefaults(options), context),
     report: (report) => reportActions(report),
   }
 }
@@ -135,6 +133,7 @@ function withDefaults(options: RizzstructionsToolOptions): RizzstructionsToolOpt
 async function handleEvent(
   event: Event,
   options: RizzstructionsToolOptions,
+  toolContext?: ToolEventContext,
 ): Promise<readonly Action[]> {
   const configDir = options.configDir ?? defaultConfigDir(options.env)
   const env = options.env ?? process.env
@@ -156,11 +155,15 @@ async function handleEvent(
     case "tool.before": {
       const before = toolBeforeOutcome(event, state, env)
       if (before.refusal) return [before.refusal]
+      // Skip delivery computation when the IDE cannot carry `say` on tool hooks (avoids
+      // uncarried drops, phantom injected state, wasted service calls, and history bloat).
+      if (toolContext?.canSay === false) return []
       facts = before.facts
       moments = before.moments
       break
     }
     case "tool.after": {
+      if (toolContext?.canSay === false) return []
       // A prompt id the state does not know opens a turn whose prompt was never seen.
       if (event.promptId && event.promptId !== state.turnKey) state = newTurn(state, event.promptId, "")
       facts = {
@@ -251,9 +254,15 @@ async function handleEvent(
   const spoken = spokenDeliveries(deliveries)
 
   const reports = missing.filter((report) => !state.told.includes(missingId(report)))
+  const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
   const { fresh, context, omitted } = fitDeliveries(
-    spoken.filter(delivery => !alreadySpoken(delivery, state)), event.kind, renderMissingReports(reports),
-    answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined,
+    spoken.filter(delivery => !alreadySpoken(delivery, state)),
+    event.kind,
+    renderMissingReports(reports),
+    {
+      ...deliveryBudget,
+      includeContextMarks: toolContext?.supportsContextMarks ?? true,
+    },
   )
   for (const delivery of fresh) {
     state.injected.push(delivery.id)
@@ -360,39 +369,4 @@ function missingId(missing: ServiceMissing): string {
 /** The state of a new turn: the counters of the session stay, the turn starts empty. */
 function newTurn(state: SessionState, turnKey: string, prompt: string): SessionState {
   return { ...state, turnKey, prompt, injected: [] }
-}
-
-/** The conditional instructions of several moments, sorted by priority and free of duplicates. */
-function evaluateMoments(
-  moments: readonly ServiceMoment[],
-  facts: Omit<Parameters<typeof evaluateCliInstructions>[0], "event">,
-): CliInstructionMatch[] {
-  const byId = new Map<string, CliInstructionMatch>()
-  for (const moment of moments) {
-    const event = MOMENT_EVENTS[moment]?.cli
-    if (!event) continue
-    for (const match of evaluateCliInstructions({ ...facts, event })) {
-      if (!byId.has(match.id)) byId.set(match.id, match)
-    }
-  }
-  const order: Record<string, number> = { critical: 0, high: 1, normal: 2, low: 3 }
-  return [...byId.values()].sort(
-    (a, b) => (order[a.priority] ?? 2) - (order[b.priority] ?? 2) || a.id.localeCompare(b.id),
-  )
-}
-
-/** The deterministic instructions of the registry, in the shape the service answers in. */
-function localDeliveries(
-  moments: readonly ServiceMoment[],
-  facts: Omit<Parameters<typeof evaluateCliInstructions>[0], "event">,
-): ServiceDelivery[] {
-  return evaluateMoments(moments, facts).map((match) => ({
-    id: match.id,
-    owner: "rizzstructions",
-    label: match.label,
-    form: match.form,
-    text: contextSectionText(match.id, match.label.toUpperCase(), match.text),
-    scope: match.scope,
-    priority: match.priority,
-  }))
 }
