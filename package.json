@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-rizzstructions",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Just-in-time agent instructions, playbooks, and craft domains",
   "license": "FSL-1.1-ALv2",
   "repository": {

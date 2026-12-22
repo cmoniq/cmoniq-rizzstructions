@@ -24,9 +24,9 @@ import { SessionIdeMcpState } from "./session-ide-mcp-state.js"
 import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } from "./skills.js"
 import { instructionPayload, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
-import { IdentificationStore } from "./identification-store.js"
-import { contractReadingOf as readContractOf, identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
-import { identifiedSnapshot } from "./scope.js"
+import { SessionHandbookResolver } from "./handbook-resolution.js"
+import { identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
+import { identifiedSnapshot, mergeScopeHandbooks } from "./scope.js"
 import { RuleCache } from "./rule-cache.js"
 import { publishedFailures } from "./published-failures.js"
 import { registryDeliveries } from "./registry-deliveries.js"
@@ -82,8 +82,8 @@ export class ServiceSessions {
   private readonly targets = new Map<string, readonly string[]>()
   /** Session-to-IDE PID links and machine-wide stale MCP server state. */
   private readonly ideMcp = new SessionIdeMcpState()
-  /** The identification of the work of a session — the answer of the model is kept for the session. */
-  private readonly identifications: IdentificationStore
+  /** Service-side per-session handbook resolution (active paths, hosts, task project, and LLM tie-breaker). */
+  private readonly handbooks: SessionHandbookResolver
 
   constructor(private readonly options: ServiceSessionsOptions) {
     // The environment of the machine is detected once, at the start of the service: a prompt
@@ -91,7 +91,7 @@ export class ServiceSessions {
     this.machineEnv = detectMachineEnv()
     this.ruleCache = new RuleCache(this.machineEnv, options.env)
     loadPersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills)
-    this.identifications = new IdentificationStore({
+    this.handbooks = new SessionHandbookResolver({
       configDir: this.options.configDir,
       ...(this.options.model ? { model: this.options.model } : {}),
     })
@@ -147,7 +147,9 @@ export class ServiceSessions {
 
     if (publication.namespace === "target") {
       // A session may carry two project handbooks, so every one of them is a moment of its own.
-      const handbooks = (publication.value as { handbooks?: readonly string[] } | undefined)?.handbooks ?? []
+      const snapshot = publication.value as TargetSessionSnapshot | undefined
+      this.handbooks.syncPublished(key, snapshot)
+      const handbooks = snapshot?.handbooks ?? []
       const known = this.targets.get(key) ?? []
       this.targets.set(key, [...handbooks])
       for (const handbook of handbooks) {
@@ -181,24 +183,9 @@ export class ServiceSessions {
     return this.ideMcp.machineStateOf(namespace)
   }
 
-  /**
-   * The identification of a piece of work of a session.
-   *
-   * The answer of the model is kept for the session: the same work is not asked twice, and the
-   * answer of the model stays the identification of the session until a new work arrives.
-   */
+  /** Resolve the project handbook(s) for a prompt or tool call of a session. */
   async identify(request: ServiceIdentificationRequest): Promise<IdentificationOutcome> {
-    return await this.identifications.identify(request, this.contractReadingOf(request))
-  }
-
-  /**
-   * The reading of the request contract, as the model reads it.
-   *
-   * The service holds the state of the contract namespace, so the reading of the contract
-   * travels with the work into the question.
-   */
-  private contractReadingOf(session: ServiceSession): string | undefined {
-    return readContractOf(this.stateOf(session, "contract"))
+    return await this.handbooks.identify(request, this.stateOf(request, "contract"))
   }
 
   /**
@@ -212,7 +199,7 @@ export class ServiceSessions {
     request: ServiceEventRequest,
   ): Promise<IdentificationOutcome | undefined> {
     return await identifyWithinTheMoment(
-      this.identifications.identifyForMoments(request, this.contractReadingOf(request)),
+      this.handbooks.identifyForMoments(request, this.stateOf(request, "contract")),
       (identification) =>
         publishIdentifiedScope(
           this.engines.get(key),
@@ -257,20 +244,17 @@ export class ServiceSessions {
     const deliveries: ServiceDelivery[] = []
     const missing: ServiceMissing[] = this.failures(request)
     const facts = request.overrides ?? {}
+    const contractState = this.stateOf(request, "contract")
     const published = this.stateOf(request, "target") as TargetSessionSnapshot | undefined
-    // The deterministic evaluation speaks for a program that published nothing: a program
-    // that published its target has decided it, and the engine speaks for it — otherwise
-    // every instruction of the registry would be delivered twice. A program that published a
-    // state without a decision has not decided yet: the service identifies the work itself,
-    // so that the rules of the project handbook travel with the transcript of the first turn.
-    const decided = published !== undefined && published.derived === true
+    const observed = this.handbooks.observeEvent(request, registry, published, contractState)
+    const merged = observed ? mergeScopeHandbooks(registry, published, request, observed) : undefined
+    const currentPublished = merged ?? published
+    if (merged) engine.setState(key, "target", merged)
 
-    // The instructions already reported as missing in this session — one report is enough.
+    const decided = currentPublished !== undefined && currentPublished.derived === true
     const reported = this.reported.get(key) ?? new Set<string>()
     this.reported.set(key, reported)
 
-    // The identification of the work belongs to the service: the model is asked only when the
-    // deterministic signals do not decide, and only for the prompt of the session.
     const identification = decided ? undefined : await this.identifyForSession(key, request)
     if (identification && !identification.ok) {
       if (!reported.has("model-unavailable")) {
@@ -282,17 +266,12 @@ export class ServiceSessions {
         })
       }
     }
-    const identified = identification?.ok ? identification.identification : undefined
-
-    // The scope of the session: the one the program published, or the one the service
-    // identified on its own. The service speaks for the session it identified: the scope of
-    // the work is published, so that the rules of the project handbook and of the craft
-    // domains travel with the transcript of the session.
+    const identified = observed ?? (identification?.ok ? identification.identification : undefined)
     const scope = decided
-      ? published
+      ? currentPublished
       : identified
         ? identifiedSnapshot(registry, request, identified)
-        : published
+        : currentPublished
     if (!decided && scope) {
       engine.setState(key, "target", scope)
     }
@@ -378,6 +357,7 @@ export class ServiceSessions {
 
     if (deleted) {
       // The session is gone: nothing of it is kept any more.
+      this.handbooks.clearSession(key)
       this.skillStates.delete(key)
       this.joinedSkills.delete(key)
       this.recentPaths.delete(key)

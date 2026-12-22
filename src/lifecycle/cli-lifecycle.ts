@@ -147,8 +147,9 @@ function runUpdateCommand(args: readonly string[], json: boolean): number {
   }
 
   const result = outcome.result
+  const registered = result.registeredIdes.length > 0 ? `, registered again in ${result.registeredIdes.join(", ")}` : ""
   const message = result.changed
-    ? `${result.writtenFiles.length} file(s) written`
+    ? `${result.writtenFiles.length} file(s) written${registered}`
     : "nothing changed"
   reportNote(`the update of rizzstructions: ${message}`, LIFECYCLE_UPDATE, {
     config: result.configDir,
@@ -165,11 +166,16 @@ function runUpdateCommand(args: readonly string[], json: boolean): number {
       toolsPath: result.toolsPath,
       ides: result.ides,
       writtenFiles: result.writtenFiles,
+      registeredIdes: result.registeredIdes,
+      slotFailures: result.slotFailures,
+      leftToDo: result.leftToDo,
     },
     [
       `playbook: ${result.configDir}`,
       `tools: ${result.toolsPath}`,
       `ide slots: ${result.ides.length > 0 ? result.ides.join(", ") : "none"}`,
+      ...result.slotFailures.map((failure) => `WARNING: ${failure}`),
+      ...result.leftToDo.map((step) => `left to do for ${step}`),
       message,
     ],
     json,

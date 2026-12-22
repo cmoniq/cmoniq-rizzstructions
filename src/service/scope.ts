@@ -1,5 +1,6 @@
 import { matchDomainScopes, matchUseScopes } from "../classifier/identify.js"
-import { extractDomainSignals, extractUseScopeSignals } from "../targets/registry.js"
+import { developSkillsOf, handbooksOf, sameHandbooks } from "../targets/join.js"
+import { extractDomainSignals, extractUseScopeSignals, normalizeDomain } from "../targets/registry.js"
 import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceEventRequest } from "./protocol.js"
 
@@ -44,9 +45,39 @@ export function identifiedSnapshot(
     handbooks,
     derived: true,
     unmatched: identification.unmatched ?? false,
-    skills: [],
+    skills: registry ? developSkillsOf(registry, handbooks) : [],
     lastPrompt: facts.prompt ?? "",
     useTargets,
     activeDomains,
+  }
+}
+
+/** Merge a newly resolved handbook set into an existing session snapshot, preserving overlays and non-project domains. */
+export function mergeScopeHandbooks(
+  registry: TargetRegistry | undefined,
+  published: TargetSessionSnapshot | undefined,
+  request: ServiceEventRequest,
+  identification: TargetIdentificationResult,
+): TargetSessionSnapshot | undefined {
+  const next = handbooksOf(identification)
+  if (published && published.derived && sameHandbooks(published.handbooks, next)) return undefined
+  if (!published) return identifiedSnapshot(registry, request, identification)
+  const keptDomains = (published.activeDomains ?? []).filter((d) => d.source !== "project")
+  const projectDomains = next
+    .flatMap((id) => registry?.targets?.[id]?.domains ?? [])
+    .filter((id, i, all) => all.indexOf(id) === i && !keptDomains.some((d) => d.id === id))
+    .map((id) => {
+      const spec = registry?.domains?.[id]
+      const dom = spec ? normalizeDomain(spec) : undefined
+      return { id, source: "project" as const, ...(dom?.rules ? { rules: dom.rules } : {}), skills: [...(dom?.skills ?? [])] }
+    })
+  return {
+    ...published,
+    handbooks: next,
+    derived: true,
+    unmatched: identification.unmatched ?? false,
+    skills: registry ? developSkillsOf(registry, next) : [],
+    lastPrompt: request.overrides?.prompt ?? published.lastPrompt,
+    activeDomains: [...keptDomains, ...projectDomains],
   }
 }

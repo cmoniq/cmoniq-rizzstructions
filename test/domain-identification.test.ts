@@ -7,7 +7,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { said } from "./service-harness.js"
-import { LLM_REGISTRY, llmAnswerWith, letTheWatcherLook, startHarness, stop } from "./domain-harness.js"
+import { LLM_REGISTRY, llmAnswerWith, startHarness, stop } from "./domain-harness.js"
 
 test("the domain the model names in its first answer joins the session", async () => {
   const h = await startHarness(LLM_REGISTRY, llmAnswerWith([{ id: "web-design", confidence: 0.9 }]))
@@ -19,16 +19,10 @@ test("the domain the model names in its first answer joins the session", async (
   } finally { await stop(h) }
 })
 
-test("the watcher applies the domain the model names when it looks again", async () => {
-  const h = await startHarness(LLM_REGISTRY, llmAnswerWith([{ id: "web-design", confidence: 0.9 }]))
+test("the domain the model names joins beside the identified project handbook", async () => {
+  const h = await startHarness(LLM_REGISTRY, llmAnswerWith([{ id: "web-design", confidence: 0.9 }], "noble"))
   try {
-    await h.say("work on noble-rot/ui.ts")
-
-    assert.deepEqual(h.status.get("s1").target.domains, [])
-
-    await letTheWatcherLook(h)
-    // The craft of the domain joins the session: its rules travel with the next turn.
-    await h.say("keep going on the cockpit")
+    await h.say("the cockpit of the reqcoon web ui")
 
     const domains = h.status.get("s1").target.domains
     assert.ok(
@@ -47,9 +41,7 @@ test("the watcher applies the domain the model names when it looks again", async
 test("a domain the model names below the threshold stays off", async () => {
   const h = await startHarness(LLM_REGISTRY, llmAnswerWith([{ id: "web-design", confidence: 0.5 }]))
   try {
-    await h.say("work on noble-rot/ui.ts")
-
-    await letTheWatcherLook(h)
+    await h.say("the cockpit of the reqcoon web ui")
 
     assert.deepEqual(h.status.get("s1").target.domains, [])
     assert.doesNotMatch(said(h.transcript), /# Web design rules/)
@@ -59,9 +51,7 @@ test("a domain the model names below the threshold stays off", async () => {
 test("a domain without hints stays off even when the model names it with full confidence", async () => {
   const h = await startHarness(LLM_REGISTRY, llmAnswerWith([{ id: "silent", confidence: 1 }]))
   try {
-    await h.say("work on noble-rot/ui.ts")
-
-    await letTheWatcherLook(h)
+    await h.say("the cockpit of the reqcoon web ui")
 
     assert.deepEqual(h.status.get("s1").target.domains, [])
     assert.doesNotMatch(said(h.transcript), /# Silent rules/)

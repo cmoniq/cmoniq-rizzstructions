@@ -23,7 +23,7 @@ Complete CLI commands and flags, 3-form prompt model, attention-budget cadences,
 | Command | Flags | Description |
 | :--- | :--- | :--- |
 | `rizzstructions init` | `--dir <path>`, `--packs <id1,id2>`, `--ide auto\|opencode\|claude-code\|antigravity\|codex\|none`, `--yes`, `--force`, `--json` | Write starter playbook, register in `~/.config/cmoniq/cmoniq-tools.json`, and install IDE plugin slots; for Codex, also register the plugin through `codex plugin` and name the trust step (`/hooks`) that is left to you |
-| `rizzstructions update` | `--config <dir>`, `--json` | Re-apply IDE wiring and tools-registry entry without touching playbook files |
+| `rizzstructions update` | `--config <dir>`, `--json` | Re-apply IDE wiring and tools-registry entry without touching playbook files; an IDE that runs its own copy of the plugin (Codex) registers it again |
 | `rizzstructions doctor` | `--config <dir>`, `--json` | Verify playbook validity, registry entry, IDE plugin slots (for Codex also registration and hook trust), and service health |
 | `rizzstructions uninstall` | `--remove-config`, `--config <dir>`, `--json` | Remove registry entry and plugin wiring (`--remove-config` also deletes playbook directory) |
 | `rizzstructions packs` | `--json` | Print the catalog of available neutral starter packs |
@@ -90,8 +90,8 @@ Triggered prompts stay dormant until their `trigger` matches (carrying a `follow
 ## 3-Layer Target Identification & Scopes
 
 1. **Layer 0 (Explicit Pin):** `target <name>` or `develop <name>` in a user prompt (`confidence: 1.0`).
-2. **Layer 1 (Deterministic Signals):** Repository (`1.0`), file path (`0.90`), host/IP (`0.85`), and 2+ keyword matches (`0.55`) evaluated in under 1 ms with zero LLM calls, including live `pre-tool` drift detection.
-3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is tied; always fails open to deterministic layers on error.
+2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing active written paths, explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads.
+3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is undecided; always fails open to deterministic layers on error.
 
 Each target supports two scopes plus cross-cutting craft domains:
 - **`develop`:** At most one active project handbook being worked on.

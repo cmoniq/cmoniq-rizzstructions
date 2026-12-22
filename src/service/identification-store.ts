@@ -155,6 +155,12 @@ export class IdentificationStore {
     )
   }
 
+  /** Forget all cached identifications and rolling digest entries for a deleted session. */
+  clear(key: string): void {
+    this.digests.delete(key)
+    this.identifications.delete(key)
+  }
+
   /** Append one entry to the session's rolling digest, avoiding consecutive duplicates. */
   private recordDigestEntry(key: string, entry: string): void {
     const entries = this.digests.get(key) ?? []

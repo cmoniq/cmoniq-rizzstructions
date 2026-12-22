@@ -1,16 +1,17 @@
 /**
  * The identification of the work of a session.
  *
- * The layers of the identification live in the service: the deterministic signals of the
- * registry and, when they do not decide, the model of the machine. The adapter asks the service
- * and uses the answer; it never asks a model itself.
+ * All handbook resolution lives in the persistent rizzstructions service: this adapter sends
+ * prompts and writing/shell tool observations to `POST /identify` and applies the returned
+ * handbook set (loading MCP servers, publishing status/state, and announcing switches).
  */
 
 import { askServiceForIdentification } from "../service/client.js"
+import { isShellTool, isWritingTool } from "../service/handbook-resolution.js"
 import { LLM_AUTO_LOAD_CONFIDENCE, LLM_TENTATIVE_CONFIDENCE } from "../classifier/llm-classifier.js"
-import { handbookPlainNames, handbooksOf } from "./join.js"
+import { handbookPlainNames, handbooksOf, sameHandbooks } from "./join.js"
 import { readGitRemoteHint } from "./helpers.js"
-import { handbookWorkOf } from "./work.js"
+import { activateFittingSet, type SwitchDeps } from "./switch.js"
 import type { TargetIdentificationResult } from "./types.js"
 import type { HandbookContext } from "./handbook-context.js"
 import type { HandbookDomains } from "./handbook-domains.js"
@@ -25,153 +26,205 @@ export interface HandbookIdentificationDeps {
   readonly domains: HandbookDomains
   /** What the badge and the watcher show. */
   readonly status: HandbookStatus
+  /** What the switch needs from the delivery. */
+  readonly switchDeps: SwitchDeps
 }
 
 export function createHandbookIdentification(ctx: HandbookContext, deps: HandbookIdentificationDeps) {
-  const { options, logger, program, service } = ctx
-  const { loadSet, domains, status } = deps
+  const { options, logger, service } = ctx
+  const { loadSet, domains, status, switchDeps } = deps
 
-    /**
-     * The identification of a piece of work of a session — the service decides.
-     *
-     * The layers of the identification live in the service: the deterministic signals of the
-     * registry and, when they do not decide, the model of the machine. The adapter asks the
-     * service and uses the answer; it never asks a model itself.
-     */
-    const identifyWithService = async (
-      sessionID: string,
-      workText: string,
-      paths: readonly string[],
-      preferModel = false,
-    ): Promise<TargetIdentificationResult | undefined> => {
-      const cwd = options.cwd
-      const repo = readGitRemoteHint(cwd)
-      const answer = await askServiceForIdentification(
-        {
-          program,
-          session: sessionID,
-          workText,
-          paths: [...paths],
-          ...(cwd ? { cwd } : {}),
-          ...(repo ? { repo } : {}),
-          ...(preferModel ? { preferModel: true } : {}),
-        },
-        service,
-      )
-      if (!answer) {
-        // Without the service there is no identification: the deterministic layers of the
-        // adapter stay out of it, and the reason of the missing answer is in the log.
-        logger.warn("the service of the machine cannot be reached", { event: "rizzstructions.derive.failed", session_id: sessionID, reason: "the service of the machine cannot be reached" })
-        return undefined
-      }
-      if (!answer.ok) {
-        logger.warn("the service of the machine refused the request", { event: "rizzstructions.derive.failed", session_id: sessionID, reason: answer.error.message })
-        return undefined
-      }
-      const identification = answer.identification
-      logger.info("the service of the machine named the project handbook", { event: "rizzstructions.derive.answered", session_id: sessionID, layer: identification.layer, target: identification.target, work: workText.slice(0, 120) })
-      return identification
+  const requestService = async (
+    sessionID: string,
+    payload: {
+      readonly workText: string
+      readonly tool?: string
+      readonly path?: string
+      readonly command?: string
+      readonly currentHandbooks?: readonly string[]
+      readonly derived?: boolean
+    },
+  ): Promise<TargetIdentificationResult | undefined> => {
+    const cwd = options.cwd
+    const repo = readGitRemoteHint(cwd)
+    const answer = await askServiceForIdentification(
+      {
+        program: ctx.program,
+        session: sessionID,
+        workText: payload.workText,
+        ...(payload.tool ? { tool: payload.tool } : {}),
+        ...(payload.path ? { path: payload.path } : {}),
+        ...(payload.command ? { command: payload.command } : {}),
+        ...(payload.currentHandbooks ? { currentHandbooks: [...payload.currentHandbooks] } : {}),
+        ...(payload.derived ? { derived: true } : {}),
+        ...(cwd ? { cwd } : {}),
+        ...(repo ? { repo } : {}),
+      },
+      service,
+    )
+    if (!answer) {
+      logger.warn("the service of the machine cannot be reached", {
+        event: "rizzstructions.derive.failed",
+        session_id: sessionID,
+        reason: "the service of the machine cannot be reached",
+      })
+      return undefined
     }
-
-    /**
-     * What the switch needs from the adapter: the rules of a project handbook, the status, the log.
-     */
-    const switchDeps = {
-      loadSet,
-      publishInjection: options.publishInjection,
-      log: logger,
-    }
-
-    /**
-     * The initial assignment of the session: the service decides, the signals first and the model
-     * when they do not decide.
-     *
-     * It happens in the turn of the first request, so that the rules of the project handbook
-     * that fits the work travel with the transcript of that very turn.
-     */
-    const assignInitialTarget = async (sessionID: string, current: SessionState): Promise<void> => {
-      if (current.derived) {
-        // A session that came back from a record keeps the scope it wore: the service has to
-        // know it, so that the rules of the project handbook travel with the transcript of
-        // this turn.
-        await status.publishTargetState(sessionID, current)
-        return
-      }
-      if (!current.request) return
-      const cwd = options.cwd
-      const identification = await identifyWithService(sessionID, current.request, [
-        ...handbookWorkOf(current.digest).paths,
-        ...(cwd ? [cwd] : []),
-      ])
-
-      if (identification && identification.layer === "llm") {
-        current.derived = true
-        await domains.applyLlmDomains(sessionID, identification.domains)
-        if (identification.unmatched || identification.confidence < LLM_TENTATIVE_CONFIDENCE) {
-          current.unmatched = true
-          await loadSet(sessionID, [])
-          status.publishWatcherState(sessionID, current, "the first request of the user", {
-            phrase: identification.phrase,
-            unmatched: true,
-          })
-        } else if (identification.confidence < LLM_AUTO_LOAD_CONFIDENCE && identification.target !== "general") {
-          // Tentative match: stay on general, re-check on next concrete signal!
-          current.unmatched = false
-          current.tentative = true
-          await loadSet(sessionID, [])
-          status.publishWatcherState(sessionID, current, "tentative classification", {
-            phrase: identification.phrase,
-            suggested: handbooksOf(identification),
-          })
-        } else {
-          current.unmatched = false
-          const handbooks = handbooksOf(identification)
-          await loadSet(sessionID, handbooks)
-          options.publishInjection?.(
-            sessionID,
-            "project-handbooks",
-            "rules",
-            `The rules of the ${handbookPlainNames(handbooks)} set travel with the transcript.`,
-            handbooks.join(","),
-          )
-          logger.info("the model named the set of the project handbooks", { event: "rizzstructions.set.derived", layer: "llm", session_id: sessionID, target: handbooks.join(",") })
-          status.publishWatcherState(sessionID, current, "the first request of the user", {
-            phrase: identification.phrase,
-          })
-        }
-      } else if (identification) {
-        // The signals decided — or they decided because the model was not there.
-        current.derived = true
-        current.unmatched = false
-        const handbooks = handbooksOf(identification)
-        await loadSet(sessionID, handbooks)
-        options.publishInjection?.(
-          sessionID,
-          "project-handbooks",
-          "rules",
-          `The rules of the ${handbookPlainNames(handbooks)} set travel with the transcript.`,
-          handbooks.join(","),
-        )
-        logger.info("the set of the project handbooks was derived", { event: "rizzstructions.set.derived", layer: identification.layer, session_id: sessionID, target: handbooks.join(","), reason: identification.reason })
-        status.publishWatcherState(sessionID, current, "deterministic signal", {
-          phrase: identification.phrase,
+    if (!answer.ok) {
+      if (answer.error.kind !== "no-signal") {
+        logger.warn("the service of the machine refused the request", {
+          event: "rizzstructions.derive.failed",
+          session_id: sessionID,
+          reason: answer.error.message,
         })
       }
+      return undefined
+    }
+    const identification = answer.identification
+    logger.info("the service of the machine named the project handbook", {
+      event: "rizzstructions.derive.answered",
+      session_id: sessionID,
+      layer: identification.layer,
+      target: identification.target,
+      work: (payload.workText || payload.path || payload.command || "").slice(0, 120),
+    })
+    return identification
+  }
+
+  /** Resolve project handbooks for a developer prompt through the persistent service. */
+  const resolveForPrompt = async (
+    sessionID: string,
+    current: SessionState,
+    text: string,
+  ): Promise<string | undefined> => {
+    if (!text.trim()) {
+      await status.publishTargetState(sessionID, current)
+      return undefined
+    }
+    const identification = await requestService(sessionID, {
+      workText: text,
+      currentHandbooks: current.handbooks,
+      derived: current.derived,
+    })
+
+    if (!identification) {
+      await status.publishTargetState(sessionID, current)
+      return undefined
     }
 
+    if (identification.layer === "llm") {
+      await domains.applyLlmDomains(sessionID, identification.domains)
+      if (identification.unmatched || identification.confidence < LLM_TENTATIVE_CONFIDENCE) {
+        current.derived = true
+        current.unmatched = true
+        await loadSet(sessionID, [])
+        status.publishWatcherState(sessionID, current, "the prompt of the developer", {
+          phrase: identification.phrase,
+          unmatched: true,
+        })
+        return undefined
+      }
+      if (identification.confidence < LLM_AUTO_LOAD_CONFIDENCE && identification.target !== "general") {
+        current.derived = true
+        current.unmatched = false
+        await loadSet(sessionID, [])
+        status.publishWatcherState(sessionID, current, "tentative classification", {
+          phrase: identification.phrase,
+          suggested: handbooksOf(identification),
+        })
+        return undefined
+      }
+    }
 
-  return { identifyWithService, assignInitialTarget }
+    const next = handbooksOf(identification)
+    const wasDerived = current.derived
+    const hadHandbooks = current.handbooks.length > 0
+    current.derived = true
+    current.unmatched = false
+
+    if (wasDerived && sameHandbooks(next, current.handbooks)) {
+      await status.publishTargetState(sessionID, current)
+      status.publishTargetStatus(sessionID, current)
+      return undefined
+    }
+
+    if (wasDerived && hadHandbooks) {
+      status.publishWatcherState(sessionID, current, "the prompt of the developer", {
+        phrase: identification.phrase,
+        suggested: next,
+      })
+      return await activateFittingSet(sessionID, current, next, switchDeps)
+    }
+
+    await loadSet(sessionID, next)
+    options.publishInjection?.(
+      sessionID,
+      "project-handbooks",
+      "rules",
+      `The rules of the ${handbookPlainNames(next)} set travel with the transcript.`,
+      next.join(","),
+    )
+    logger.info("the set of the project handbooks was derived", {
+      event: "rizzstructions.set.derived",
+      layer: identification.layer,
+      session_id: sessionID,
+      target: next.join(","),
+      reason: identification.reason,
+    })
+    status.publishWatcherState(sessionID, current, identification.layer === "llm" ? "the first request of the user" : "deterministic signal", {
+      phrase: identification.phrase,
+    })
+    return undefined
+  }
+
+  /** Forward a writing or shell tool call to the persistent service and apply any switch immediately. */
+  const resolveForTool = async (
+    sessionID: string,
+    current: SessionState,
+    call: { readonly tool: string; readonly path?: string; readonly command?: string },
+  ): Promise<string | undefined> => {
+    if (!isWritingTool(call.tool) && !isShellTool(call.tool)) return undefined
+    const identification = await requestService(sessionID, {
+      workText: "",
+      tool: call.tool,
+      ...(call.path ? { path: call.path } : {}),
+      ...(call.command ? { command: call.command } : {}),
+      currentHandbooks: current.handbooks,
+      derived: current.derived,
+    })
+    if (!identification) return undefined
+    const next = handbooksOf(identification)
+    if (sameHandbooks(next, current.handbooks)) return undefined
+
+    const hadHandbooks = current.handbooks.length > 0
+    current.derived = true
+    current.unmatched = false
+    status.publishWatcherState(sessionID, current, `tool ${call.tool}`, {
+      phrase: identification.phrase,
+      suggested: next,
+    })
+    if (hadHandbooks) {
+      return await activateFittingSet(sessionID, current, next, switchDeps)
+    }
+    await loadSet(sessionID, next)
+    return undefined
+  }
+
+  return { resolveForPrompt, resolveForTool }
 }
 
 /** The identification of the work of a session. */
 export interface HandbookIdentification {
-  /** The identification of a piece of work of a session - the service decides. */
-  readonly identifyWithService: (
+  /** Resolve project handbooks for a developer prompt through the service. */
+  readonly resolveForPrompt: (
     sessionID: string,
-    workText: string,
-    paths: readonly string[],
-    preferModel?: boolean,
-  ) => Promise<TargetIdentificationResult | undefined>
-  /** The initial assignment of the session: the service decides. */
-  readonly assignInitialTarget: (sessionID: string, current: SessionState) => Promise<void>
+    current: SessionState,
+    text: string,
+  ) => Promise<string | undefined>
+  /** Resolve project handbooks for a writing or shell tool call through the service. */
+  readonly resolveForTool: (
+    sessionID: string,
+    current: SessionState,
+    call: { readonly tool: string; readonly path?: string; readonly command?: string },
+  ) => Promise<string | undefined>
 }

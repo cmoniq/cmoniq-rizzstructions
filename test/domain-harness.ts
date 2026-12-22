@@ -258,17 +258,14 @@ export const LLM_REGISTRY: TargetRegistry = {
   },
 }
 
-export function llmAnswerWith(domains: readonly { id: string; confidence: number }[]): string {
+export function llmAnswerWith(
+  domains: readonly { id: string; confidence: number }[],
+  target = "general",
+): string {
   return JSON.stringify({
-    target: "general",
+    target,
     confidence: 0.9,
     phrase: "the cockpit of the reqcoon web ui",
     domains,
   })
-}
-
-export async function letTheWatcherLook(h: Awaited<ReturnType<typeof startHarness>>): Promise<void> {
-  for (let i = 0; i < 3; i++) {
-    await h.say("keep going on the cockpit")
-  }
 }

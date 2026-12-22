@@ -148,6 +148,7 @@ async function handleEvent(
     case "prompt": {
       const key = turnKeyOf(event.promptId, event.prompt)
       if (key !== state.turnKey) state = newTurn(state, key, event.prompt)
+      if (event.cwd) state = { ...state, cwd: event.cwd }
       facts = { ...(state.cwd ? { cwd: state.cwd } : {}), prompt: event.prompt }
       moments = ["prompt"]
       break

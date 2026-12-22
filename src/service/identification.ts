@@ -22,7 +22,7 @@ import type { ModelAccess } from "./model-access.js"
  */
 
 /** Why no identification could be made. */
-export type IdentificationFailureKind = "model-unavailable" | "model-refused" | "no-registry"
+export type IdentificationFailureKind = "model-unavailable" | "model-refused" | "no-registry" | "no-signal"
 
 /** The failure of an identification, in the words of the agent and the developer. */
 export interface IdentificationFailure {

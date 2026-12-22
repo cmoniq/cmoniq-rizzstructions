@@ -20,6 +20,10 @@ export interface ProjectHandbooksEvent {
   readonly prompt?: string
   /** The name of the tool that is about to run. */
   readonly tool?: string
+  /** Normalized file path touched by the tool call, when provided by the adapter. */
+  readonly path?: string
+  /** Normalized shell command executed by the tool call, when provided by the adapter. */
+  readonly command?: string
   /** The arguments of the tool call. */
   readonly input?: Record<string, unknown>
 }

@@ -1,17 +1,13 @@
 /**
- * The switch of the project handbook, and the notice when a low-confidence guess suggests another.
+ * The switch of the project handbook.
  *
  * The delivery owns the side effects it needs - the rules on the disk, the status it publishes -
- * and hands them over here. The decision about the project handbook and the words of the notice
- * live in one place, so every path that finds another project handbook behaves the same, whether
- * the work was seen by a signal or by the model.
- *
- * The texts travel back to the caller: the turn that carries them is the caller's business.
+ * and hands them over here. Every path that moves the session to another project handbook goes
+ * through `activateFittingSet`.
  */
 
 import type { StepLog } from "../logging/output.js"
 import { handbookNames } from "./join.js"
-import { divergenceNotice } from "./work.js"
 
 /** The state of the session that the switch looks at. */
 export interface SwitchState {
@@ -33,34 +29,6 @@ export interface SwitchDeps {
   ) => void
   /** Writes the events of the steps of the delivery into the log of the program. */
   readonly log: StepLog
-}
-
-/**
- * The notice when a low-confidence guess suggests another project handbook.
- *
- * The notice is returned: the caller puts it into the turn.
- */
-export function pushDivergenceNotice(
-  sessionID: string,
-  current: SwitchState,
-  suggested: readonly string[],
-  deps: SwitchDeps,
-): string {
-  const notice = divergenceNotice(current, suggested)
-  deps.publishInjection?.(
-    sessionID,
-    "project-handbooks",
-    "diverged",
-    notice.line,
-    suggested.join(", "),
-  )
-  deps.log.info("the work suggests another project handbook", {
-    event: "rizzstructions.set.diverged",
-    session_id: sessionID,
-    loaded: current.handbooks.join(","),
-    suggested: suggested.join(","),
-  })
-  return notice.text
 }
 
 /**

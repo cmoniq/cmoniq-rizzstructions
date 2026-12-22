@@ -164,17 +164,12 @@ test("the project handbook that fits the work takes over the session", async () 
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "check ssh on 192.0.2.10" } })
     assert.match(said(h.transcript), /# Board rules/)
 
-    // The work moves to the PRiM application: two consecutive writes in Portal make
-    // the handbook that fits take over the session (a single read never switches it).
+    // The work moves to the PRiM application: editing a file in Portal makes
+    // the handbook that fits take over the session immediately (a single read never switches it).
     await run(h.hooks, "tool:execute.before", {
       sessionID: "s1",
       tool: "edit",
       input: { filePath: "projects/portal-app/pom.xml" },
-    })
-    await run(h.hooks, "tool:execute.before", {
-      sessionID: "s1",
-      tool: "edit",
-      input: { filePath: "projects/portal-app/src/App.java" },
     })
     const system: Array<{ type: string; text: string }> = []
     await run(h.hooks, "session:context", { sessionID: "s1", system })

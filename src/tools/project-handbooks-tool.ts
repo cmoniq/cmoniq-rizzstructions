@@ -29,11 +29,15 @@ import { publishInjection, publishStatus, readStatus } from "./harness-status.js
 export type ProjectHandbooksToolOptions = Partial<ProjectHandbooksOptions>
 
 /** The tool of the project handbooks. */
-export function createProjectHandbooksTool(options: ProjectHandbooksToolOptions = {}): Tool {  const env = options.env ?? process.env
+export function createProjectHandbooksTool(options: ProjectHandbooksToolOptions = {}): Tool {
+  const env = options.env ?? process.env
   // The directory of the session: the caller may name it, the events of the session name it
   // too, and the working directory of the process is the last resort. The delivery reads it
   // when it needs it, so a directory that arrives later is the one that counts.
   let cwd = options.cwd ?? process.cwd()
+  // The agentic IDE owning the session (`opencode`, `antigravity`, `claude-code`, `codex`):
+  // updated from each event so the service keys match `rizzstructions-tool` and `rattorney`.
+  let program = options.program ?? "opencode"
   // The host of the agentic IDE: the interface hands it to the tool, and the IDE owns the
   // connection to the MCP servers of a target.
   let host: ToolHost | undefined
@@ -42,6 +46,9 @@ export function createProjectHandbooksTool(options: ProjectHandbooksToolOptions 
     ...options,
     get cwd(): string {
       return cwd
+    },
+    get program(): string {
+      return program
     },
     // The rules of the machine: the playbook that holds the targets.json.
     configDir,
@@ -91,6 +98,7 @@ export function createProjectHandbooksTool(options: ProjectHandbooksToolOptions 
       host = next
     },
     handle: async (event: Event): Promise<readonly Action[]> => {
+      if (!options.program && event.ide) program = event.ide
       // The events that name the directory of the session tell the delivery where the signals
       // of the paths are relative to.
       if ("cwd" in event && event.cwd) cwd = event.cwd
@@ -150,6 +158,8 @@ function toDeliveryEvent(event: Event): ProjectHandbooksEvent | undefined {
         kind: "tool.before",
         sessionID: event.sessionId,
         tool: event.tool,
+        ...(event.path ? { path: event.path } : {}),
+        ...(event.command ? { command: event.command } : {}),
         input: event.input,
       }
     case "compaction.after":

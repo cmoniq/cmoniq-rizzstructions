@@ -1,13 +1,10 @@
-import { handbookNames } from "./join.js"
-
 /**
  * The work at hand, and what it means for the session.
  *
  * Everything in here is a pure function over the state of a session: what the work that
- * is at hand says, which overlays have to leave the session, and what the agent is told
- * when the work moved to another project handbook. The adapter owns the side effects — the rules on
- * disk, the tools of the session, the status it publishes — and asks these functions what
- * to do.
+ * is at hand says, and which overlays have to leave the session. The adapter owns the side
+ * effects — the rules on disk, the tools of the session, the status it publishes — and asks
+ * these functions what to do.
  */
 
 /**
@@ -88,35 +85,4 @@ export function overlaysToRemove(
     gone.push(id)
   }
   return gone
-}
-
-/** The notice when a low-confidence guess suggests another project handbook. */
-export interface DivergenceNotice {
-  /** The line that says what the work looks like now. */
-  readonly line: string
-  /** The whole notice, as it goes into the system message. */
-  readonly text: string
-}
-
-/**
- * The words of the notice when a low-confidence guess suggests other project handbooks.
- */
-export function divergenceNotice(
-  current: { readonly handbooks: readonly string[] },
-  suggested: readonly string[],
-): DivergenceNotice {
-  const loaded =
-    current.handbooks.length === 0
-      ? "no project handbook is loaded — the general layer is in place"
-      : `the ${handbookNames(current.handbooks)} project handbook${current.handbooks.length > 1 ? "s" : ""} ${current.handbooks.length > 1 ? "are" : "is"} still loaded`
-  const line = `The work now looks like ${handbookNames(suggested)} work, but ${loaded}.`
-  return {
-    line,
-    text: [
-      "",
-      line,
-      "The confidence is too low to switch automatically — keep working and the project handbook will switch once the signals are clear.",
-      "",
-    ].join("\n"),
-  }
 }

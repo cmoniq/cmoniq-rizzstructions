@@ -20,7 +20,7 @@ test("the doctor fails a Codex slot that is written but not registered, and name
     installIdePlugin({ env, ides: ["codex"], registerWithIde: false })
     const written = await slotCheck()
     assert.equal(written?.ok, false)
-    assert.match(written?.detail ?? "", /codex does not run the plugin yet/)
+    assert.match(written?.detail ?? "", /codex does not run this version of the plugin yet/)
     for (const command of codexRegistrationCommands(env)) assert.ok(written?.remediation?.includes(command.join(" ")))
   } finally {
     rmSync(home, { recursive: true, force: true })

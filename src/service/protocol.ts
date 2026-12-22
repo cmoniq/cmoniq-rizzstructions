@@ -113,7 +113,7 @@ export interface ServiceEventRequest extends ServiceSession {
  * registry, and the model is asked only when the deterministic signals do not decide.
  */
 export interface ServiceIdentificationRequest extends ServiceSession {
-  /** The work itself — the prompt of the user, or the digest of the session. */
+  /** The work itself — the prompt of the user, or empty for a tool observation. */
   readonly workText: string
   /** The paths the work touches. */
   readonly paths?: readonly string[]
@@ -121,6 +121,16 @@ export interface ServiceIdentificationRequest extends ServiceSession {
   readonly repo?: string
   /** The directory the work happens in. */
   readonly cwd?: string
+  /** Tool name when observing a tool call (`edit`, `write`, `bash`, …). */
+  readonly tool?: string
+  /** File path touched by the tool call. */
+  readonly path?: string
+  /** Shell command executed by the tool call. */
+  readonly command?: string
+  /** Restored/current handbooks known by a hook-per-process client. */
+  readonly currentHandbooks?: readonly string[]
+  /** Whether the client restored a previously derived handbook decision. */
+  readonly derived?: boolean
   /**
    * Whether the model decides even when a deterministic signal matched.
    *

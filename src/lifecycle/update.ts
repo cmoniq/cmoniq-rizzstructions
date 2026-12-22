@@ -17,11 +17,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { isPlainObject } from "@cmoniq/cmoniq-config"
 import {
-  claudeCodeCachedPluginFiles,
   detectInstalledIdes,
-  idePluginSlot,
+  IDE_PLUGIN_DESCRIPTIONS,
   resolveInterfaceModulePath,
-  type AgenticIde,
+  runRegistrationCommands,
 } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir } from "../config-dir.js"
 import { cmoniqToolsPath, readCmoniqToolEntry, upsertCmoniqToolEntry } from "../service/cmoniq-tools.js"
@@ -48,6 +47,12 @@ export interface UpdateResult {
   readonly ides: readonly string[]
   /** The files the update wrote. */
   readonly writtenFiles: readonly string[]
+  /** The IDEs that registered the plugin again. */
+  readonly registeredIdes: readonly string[]
+  /** Why an IDE did not register the plugin; empty when every IDE did. */
+  readonly slotFailures: readonly string[]
+  /** What the user has to do before an IDE runs the plugin again. */
+  readonly leftToDo: readonly string[]
   /** Whether the machine was changed. */
   readonly changed: boolean
 }
@@ -84,21 +89,18 @@ function sameValue(left: unknown, right: unknown): boolean {
   return false
 }
 
-/**
- * The files of the plugin slot of one IDE.
- *
- * The slot of Claude Code is copied into the cache that Claude Code executes, so the copy
- * belongs to the slot as well.
- */
-function slotFilesOf(
-  ide: AgenticIde,
-  interfacePath: string,
-  env: NodeJS.ProcessEnv,
-): readonly { readonly path: string; readonly content: string }[] {
-  const slot = idePluginSlot(ide, interfacePath, env)
-  return ide === "claude-code"
-    ? [...slot.files, ...claudeCodeCachedPluginFiles(interfacePath, env)]
-    : slot.files
+/** What the refresh of the wiring did. */
+interface IdeWiring {
+  /** The IDEs that carry the slot. */
+  readonly ides: readonly string[]
+  /** The files it wrote. */
+  readonly written: readonly string[]
+  /** The IDEs that registered the plugin again, because they did not run this version of it. */
+  readonly registered: readonly string[]
+  /** Why an IDE did not register the plugin. */
+  readonly failures: readonly string[]
+  /** What the user has to do after the registration. */
+  readonly leftToDo: readonly string[]
 }
 
 /**
@@ -107,19 +109,29 @@ function slotFilesOf(
  * Only the IDEs that carry the slot are touched: an update refreshes the wiring of the
  * installation, it does not wire an IDE that the installation does not carry.
  */
-function refreshIdeWiring(env: NodeJS.ProcessEnv): { ides: string[]; written: string[] } {
+function refreshIdeWiring(env: NodeJS.ProcessEnv): IdeWiring {
   const interfacePath = resolveInterfaceModulePath()
-  const ides: string[] = []
-  const written: string[] = []
+  const wiring = { ides: [] as string[], written: [] as string[], registered: [] as string[], failures: [] as string[], leftToDo: [] as string[] }
   for (const ide of detectInstalledIdes(env)) {
-    const files = slotFilesOf(ide, interfacePath, env)
+    const { listSlotFiles, listExtraCopies, registration, userSteps } = IDE_PLUGIN_DESCRIPTIONS[ide]
+    const files = [...listSlotFiles(interfacePath, env), ...listExtraCopies(interfacePath, env)]
     if (!files.some((file) => existsSync(file.path))) continue
-    ides.push(ide)
+    wiring.ides.push(ide)
     for (const file of files) {
-      if (writeWhenDifferent(file.path, file.content)) written.push(file.path)
+      if (writeWhenDifferent(file.path, file.content)) wiring.written.push(file.path)
     }
+    if (registration.isDone(interfacePath, env)) continue
+    // An approval that the IDE recorded before now belongs to the older version of the plugin.
+    const steps = userSteps.map((step) => (step.readApprovals(env)?.length ? step.expiredText : step.text))
+    const failure = runRegistrationCommands(registration.listCommands(env), env)
+    if (failure) {
+      wiring.failures.push(failure)
+      continue
+    }
+    wiring.registered.push(ide)
+    wiring.leftToDo.push(...steps.map((step) => `${ide}: ${step}`))
   }
-  return { ides, written }
+  return wiring
 }
 
 /**
@@ -204,7 +216,10 @@ export function runUpdate(options: UpdateOptions = {}): UpdateOutcome {
       toolsPath,
       ides: wiring.ides,
       writtenFiles,
-      changed: writtenFiles.length > 0,
+      registeredIdes: wiring.registered,
+      slotFailures: wiring.failures,
+      leftToDo: wiring.leftToDo,
+      changed: writtenFiles.length > 0 || wiring.registered.length > 0,
     },
   }
 }

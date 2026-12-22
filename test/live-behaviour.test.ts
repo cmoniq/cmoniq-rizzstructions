@@ -167,7 +167,7 @@ async function say(h: Harness, sessionID: string, text: string): Promise<string[
   return h.transcript.slice(before).map((entry) => entry.text)
 }
 
-test("Fault 3 (Option 3A): alternating reads never flap; 2 consecutive foreign writes or a foreign prompt switches", async () => {
+test("Fault 3: alternating reads never flap; first foreign write or foreign prompt switches immediately", async () => {
   const h = await startTargetsHarness()
   try {
     // Session starts on marvin (auto-assigned from prompt).
@@ -198,33 +198,18 @@ test("Fault 3 (Option 3A): alternating reads never flap; 2 consecutive foreign w
     }
     assert.equal(h.injections.filter((i) => i.id === "switched").length, 0)
 
-    // Single write to board does NOT switch yet; an intervening write to marvin resets the streak.
+    // First write to board switches immediately via the persistent service (no client-side write streak).
     for (const hook of h.hooks["tool:execute.before"] ?? []) {
       await hook({ sessionID: "s1", tool: "edit", input: { filePath: "homelab-host-docker/Caddyfile" } })
-    }
-    await say(h, "s1", "keep going")
-    assert.equal(h.status.get("s1").target.id, "marvin")
-
-    for (const hook of h.hooks["tool:execute.before"] ?? []) {
-      await hook({ sessionID: "s1", tool: "edit", input: { filePath: "configs/personal-hermes-stack/SOUL.md" } })
-      await hook({ sessionID: "s1", tool: "edit", input: { filePath: "homelab-host-docker/Caddyfile" } })
-    }
-    await say(h, "s1", "keep going")
-    assert.equal(h.status.get("s1").target.id, "marvin", "intervening marvin write reset the board streak")
-
-    // Second consecutive write to board switches immediately.
-    for (const hook of h.hooks["tool:execute.before"] ?? []) {
-      await hook({ sessionID: "s1", tool: "write", input: { filePath: "homelab-host-docker/compose.yml" } })
     }
     await say(h, "s1", "keep going")
     assert.equal(h.status.get("s1").target.id, "board")
-    // The rules of the project handbook travel with the transcript of the next turn: the
-    // switch happened, and the rules of the new handbook follow it.
+    // The rules of the new handbook travel with the transcript, and the old handbook is withdrawn.
     const turn = await say(h, "s1", "keep going")
     assert.match(turn.join(" "), /# Board rules v1/)
     assert.doesNotMatch(turn.join(" "), /# Marvin rules v1/)
 
-    // A new user prompt clearly naming marvin switches immediately (intent-anchored, zero timer).
+    // A new user prompt clearly naming marvin switches immediately.
     await say(h, "s1", "now check marvin hermes logs")
     assert.equal(h.status.get("s1").target.id, "marvin")
   } finally {

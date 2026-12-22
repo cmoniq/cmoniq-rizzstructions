@@ -154,13 +154,14 @@ function isEventRequest(value: unknown): value is ServiceEventRequest {
 function isIdentificationRequest(value: unknown): value is ServiceIdentificationRequest {
   if (!value || typeof value !== "object") return false
   const body = value as Partial<ServiceIdentificationRequest>
+  const hasWork = typeof body.workText === "string" && body.workText !== ""
+  const hasTool = typeof body.tool === "string" && body.tool !== ""
   return (
     typeof body.program === "string" &&
     typeof body.session === "string" &&
-    typeof body.workText === "string" &&
     body.program !== "" &&
     body.session !== "" &&
-    body.workText !== ""
+    (hasWork || hasTool)
   )
 }
 

@@ -114,19 +114,12 @@ test("createProjectHandbooks integrates Layer 0 pin, Layer 1 path drift, and per
     }
     assert.equal(statusMap.get("s1").target.id, "board")
 
-    // Two consecutive writes in a foreign target switch automatically on next context (no call to quotapus).
+    // A write in a foreign target switches immediately via the service (no call to quotapus).
     for (const hook of hooks["tool:execute.before"] ?? []) {
       await hook({
         sessionID: "s1",
         tool: "edit",
         input: { filePath: "projects/portal-app/pom.xml" },
-      })
-    }
-    for (const hook of hooks["tool:execute.before"] ?? []) {
-      await hook({
-        sessionID: "s1",
-        tool: "edit",
-        input: { filePath: "projects/portal-app/src/App.java" },
       })
     }
     const sys2: Array<{ type: string; text: string }> = []

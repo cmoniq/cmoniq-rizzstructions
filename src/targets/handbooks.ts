@@ -53,7 +53,6 @@ export type {
 
 export function createProjectHandbooks(options: ProjectHandbooksOptions): ProjectHandbooks {
   const { configDir } = options
-  const program = options.program ?? "opencode"
   const service: ServiceClientOptions = {
     url: options.serviceUrl,
     startOnDemand: options.startOnDemand,
@@ -78,7 +77,9 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
 
   const ctx: HandbookContext = {
     options,
-    program,
+    get program(): string {
+      return options.program ?? "opencode"
+    },
     service,
     wrapText,
     logger,
@@ -103,15 +104,11 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
    *
    * The rules of the handbook travel with the transcript of the session: the service reads
    * them from the disk and delivers them like every other prompt, and a handbook that leaves
-   * the session is announced with the notice of the withdrawal. The skills are given out by
-   * `syncSessionSkills`, together with the skills of the overlays and the domains, so that the
-   * catalogue of the server stays in step with every session that holds a skill.
+   * the session is announced with the notice of the withdrawal.
    */
   const loadSet = async (sessionID: string, handbooks: readonly string[]): Promise<void> => {
     const current = ctx.sessions.state(sessionID)
 
-    // The rules of the project handbooks travel with the transcript of the session: the
-    // service reads them from the disk and delivers them like every other prompt.
     for (const id of handbooks) {
       const spec = registry.targets?.[id]
       const rules = spec ? normalizeTargetScopes(spec).develop.rules : undefined
@@ -128,8 +125,6 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
     }))
 
     current.handbooks = [...handbooks]
-    current.tentative = false
-    current.writeStreak = undefined
     domains.syncProjectDomains(current, current.handbooks)
     await scopes.loadUseScopes(sessionID)
     await domains.loadDomains(sessionID)
@@ -147,14 +142,12 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
     log: logger,
   }
 
-  const identification = createHandbookIdentification(ctx, { loadSet, domains, status })
+  const identification = createHandbookIdentification(ctx, { loadSet, domains, status, switchDeps })
   const events = createHandbookEvents(ctx, {
     status,
     scopes,
     domains,
     identification,
-    loadSet,
-    switchDeps,
   })
 
   logger.info("the plugin of the project handbooks is ready", { event: "rizzstructions.plugin.ready", targets: targetList, general_always: alwaysSkills.join("|") })

@@ -166,7 +166,7 @@ function checkIdeSlots(env: NodeJS.ProcessEnv): DoctorCheck[] {
       return {
         name,
         ok: false,
-        detail: `the plugin slot in ${slot.root} is written, but ${slot.ide} does not run the plugin yet`,
+        detail: `the plugin slot in ${slot.root} is written, but ${slot.ide} does not run this version of the plugin yet`,
         remediation: slot.pending.join(", then: "),
       }
     }

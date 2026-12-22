@@ -8,7 +8,6 @@
 
 import { domainSourceOf } from "./helpers.js"
 import type { ProjectHandbooksOptions } from "./handbook-types.js"
-import type { PendingDrift, WriteStreak } from "./drift.js"
 
 /** What made a domain active: a project handbook brought it, the work matched it, or the classifier named it. */
 export interface DomainActivation {
@@ -20,8 +19,6 @@ export interface SessionState {
   handbooks: string[]
   derived: boolean
   unmatched: boolean
-  tentative: boolean
-  request: string
   lastPrompt: string
   /**
    * The `use` overlays of the session.
@@ -50,12 +47,10 @@ export interface SessionState {
    */
   restored?: boolean
   lastStatus?: string
+  /** Announcement emitted once on the next context render after an immediate handbook switch. */
+  pendingSwitchLine?: string
   digest: string[]
   recentPaths: string[]
-  userMessages: number
-  longMessage: boolean
-  writeStreak?: WriteStreak
-  pendingDrift?: PendingDrift
 }
 
 /**
@@ -102,8 +97,8 @@ export class SessionStates {
       }
     }
 
-    // The assigned project handbooks outlive a host reload: if they were already decided,
-    // keep them instead of re-deriving from a later message.
+    // The assigned project handbooks outlive a host reload so neutral follow-up turns
+    // keep the handbook until the service observes a new work target.
     const handbooks = persisted.handbooks ?? (persisted.id ? [persisted.id] : [])
     if (handbooks.length > 0 && persisted.derived === true) {
       cur.handbooks = [...handbooks]
@@ -119,16 +114,12 @@ export class SessionStates {
         handbooks: [],
         derived: false,
         unmatched: false,
-        tentative: false,
-        request: "",
         lastPrompt: "",
         useTargets: new Set<string>(),
         activeDomains: new Map<string, DomainActivation>(),
         domainRules: new Set<string>(),
         digest: [],
         recentPaths: [],
-        userMessages: 0,
-        longMessage: false,
       }
       this.restorePersistedState(sessionID, cur)
       this.sessions.set(sessionID, cur)

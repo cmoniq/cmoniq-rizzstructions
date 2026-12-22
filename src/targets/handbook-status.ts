@@ -18,7 +18,7 @@ import type { SessionState } from "./handbook-session.js"
 const MAX_LOOKS = 3
 
 export function createHandbookStatus(ctx: HandbookContext) {
-  const { registry, options, logger, wrapText, program, service } = ctx
+  const { registry, options, logger, wrapText, service } = ctx
 
     /** The `use` overlays of the session, as the snapshot states them. */
     const activeUseScopes = (cur: SessionState): ActiveUseScope[] => {
@@ -72,7 +72,7 @@ export function createHandbookStatus(ctx: HandbookContext) {
         useTargets: activeUseScopes(cur),
         activeDomains: activeDomainScopes(cur),
       }
-      await publishServiceState({ program, session: sessionID, namespace: "target", value: snapshot }, service)
+      await publishServiceState({ program: ctx.program, session: sessionID, namespace: "target", value: snapshot }, service)
     }
 
     /** Publishes what the badge shows: the project handbook and the overlays beside it. */
