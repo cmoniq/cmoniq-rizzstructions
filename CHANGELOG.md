@@ -2,6 +2,26 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.7.0 - 2026-12-22
+
+### Added
+
+- Wire bundled self-deck skill delivery and cleanup into `init`, `update`, and `uninstall`.
+- Register declarative `mcpServer` metadata and delegate `rizzstructions ide` subcommands to `@cmoniq/cmoniq-ide-adapter`.
+
+### Changed
+
+- Replace `--remove-config` with `--purge` on `rizzstructions uninstall`.
+- Relicense `@cmoniq/cmoniq-rizzstructions` from FSL-1.1-ALv2 to Apache-2.0, update package `homepage` to `https://cmoniq.eu/#tool-rizzstructions`, add thin GitHub Actions CI workflow and live npm/CI badges, and require `@cmoniq/cmoniq-config` `^0.4.0` and `@cmoniq/cmoniq-ide-adapter` `^0.7.0`.
+
+### Fixed
+
+- Clean IDE plugin slots and default configuration directories thoroughly during `uninstall`.
+
+### Documentation
+
+- Document `--purge` on `rizzstructions uninstall` and embed an architecture diagram across `README.md` and `llms.txt`.
+
 ## 0.6.4 - 2026-12-22
 
 ### changed
