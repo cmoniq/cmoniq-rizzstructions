@@ -5,7 +5,7 @@
   "skills": [
     {
       "id": "use-rizzstructions",
-      "license": "FSL-1.1-ALv2",
+      "license": "Apache-2.0",
       "title": "Use rizzstructions",
       "description": {
         "base": "Inspect, test, validate, and manage rizzstructions playbooks (reminders, project handbooks/targets, craft domains, and skills) through the agent-first CLI with --json output."
@@ -94,7 +94,7 @@
     },
     {
       "id": "design-conditional-instructions",
-      "license": "FSL-1.1-ALv2",
+      "license": "Apache-2.0",
       "title": "Design conditional instructions",
       "description": {
         "base": "Discovers and authors just-in-time conditional instructions for project rizzdecks by mapping deterministic process steps, observable command outcomes, next-step follow-up actions, withdrawal conditions, and cmoniq-config gating. Use when designing or auditing a project's rizzdeck, workflow transitions, or conditional instructions in rizzstructions; not for managing general reminders or target routing."

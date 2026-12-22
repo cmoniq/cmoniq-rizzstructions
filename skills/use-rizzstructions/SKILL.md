@@ -1,7 +1,7 @@
 ---
 name: "use-rizzstructions"
 description: "Inspect, test, validate, and manage rizzstructions playbooks (reminders, project handbooks/targets, craft domains, and skills) through the agent-first CLI with --json output."
-license: "FSL-1.1-ALv2"
+license: "Apache-2.0"
 ---
 
 # Use rizzstructions

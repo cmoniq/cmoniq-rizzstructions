@@ -1,7 +1,7 @@
 ---
 name: "design-conditional-instructions"
 description: "Discovers and authors just-in-time conditional instructions for project rizzdecks by mapping deterministic process steps, observable command outcomes, next-step follow-up actions, withdrawal conditions, and cmoniq-config gating. Use when designing or auditing a project's rizzdeck, workflow transitions, or conditional instructions in rizzstructions; not for managing general reminders or target routing."
-license: "FSL-1.1-ALv2"
+license: "Apache-2.0"
 ---
 
 # Design conditional instructions
