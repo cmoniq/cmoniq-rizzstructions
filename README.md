@@ -39,6 +39,11 @@
 - **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
 <!-- /generated -->
 
+<!-- diagram-spec: ./assets/architecture.json -->
+<p align="center">
+  <img src="./assets/architecture.svg" alt="Session Signals and Playbook Sources -> rizzstructions Router and Pacer -> Active IDE Prompt and Playbook Studio" width="840" />
+</p>
+
 ```text
 WITHOUT rizzstructions — static AGENTS.md either stays tiny or bloats every turn:
   all project rules + all skills pasted upfront -> context burned on irrelevant instructions

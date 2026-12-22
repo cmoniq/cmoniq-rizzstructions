@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "archetype": "flow",
+  "theme": "ligne-claire",
+  "title": "rizzstructions Routing & Pacing",
+  "subtitle": "Deterministic matching (<1 ms) and 3-form instruction delivery across IDEs",
+  "ariaLabel": "Session Signals and Playbook Sources -> rizzstructions Router and Pacer -> Active IDE Prompt and Playbook Studio",
+  "inLabel": "MATCH",
+  "outLabel": "DELIVER",
+  "inputs": [
+    {
+      "badge": "CONTEXT",
+      "title": "Session Signals",
+      "lines": ["repo · edited paths", "hosts · keywords"],
+      "accent": "cobalt"
+    },
+    {
+      "badge": "SOURCES",
+      "title": "Playbook & Skills",
+      "lines": ["handbooks · domains", "rizzplays · SKILL.md"],
+      "accent": "violet"
+    }
+  ],
+  "stages": [
+    {
+      "title": "rizzstructions",
+      "subtitle": "Layer 0/1 deterministic router",
+      "accent": "teal",
+      "iconTool": "rizzstructions",
+      "items": [
+        {
+          "text": "1. Match repo, path, host, keyword (<1 ms)",
+          "accent": "cobalt"
+        },
+        {
+          "text": "2. Open conditional windows & close cleanly",
+          "accent": "amber"
+        },
+        {
+          "text": "3. Pace full -> brief -> nudge inside budget",
+          "accent": "emerald"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "badge": "MULTI-IDE",
+      "title": "Active Prompt",
+      "lines": ["OpenCode · Claude Code", "Codex · Antigravity"],
+      "accent": "emerald"
+    },
+    {
+      "badge": "INSPECT",
+      "title": "Playbook Studio",
+      "lines": ["rizzstructions ui", "live context mix"],
+      "accent": "ocean"
+    }
+  ],
+  "footer": {
+    "label": "Additive IDE Slots",
+    "detail": "Zero edits to opencode.json or native user skills",
+    "accent": "teal"
+  }
+}
