@@ -7,12 +7,13 @@ All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this fi
 ### Fixed
 
 - Move project handbook selection into the persistent `rizzstructions` service so active written paths (including nested git repositories), explicit host signals, and claimed task projects resolve consistently across both in-process and hook-per-process IDEs without switching on read-only tool calls, retiring client-side sticky drift state.
-- Report remaining Codex plugin activation steps in `rizzstructions init` and have `rizzstructions doctor` verify Codex plugin readiness rather than only checking file presence.
+- Report remaining Codex plugin activation steps in `rizzstructions init`, refresh and re-register the Codex plugin copy during `rizzstructions update`, and have `rizzstructions doctor` verify Codex plugin readiness rather than only checking file presence.
 - Point the Claude Code marketplace manifest (`marketplace.json`) at an existing plugin directory in the published package.
+- Require `@cmoniq/cmoniq-ide-adapter` `^0.4.1` for Codex registration and plugin-slot readiness APIs.
 
 ### Documentation
 
-- Update the technical reference for service-side project handbook resolution and Codex plugin registration.
+- Update the technical reference for service-side project handbook resolution and Codex plugin registration across `init`, `update`, and `doctor`.
 
 ## 0.6.2 - 2026-12-22
 
