@@ -14,6 +14,7 @@ import {
   LIFECYCLE_UNINSTALL,
   LIFECYCLE_UPDATE,
 } from "../logging/events.js"
+import { getLogger } from "../logging/logger.js"
 import { printResult, reportNote, reportRefusal } from "../logging/output.js"
 import { runDoctor } from "./doctor.js"
 import { runInit } from "./init.js"
@@ -187,7 +188,8 @@ function runUpdateCommand(args: readonly string[], json: boolean): number {
 async function runDoctorCommand(args: readonly string[], json: boolean): Promise<number> {
   const result = await runDoctor({ config: flagValue(args, "--config") })
   for (const check of result.checks) {
-    reportNote(`${check.name}: ${check.detail}`, LIFECYCLE_DOCTOR, {
+    getLogger().debug(`${check.name}: ${check.detail}`, {
+      event: LIFECYCLE_DOCTOR,
       check: check.name,
       ok: check.ok,
       remediation: check.remediation ?? "",

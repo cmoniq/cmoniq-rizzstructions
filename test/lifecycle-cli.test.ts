@@ -202,6 +202,21 @@ test("doctor reports every check of the installation with the way out of a missi
   }
 })
 
+test("doctor prints every check once without duplicating results on stderr", () => {
+  const box = sandbox()
+  try {
+    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+    const answer = run(box, ["doctor"])
+    const combined = `${answer.stdout}\n${answer.stderr}`
+    for (const name of ["playbook", "tools-registry", "service"]) {
+      const matches = combined.match(new RegExp(`\\b${name}:`, "g")) ?? []
+      assert.equal(matches.length, 1, `expected "${name}:" once across stdout+stderr, got ${matches.length}:\n${combined}`)
+    }
+  } finally {
+    box.cleanup()
+  }
+})
+
 test("doctor passes once the playbook and the registration of the tool are there", () => {
   const box = sandbox()
   try {
