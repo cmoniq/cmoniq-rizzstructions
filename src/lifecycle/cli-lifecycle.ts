@@ -224,6 +224,17 @@ function runUninstallCommand(args: readonly string[], json: boolean): number {
       config: result.configDir,
     })
   }
+  if (result.slotsRemoved.length > 0) {
+    reportNote(`removed IDE plugin slots for ${result.slotsRemoved.join(", ")}`, LIFECYCLE_UNINSTALL, {
+      ides: result.slotsRemoved.join(","),
+    })
+  } else if (result.slotsPreservedFor.length > 0) {
+    reportNote(
+      `kept shared IDE plugin slots for ${result.slotsPreservedFor.join(", ")}`,
+      LIFECYCLE_UNINSTALL,
+      { tools: result.slotsPreservedFor.join(",") },
+    )
+  }
   for (const tool of result.unadopted) {
     reportNote(`the tool "${tool}" writes its skills itself again`, LIFECYCLE_UNINSTALL, { tool })
   }
@@ -232,6 +243,12 @@ function runUninstallCommand(args: readonly string[], json: boolean): number {
       tool: kept.tool,
     })
   }
+  const slotLine =
+    result.slotsRemoved.length > 0
+      ? `ide slots: removed (${result.slotsRemoved.join(", ")})`
+      : result.slotsPreservedFor.length > 0
+        ? `ide slots: preserved for ${result.slotsPreservedFor.join(", ")}`
+        : "ide slots: none removed"
   printDocument(
     {
       command: "uninstall",
@@ -240,12 +257,16 @@ function runUninstallCommand(args: readonly string[], json: boolean): number {
       removed: result.removed,
       configDir: result.configDir,
       configRemoved: result.configRemoved,
+      slotsRemoved: result.slotsRemoved,
+      slotFilesRemoved: result.slotFilesRemoved,
+      slotsPreservedFor: result.slotsPreservedFor,
       unadopted: result.unadopted,
       kept: result.kept,
     },
     [
       `tools: ${result.toolsPath} (${result.removed ? "entry removed" : "no entry"})`,
-      `config: ${result.configDir || "not named"}${result.configRemoved ? " (removed)" : ""}`,
+      slotLine,
+      `config: ${result.configDir}${result.configRemoved ? " (removed)" : " (kept)"}`,
       ...result.unadopted.map((tool) => `unadopted: ${tool}`),
       ...result.kept.map((kept) => `kept: ${kept.tool} (${kept.reason})`),
     ],

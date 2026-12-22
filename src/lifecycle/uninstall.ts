@@ -1,12 +1,12 @@
 /**
  * The removal of rizzstructions from a machine.
  *
- * The command gives the skills of the tools it governs back to the tools themselves, takes the
- * entry of the tool out of the registry of the tools of the machine and keeps every other tool
- * as it is. The playbook of the developer stays unless it is asked for: the rules of a session
- * are the developer's own work.
+ * Returns governed tool skills to their tools, unregisters rizzstructions, and removes shared IDE
+ * plugin slots when no other registered tool declares enabled IDE hooks.
  */
 import { existsSync, rmSync } from "node:fs"
+import { readRegisteredIdeHooks, uninstallIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
+import { defaultConfigDir } from "../config-dir.js"
 import { governedToolsOf } from "../rizzplays/governed-tools.js"
 import { cmoniqToolsPath, readCmoniqToolsRegistry, removeCmoniqToolEntry } from "../service/cmoniq-tools.js"
 import { installedIdes } from "./standalone-skills.js"
@@ -33,18 +33,19 @@ export interface UninstallResult {
   readonly configDir: string
   /** Whether the folder of the playbook was removed. */
   readonly configRemoved: boolean
+  /** The IDEs whose plugin slot was removed. */
+  readonly slotsRemoved: readonly string[]
+  /** The managed plugin-slot files that were removed. */
+  readonly slotFilesRemoved: readonly string[]
+  /** Other registered tools whose enabled IDE hooks kept the shared plugin slots in place. */
+  readonly slotsPreservedFor: readonly string[]
   /** The tools that got their skills back before the tool was removed. */
   readonly unadopted: readonly string[]
   /** The tools that kept their skills, with the reason why. */
   readonly kept: readonly { readonly tool: string; readonly reason: string }[]
 }
 
-/**
- * Give the skills of the tools rizzstructions governs back to the tools themselves.
- *
- * A tool that writes its own skills again is a tool that does not need rizzstructions: the
- * removal of rizzstructions must not take the skills of a tool away.
- */
+/** Give the skills of governed tools back to the tools themselves before uninstalling. */
 function unadoptGovernedTools(env: NodeJS.ProcessEnv): { unadopted: string[]; kept: { tool: string; reason: string }[] } {
   const unadopted: string[] = []
   const kept: { tool: string; reason: string }[] = []
@@ -66,6 +67,24 @@ function unadoptGovernedTools(env: NodeJS.ProcessEnv): { unadopted: string[]; ke
   return { unadopted, kept }
 }
 
+/** Remove shared IDE plugin slots only when no remaining registered tool declares enabled hooks. */
+function removeUnusedIdeSlots(env: NodeJS.ProcessEnv): {
+  readonly slotsRemoved: readonly string[]
+  readonly slotFilesRemoved: readonly string[]
+  readonly slotsPreservedFor: readonly string[]
+} {
+  const remainingTools = [...new Set(readRegisteredIdeHooks({ env }).map((hook) => hook.tool))]
+  if (remainingTools.length > 0) {
+    return { slotsRemoved: [], slotFilesRemoved: [], slotsPreservedFor: remainingTools }
+  }
+  const result = uninstallIdePlugin({ env })
+  return {
+    slotsRemoved: result.removedIdes,
+    slotFilesRemoved: result.removed,
+    slotsPreservedFor: [],
+  }
+}
+
 /** Remove rizzstructions from the machine. */
 export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   const env = options.env ?? process.env
@@ -74,9 +93,10 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   // taken out: the governor of a tool that names none is rizzstructions while it is registered.
   const governance = unadoptGovernedTools(env)
   const removed = removeCmoniqToolEntry(TOOL_NAME, env)
-  const configDir = options.config?.trim() || ""
+  const slots = removeUnusedIdeSlots(env)
+  const configDir = options.config?.trim() || defaultConfigDir(env)
   let configRemoved = false
-  if (options.removeConfig && configDir && existsSync(configDir)) {
+  if (options.removeConfig && existsSync(configDir)) {
     rmSync(configDir, { recursive: true, force: true })
     configRemoved = true
   }
@@ -85,6 +105,9 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
     removed,
     configDir,
     configRemoved,
+    slotsRemoved: slots.slotsRemoved,
+    slotFilesRemoved: slots.slotFilesRemoved,
+    slotsPreservedFor: slots.slotsPreservedFor,
     unadopted: governance.unadopted,
     kept: governance.kept,
   }
