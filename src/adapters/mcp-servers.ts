@@ -17,7 +17,7 @@ export type { McpHost }
 export interface McpRegistrationDeps {
   /** The host of the session; a session without MCP support registers nothing. */
   readonly host?: McpHost
-  /** Optional direct secret value resolver (e.g. lockodile for op://, env://, file://). */
+  /** Optional direct secret value resolver (e.g. lockodile for sops://, env://, file://). */
   readonly resolveSecretValue?: (secretRef: string) => string | undefined
   /** The path of a secret file on the machine; nothing when the file is not there. */
   readonly resolveSecretPath?: (secretRel: string) => string | undefined
