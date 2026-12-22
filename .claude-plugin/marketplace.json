@@ -7,7 +7,11 @@
   "plugins": [
     {
       "name": "rizzstructions",
-      "source": "./hosts/claude-code",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/cmoniq/cmoniq-ide-adapter.git",
+        "path": "programs/claude-code"
+      },
       "description": "Speaks the conditional instructions of your rizzstructions targets.json into Claude Code sessions."
     }
   ]

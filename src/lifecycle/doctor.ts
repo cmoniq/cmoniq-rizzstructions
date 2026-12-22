@@ -152,14 +152,26 @@ function checkIdeSlots(env: NodeJS.ProcessEnv): DoctorCheck[] {
     ]
   }
   const inspection = inspectIdePlugins({ env, ides: [...detected] })
-  return inspection.slots.map((slot) => ({
-    name: `ide-slots:${slot.ide}`,
-    ok: slot.installed,
-    detail: slot.installed
-      ? `the plugin slot of ${slot.ide} is installed in ${slot.root}`
-      : `the plugin slot of ${slot.ide} is missing in ${slot.root}`,
-    remediation: slot.installed ? undefined : `rizzstructions init --yes --ide ${slot.ide}`,
-  }))
+  return inspection.slots.map((slot) => {
+    const name = `ide-slots:${slot.ide}`
+    if (!slot.installed) {
+      return {
+        name,
+        ok: false,
+        detail: `the plugin slot of ${slot.ide} is missing in ${slot.root}`,
+        remediation: `rizzstructions init --yes --ide ${slot.ide}`,
+      }
+    }
+    if (slot.pending.length > 0) {
+      return {
+        name,
+        ok: false,
+        detail: `the plugin slot in ${slot.root} is written, but ${slot.ide} does not run the plugin yet`,
+        remediation: slot.pending.join(", then: "),
+      }
+    }
+    return { name, ok: true, detail: `the plugin slot of ${slot.ide} is installed in ${slot.root}` }
+  })
 }
 
 /** The check of the service of the machine: does it answer on its address. */

@@ -296,3 +296,58 @@ test("Chain propagation: the conditional instruction fires on the context after 
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 2)
 })
+
+test("Chain propagation: unattachedUcs propagate on both implementation and ancestor UC edits", () => {
+  const base = buildReport()
+  const system = base.systems[0]!
+  const report: ChainReport = {
+    ...base,
+    systems: [
+      {
+        ...system,
+        unattachedUcs: [
+          {
+            id: "UC-RIZ-099",
+            title: "Run standalone workflow outside an epic",
+            file: "docs/requirements/use-cases/UC-RIZ-099-standalone.md",
+            prqs: [],
+            epics: [],
+          },
+        ],
+        srqs: [
+          ...(system.srqs ?? []),
+          {
+            id: "SRQ-RIZ-099",
+            requirement: "The standalone workflow shall propagate its unattached use case.",
+            alignmentState: "aligned",
+            serves: ["UC-RIZ-099"],
+            file: "docs/requirements/system-requirements/standalone.md",
+            impl: [{ path: "src/standalone.ts", exists: true }],
+            tests: [{ path: "test/standalone.test.ts", exists: true }],
+          },
+        ],
+      },
+      ...base.systems.slice(1),
+    ],
+  }
+
+  const fromImpl = buildChainPropagationInstruction("src/standalone.ts", report)
+  assert.ok(fromImpl)
+  assert.equal(fromImpl.links.length, 1)
+  assert.equal(fromImpl.links[0]?.srq.id, "SRQ-RIZ-099")
+  assert.equal(fromImpl.links[0]?.ucs[0]?.id, "UC-RIZ-099")
+  assert.deepEqual(fromImpl.links[0]?.epics, [])
+  assert.deepEqual(fromImpl.links[0]?.prqs, [])
+  assert.match(fromImpl.text, /chain: UC-RIZ-099 → SRQ-RIZ-099/)
+
+  const fromUcDoc = buildChainPropagationInstruction(
+    "docs/requirements/use-cases/UC-RIZ-099-standalone.md",
+    report,
+  )
+  assert.ok(fromUcDoc)
+  assert.deepEqual(
+    fromUcDoc.links.map((l) => l.srq.id),
+    ["SRQ-RIZ-099"],
+  )
+  assert.match(fromUcDoc.text, /chain: UC-RIZ-099 → SRQ-RIZ-099/)
+})

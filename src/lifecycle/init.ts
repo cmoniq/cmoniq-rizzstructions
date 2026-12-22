@@ -51,7 +51,15 @@ interface InitResult {
   /** The IDEs whose plugin slot was installed. */
   readonly ides: readonly string[]
   /** The plugin slot of every IDE that was installed. */
-  readonly slots: readonly { readonly ide: string; readonly root: string; readonly installed: boolean }[]
+  readonly slots: readonly {
+    readonly ide: string
+    readonly root: string
+    readonly installed: boolean
+    /** What is left to do before the IDE runs the plugin. */
+    readonly pending: readonly string[]
+  }[]
+  /** Why an IDE did not register the plugin. */
+  readonly slotFailures: readonly string[]
   /**
    * The tools that could be adopted: a tool with a rizzdeck that rizzstructions does not govern.
    *
@@ -146,7 +154,9 @@ export function runInit(options: InitOptions = {}): InitOutcome {
         ide: slot.ide,
         root: slot.root,
         installed: slot.installed,
+        pending: slot.pending,
       })),
+      slotFailures: installed.failures,
       adoptable,
       ignored,
     },
