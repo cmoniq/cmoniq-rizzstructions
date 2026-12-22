@@ -2,6 +2,18 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.6.2 - 2026-12-22
+
+### Changed
+
+- Update offline-mode guidance to instruct explicit `rattorney land --local` when working disconnected.
+- Align declared `engines.node` and README badges to Node.js `>=22.0.0`, normalize the package `bin` path, and link the README companion footer to `https://cmoniq.eu`.
+
+### Fixed
+
+- Bound history archive age and total byte size with automatic sweeps during append.
+- Omit context marks and skip uncarried tool-hook deliveries on agentic IDEs whose hook capabilities do not support them.
+
 ## 0.6.1 - 2026-12-22
 
 ### fixed
