@@ -2,6 +2,24 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.6.4 - 2026-12-22
+
+### changed
+
+- align offline-mode conditional instruction with local SQLite and retired --local (SRQ-RIZ-020)
+- ship verbatim FSL-1.1-ALv2 LICENSE and widen @cmoniq/cmoniq-ide-adapter to ^0.5.0 (SRQ-HRN-116)
+
+### fixed
+
+- the archive and the sequence number follow the last whole record of a history (SRQ-RIZ-051)
+- inject offline instruction only in real outages and announce recovery (SRQ-RIZ-020)
+- stop duplicate rizzstructions doctor output (SRQ-HRN-093)
+
+### quality
+
+- keep the archive tests in the file the requirement names (SRQ-RIZ-051)
+- one ladder of the priorities, the purpose of the new functions, and the curated changelog of 0.6.1 (SRQ-RIZ-037, SRQ-RIZ-047, SRQ-HRN-093)
+
 ## 0.6.3 - 2026-12-22
 
 ### Fixed
