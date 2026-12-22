@@ -1,5 +1,6 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
 import { publishAbilityCatalog } from "./ability-catalog.js"
+import { chainReportRevision } from "./chain-report.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { compileServiceRules, type ServiceRuleSet } from "./rules.js"
 
@@ -35,7 +36,7 @@ export class RuleCache {
     program: string,
   ): Promise<void> {
     const key = JSON.stringify([configDir, program])
-    const revision = JSON.stringify(registry ?? null)
+    const revision = JSON.stringify([registry ?? null, chainReportRevision(configDir)])
     let cached = this.ruleSets.get(key)
     if (cached?.revision !== revision) {
       const rules = await compileServiceRules(registry, configDir, this.machineEnv, this.env, program)

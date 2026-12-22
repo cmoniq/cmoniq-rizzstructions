@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { getLogger } from "../logging/logger.js"
@@ -132,9 +132,32 @@ export function liveServiceUrl(env: NodeJS.ProcessEnv = process.env): string | u
   return addressIsAlive(address) ? address.url : undefined
 }
 
-/** The path of the command line of the package — the service is started with it. */
-function cliPath(): string {
-  return fileURLToPath(new URL("../cli.js", import.meta.url))
+const PUBLISHED_BUILD_PATTERN = /^[a-f0-9]{12}$/
+
+/**
+ * Resolve the CLI entrypoint to spawn for `rizzstructions serve`.
+ *
+ * When a long-running host imported `dist/build-<old>/src/service/client.js`, reading
+ * `dist/current` first ensures auto-start launches the active build instead of a stale or
+ * pruned snapshot. Falls back to the caller's own sibling `../cli.js`.
+ */
+export function resolveCurrentCliPath(moduleUrl: string = import.meta.url): string {
+  const ownCli = fileURLToPath(new URL("../cli.js", moduleUrl))
+  const distDir = dirname(dirname(dirname(ownCli)))
+  try {
+    const currentId = readFileSync(join(distDir, "current"), "utf8").trim()
+    if (PUBLISHED_BUILD_PATTERN.test(currentId)) {
+      const currentCli = join(distDir, `build-${currentId}`, "src", "cli.js")
+      if (existsSync(currentCli)) return currentCli
+    }
+  } catch {
+    // Not running from a published build directory; fall back to the caller's own CLI.
+  }
+  if (!existsSync(ownCli)) {
+    const plainCli = join(distDir, "src", "cli.js")
+    if (existsSync(plainCli)) return plainCli
+  }
+  return ownCli
 }
 
 /**
@@ -167,6 +190,7 @@ export async function startServiceOnDemand(
   if (running) return running
   const lock = serviceStartLockPath(env)
   const owns = claimStartLock(lock)
+  let childExited = false
   if (owns) {
     const interpreter = resolveNodeInterpreter(env, execPath)
     if (!interpreter) {
@@ -174,12 +198,17 @@ export async function startServiceOnDemand(
       return undefined
     }
     try {
-      const child = spawn(interpreter, [cliPath(), "serve"], {
+      const child = spawn(interpreter, [resolveCurrentCliPath(), "serve"], {
         detached: true,
         stdio: "ignore",
         env: { ...env, ...inheritedEnv(logger) },
       })
-      child.on("error", () => {})
+      child.once("error", () => {
+        childExited = true
+      })
+      child.once("exit", () => {
+        childExited = true
+      })
       child.unref()
     } catch {
       releaseStartLock(lock)
@@ -193,6 +222,10 @@ export async function startServiceOnDemand(
     if (url) {
       if (owns) releaseStartLock(lock)
       return url
+    }
+    if (owns && childExited) {
+      releaseStartLock(lock)
+      return undefined
     }
   }
   if (owns) releaseStartLock(lock)

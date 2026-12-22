@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, delimiter, dirname, join } from "node:path"
@@ -11,7 +11,7 @@ import { basename, delimiter, dirname, join } from "node:path"
  * programs are clients and none of them carries the report to the service.
  */
 
-const REPORT_TIMEOUT_MS = 4000
+const REPORT_TIMEOUT_MS = 15_000
 /** The report of the chain is larger than the buffer of a child process (one megabyte). */
 const REPORT_MAX_BUFFER = 32 * 1024 * 1024
 
@@ -73,13 +73,29 @@ export function resolveNodeInterpreter(
   return undefined
 }
 
+function execReqcoonReport(interpreter: string, bin: string, workspaceRoot: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(
+      interpreter,
+      [bin, "report", "--root", workspaceRoot, "--json"],
+      {
+        encoding: "utf8",
+        timeout: REPORT_TIMEOUT_MS,
+        maxBuffer: REPORT_MAX_BUFFER,
+      },
+      (error, stdout) => {
+        if (error || typeof stdout !== "string") return resolve(undefined)
+        resolve(stdout.trim().startsWith("{") ? stdout : undefined)
+      },
+    )
+  })
+}
+
 /**
- * The report of the requirement chain, as the CLI of Reqcoon prints it.
- *
- * The report is the answer of a program that may fail: a report that cannot be read is a
- * report that knows nothing, never a guess.
+ * The report of the requirement chain, loaded asynchronously so the service event loop never
+ * blocks behind the Reqcoon CLI.
  */
-export function loadReqcoonReportJson(workspaceRoot: string): string | undefined {
+export async function loadReqcoonReportJsonAsync(workspaceRoot: string): Promise<string | undefined> {
   const interpreter = resolveNodeInterpreter()
   if (!interpreter) return undefined
   const candidates = [
@@ -88,34 +104,62 @@ export function loadReqcoonReportJson(workspaceRoot: string): string | undefined
   ]
   for (const bin of candidates) {
     if (!existsSync(bin)) continue
-    try {
-      const out = execFileSync(interpreter, [bin, "report", "--root", workspaceRoot, "--json"], {
-        encoding: "utf8",
-        timeout: REPORT_TIMEOUT_MS,
-        maxBuffer: REPORT_MAX_BUFFER,
-        stdio: ["ignore", "pipe", "ignore"],
-      })
-      if (out.trim().startsWith("{")) return out
-    } catch {
-      // The report is optional: a service without it holds no instruction of the chain.
-    }
+    const out = await execReqcoonReport(interpreter, bin, workspaceRoot)
+    if (out) return out
   }
   return undefined
 }
 
-/**
- * The report of the requirement chain, read once per process.
- *
- * The report is large and the CLI of Reqcoon is slow: the service reads it when it needs
- * it the first time and keeps it for the rest of its life.
- */
-let cachedReport: { readonly workspaceRoot: string; readonly report?: string } | undefined
+interface CachedChainReport {
+  readonly workspaceRoot: string
+  state: "pending" | "ready"
+  report?: string
+}
 
+/**
+ * The report of the requirement chain, warmed once asynchronously per process.
+ *
+ * The report is large and the CLI of Reqcoon is slow: loading it asynchronously keeps
+ * `/healthz`, `/moments`, and cold `/event` calls responsive while the cache warms.
+ */
+let cachedReport: CachedChainReport | undefined
+
+function ensureChainReportLoading(workspaceRoot: string): CachedChainReport {
+  if (cachedReport?.workspaceRoot === workspaceRoot) return cachedReport
+  const entry: CachedChainReport = { workspaceRoot, state: "pending" }
+  cachedReport = entry
+  void loadReqcoonReportJsonAsync(workspaceRoot).then((report) => {
+    if (cachedReport !== entry) return
+    if (report) entry.report = report
+    entry.state = "ready"
+  })
+  return entry
+}
+
+/** Start warming the requirement chain report in the background without blocking. */
+export function warmChainReport(configDir: string): void {
+  const workspaceRoot = findReqcoonWorkspace(configDir)
+  if (!workspaceRoot) return
+  ensureChainReportLoading(workspaceRoot)
+}
+
+/** Cache state token for RuleCache invalidation once the background load completes. */
+export function chainReportRevision(configDir: string): "none" | "pending" | "ready" {
+  const workspaceRoot = findReqcoonWorkspace(configDir)
+  if (!workspaceRoot) return "none"
+  const entry = ensureChainReportLoading(workspaceRoot)
+  return entry.state
+}
+
+/** Return the cached requirement chain report if ready, starting an async load otherwise. */
 export function chainReport(configDir: string): string | undefined {
   const workspaceRoot = findReqcoonWorkspace(configDir)
   if (!workspaceRoot) return undefined
-  if (cachedReport?.workspaceRoot === workspaceRoot) return cachedReport.report
-  const report = loadReqcoonReportJson(workspaceRoot)
-  cachedReport = { workspaceRoot, ...(report ? { report } : {}) }
-  return report
+  const entry = ensureChainReportLoading(workspaceRoot)
+  return entry.state === "ready" ? entry.report : undefined
+}
+
+/** Reset the in-process chain-report cache (test helper). */
+export function resetChainReportCacheForTests(): void {
+  cachedReport = undefined
 }

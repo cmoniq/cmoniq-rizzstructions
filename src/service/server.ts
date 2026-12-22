@@ -5,6 +5,7 @@ import { withRequestContext } from "@cmoniq/cmoniq-logging"
 import { SERVICE_STARTED, SERVICE_STOPPED } from "../logging/events.js"
 import { reportNote } from "../logging/output.js"
 import { clearServiceAddress, serviceStateDir, writeServiceAddress } from "./address.js"
+import { warmChainReport } from "./chain-report.js"
 import { corsHeaders, handleHistoryRoute } from "./history-routes.js"
 import { HistoryStore } from "./history-store.js"
 import { modelAccessOf } from "./model-access.js"
@@ -371,6 +372,7 @@ export async function startRizzstructionsService(
   if (options.announce !== false) {
     writeServiceAddress({ url, pid: process.pid, startedAt }, env)
   }
+  warmChainReport(options.configDir)
 
   let resolveClosed: () => void = () => {}
   const closed = new Promise<void>((resolve) => {
