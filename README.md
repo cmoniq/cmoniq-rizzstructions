@@ -10,7 +10,7 @@
 <p align="center"><strong>Your agent gets the exact rule, handbook, or skill it needs at the exact moment it applies — paced across full, brief, and nudge forms without bloating every turn.</strong></p>
 
 <p align="center">
-  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 20 · Multi-IDE · Playbook Studio" width="584" />
+  <img src="./assets/badges.svg" alt="FSL-1.1-ALv2 · Node.js >= 22 · Multi-IDE · Playbook Studio" width="584" />
 </p>
 
 <p align="center">
@@ -105,7 +105,7 @@ tracehound install-skill
 
 ## Get Started
 
-Requires **Node.js >= 20**. Runs 100% locally — only `breath-and-align` is enabled by default; all craft domains and additional reminders are opt-in.
+Requires **Node.js >= 22**. Runs 100% locally — only `breath-and-align` is enabled by default; all craft domains and additional reminders are opt-in.
 
 ```bash
 npm install -g @cmoniq/cmoniq-rizzstructions   # 1. Install the CLI and Studio UI

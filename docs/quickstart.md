@@ -16,7 +16,7 @@ Static root `AGENTS.md` files force a trade-off: keep them tiny and lose project
 
 ## 5-Minute Install
 
-Requires Node.js >= 20.
+Requires Node.js >= 22.
 
 ```bash
 # 1. Install the CLI
