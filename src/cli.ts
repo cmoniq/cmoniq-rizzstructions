@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { scoreDeterministicTargets } from "./classifier/identify.js"
 import {
   asksForUsage,
@@ -282,8 +283,17 @@ export async function runCli(argv: string[]): Promise<number> {
   return 0
 }
 
-const isMain = process.argv[1]?.endsWith("cli.js") || process.argv[1]?.endsWith("rizzstructions")
-if (isMain) {
+function isDirectEntrypoint(): boolean {
+  const entry = process.argv[1]
+  if (!entry) return false
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href
+  } catch {
+    return false
+  }
+}
+
+if (isDirectEntrypoint()) {
   runCli(process.argv.slice(2))
     .then((code) => {
       // The logger closes with the exit code of the run, so that the end line of the run

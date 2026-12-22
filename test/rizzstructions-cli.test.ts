@@ -1,7 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { handleRizzstructionsMcpRequest } from "../src/mcp/focus-mcp-server.js"
 
@@ -119,4 +121,18 @@ test("CLI version, help, and MCP initialize report the version from package.json
   const result = init?.result as { serverInfo?: { name: string; version: string } } | undefined
   assert.equal(result?.serverInfo?.name, "rizzstructions")
   assert.equal(result?.serverInfo?.version, pkg.version)
+})
+
+test("CLI runs when invoked through a renamed symlink", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
+  const dir = mkdtempSync(join(tmpdir(), "rizzstructions-symlink-"))
+  const link = join(dir, "custom-riz-alias")
+  try {
+    symlinkSync(CLI, link)
+    const result = spawnSync(process.execPath, [link, "version"], { encoding: "utf8" })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout.trim(), pkg.version)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
