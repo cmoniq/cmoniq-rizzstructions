@@ -2,6 +2,12 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.6.1 - 2026-12-22
+
+### fixed
+
+- resolve symlinks via realpathSync in CLI entrypoint guard (SRQ-HRN-093)
+
 ## 0.6.0 - 2026-12-22
 
 ### Added
