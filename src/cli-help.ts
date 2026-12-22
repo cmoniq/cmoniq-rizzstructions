@@ -52,6 +52,7 @@ Usage:
   rizzstructions ui [--host <h>] [--port <p>] [--config <dir>] [--no-open] [--view-only]
   rizzstructions serve [--host <h>] [--port <p>] [--config <dir>]
   rizzstructions mcp [--config <dir>]
+  rizzstructions ide <mcp|tools|settings> <command> [options]
   rizzstructions focus --session <id> --abilities <name> [--abilities <name>...] [--requests <id>]
   rizzstructions trace [--session <id>] [--tail <n>] [--log <path>] [--json]
   rizzstructions init [--dir <path>] [--packs <id1,id2>] [--ide auto|${AGENTIC_IDES.join("|")}|none]

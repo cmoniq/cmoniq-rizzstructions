@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { CmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import type { CmoniqMcpServer, CmoniqToolEntry } from "@cmoniq/cmoniq-config"
 
 /** The name of the tool in the registry of the tools of the machine. */
 export const TOOL_NAME = "rizzstructions"
@@ -32,6 +32,13 @@ export function rizzstructionsDeckFolder(
   return undefined
 }
 
+/** Fallback MCP server declaration wired only when `rattorney` is absent or disabled. */
+export const RIZZSTRUCTIONS_MCP_SERVER: CmoniqMcpServer = {
+  command: "rizzstructions",
+  args: ["mcp"],
+  onlyWhenAbsent: ["rattorney"],
+}
+
 function rizzstructionsModulePath(modulePath?: string): string {
   if (modulePath?.trim()) return modulePath.trim()
   return fileURLToPath(new URL("../index.js", import.meta.url))
@@ -48,6 +55,7 @@ export function rizzstructionsToolEntry(options: {
     package: TOOL_PACKAGE,
     enabled: true,
     playbook: options.playbook,
+    mcpServer: RIZZSTRUCTIONS_MCP_SERVER,
     ...(deckFolder === undefined
       ? {}
       : {

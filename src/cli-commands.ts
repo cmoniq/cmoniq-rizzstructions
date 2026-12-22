@@ -44,6 +44,13 @@ export const LEVELS: LevelNode = {
       children: [],
     },
     {
+      name: "ide",
+      summary: "manage IDE MCP wiring, permissions, and Cmoniq registry toggles",
+      usage: "<mcp|tools|settings> <command> [options]",
+      flags: [],
+      children: [],
+    },
+    {
       name: "serve",
       summary: "serve the service of the machine",
       usage: "[--host <h>] [--port <p>] [--config <dir>]",

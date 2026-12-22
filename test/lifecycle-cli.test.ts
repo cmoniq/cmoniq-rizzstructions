@@ -105,9 +105,14 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
 
     // The tool is registered in the registry of the tools of the machine.
     const registry = JSON.parse(readFileSync(document.toolsPath, "utf8")) as {
-      tools: Record<string, { playbook?: string; ideHooks?: { id?: string; entry?: string; create?: string }[] }>
+      tools: Record<string, { playbook?: string; mcpServer?: { command?: string; args?: string[]; onlyWhenAbsent?: string[] }; ideHooks?: { id?: string; entry?: string; create?: string }[] }>
     }
     assert.equal(registry.tools.rizzstructions?.playbook, document.playbookDir)
+    assert.deepEqual(registry.tools.rizzstructions?.mcpServer, {
+      command: "rizzstructions",
+      args: ["mcp"],
+      onlyWhenAbsent: ["rattorney"],
+    })
     assert.ok(registry.tools.rizzstructions?.ideHooks?.[0]?.entry)
 
     // Both tools of rizzstructions answer the events of a session: the registry names them
@@ -312,6 +317,22 @@ test("an IDE that does not exist is refused by its name", () => {
     assert.equal(answer.status, 1)
     assert.ok(answer.stderr.includes('unknown IDE "vscode"'))
     assert.ok(answer.stderr.includes("opencode, claude-code, antigravity"))
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("rizzstructions ide delegates tools and mcp commands cleanly", () => {
+  const box = sandbox()
+  try {
+    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+    const disable = run(box, ["ide", "tools", "disable", "--ide", "opencode", "--json"])
+    assert.equal(disable.status, 0)
+    assert.equal(JSON.parse(disable.stdout).scope, "ide:opencode")
+    const status = run(box, ["ide", "tools", "status", "--json"])
+    assert.equal(status.status, 0)
+    const doc = JSON.parse(status.stdout) as { ides: Record<string, { enabled: boolean }> }
+    assert.equal(doc.ides["opencode"]?.enabled, false)
   } finally {
     box.cleanup()
   }

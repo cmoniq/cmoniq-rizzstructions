@@ -62,6 +62,10 @@ function tryOpenBrowser(url: string): void {
 }
 
 export async function runCli(argv: string[]): Promise<number> {
+  if (argv[0] === "ide") {
+    const { runIdeAdapterCli } = await import("@cmoniq/cmoniq-ide-adapter")
+    return runIdeAdapterCli(argv.slice(1))
+  }
   const tokens = tokenize(argv, VALUE_FLAGS)
   const { path, level, unknownCommand } = resolveLevel(LEVELS, tokens)
   // The usage of a level is asked for with `--help` and `-h`: it prints the usage of that
