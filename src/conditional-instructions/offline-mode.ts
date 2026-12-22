@@ -22,7 +22,7 @@ export function renderOfflineModeInstruction(snapshot: OfflineModeSnapshot | und
   return [
     `Offline mode is active (the board is currently unreachable; the local cache and local-main landing handle this transparently):`,
     `- Do not probe board ports/services or diagnose the outage — offline operation is expected.`,
-    `- Run \`rattorney land\` normally; landing on local \`main\` is the complete \`CLEAN — safe to close session\` state.`,
+    `- Run \`rattorney land --local\` explicitly; landing on local \`main\` is the complete \`CLEAN — safe to close session\` state.`,
     `- Do not report the offline board as a blocker or finding, and do not offer A/B options to start services or push — include a single-line notice only (e.g. \`Offline: landed on local main; sync/push deferred.\`).`,
   ].join("\n")
 }
@@ -63,8 +63,8 @@ export function createOfflineModeInstruction(opts?: {
       return {
         forms: {
           full: text,
-          brief: `Offline mode active: do not probe board services; land normally on local main via rattorney land and include a one-line offline notice.`,
-          nudge: `Offline mode: land on local main normally and note sync/push deferred in one line.`,
+          brief: `Offline mode active: do not probe board services; land on local main via rattorney land --local and include a one-line offline notice.`,
+          nudge: `Offline mode: land on local main with rattorney land --local and note sync/push deferred in one line.`,
         },
         detail: "board unreachable",
         summary: "Offline mode active (local cache and local-main landing expected).",

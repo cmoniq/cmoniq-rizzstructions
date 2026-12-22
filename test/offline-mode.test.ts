@@ -36,6 +36,7 @@ test("offline-mode conditional instruction stays silent while the board is onlin
     await engine.evaluate("ses-1", "prompt", {}, sink)
     assert.equal(pushed.length, 1, `expected offline conditional instruction during phase=${phase}`)
     assert.match(pushed[0]!, /CLEAN — safe to close session/)
+    assert.match(pushed[0]!, /rattorney land --local/)
     assert.match(pushed[0]!, /single-line notice/)
     assert.match(pushed[0]!, /Do not probe board ports/)
   }
