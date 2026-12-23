@@ -1,7 +1,38 @@
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import type { McpHost } from "@cmoniq/cmoniq-ide-adapter"
 import type { StepLog } from "../logging/output.js"
 import type { McpServerSpec } from "../targets/types.js"
+
+/** Returns true when file text carries SOPS metadata markers (dotenv, JSON/binary, YAML, or INI). */
+function isSopsEncryptedContent(content: string): boolean {
+  if (/^sops_mac=ENC\[/m.test(content) && /^sops_version=/m.test(content)) return true
+  if (/"sops"\s*:/.test(content) && /"mac"\s*:\s*"ENC\[/.test(content)) return true
+  if (/^sops:/m.test(content) && /mac:\s*ENC\[/.test(content)) return true
+  if (/^\[sops\]/m.test(content) && /^mac\s*=\s*ENC\[/m.test(content)) return true
+  return false
+}
+
+/** Reads a local secret file, transparently decrypting SOPS-encrypted files via the SOPS CLI without a shell. */
+function readLocalSecretFile(path: string): string {
+  const raw = readFileSync(path, "utf8")
+  if (!isSopsEncryptedContent(raw)) return raw.trim()
+  const sopsBin = process.env.LOCKODILE_SOPS_BIN?.trim() || "sops"
+  try {
+    return execFileSync(sopsBin, ["--decrypt", path], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim()
+  } catch (err) {
+    const stderr =
+      err && typeof err === "object" && "stderr" in err
+        ? String((err as { stderr?: unknown }).stderr ?? "").trim()
+        : err instanceof Error
+          ? err.message
+          : String(err)
+    throw new Error(`sops failed to decrypt ${path}: ${stderr || "unknown error"}`)
+  }
+}
 
 /**
  * The MCP servers of a session, given to the host.
@@ -70,7 +101,7 @@ export async function registerMcpServers(
             continue
           }
           try {
-            environment[key] = readFileSync(path, "utf8").trim()
+            environment[key] = readLocalSecretFile(path)
           } catch (err) {
             deps.log.warn("the secret of a server cannot be read", {
               event: "rizzstructions.secret.unreadable",

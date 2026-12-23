@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict"
 import test from "node:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { McpHost } from "@cmoniq/cmoniq-ide-adapter"
@@ -91,4 +91,47 @@ test("the path of a secret is the file under the project of the playbook", () =>
   assert.equal(resolveSecretPath("secrets/redmine.key", configDir), join(root, "secrets", "redmine.key"))
   assert.equal(resolveSecretPath("secrets/missing.key", configDir), undefined)
   assert.equal(resolveSecretPath("", configDir), undefined)
+})
+
+test("a SOPS-encrypted target secret is decrypted via LOCKODILE_SOPS_BIN and never passed as raw ciphertext", async () => {
+  const { configDir, root } = projectWithSecret()
+  const sopsPayload = '{"data":"ENC[AES256_GCM,data:abc]","sops":{"mac":"ENC[AES256_GCM,data:def]"}}\n'
+  writeFileSync(join(root, "secrets", "redmine.key"), sopsPayload)
+
+  const fakeSops = join(root, "fake-sops.sh")
+  writeFileSync(fakeSops, '#!/bin/sh\nif [ "$1" = "--decrypt" ]; then printf "decrypted-key\\n"; exit 0; fi\nexit 1\n')
+  chmodSync(fakeSops, 0o755)
+
+  const prevBin = process.env.LOCKODILE_SOPS_BIN
+  process.env.LOCKODILE_SOPS_BIN = fakeSops
+  try {
+    const { host, servers } = recordingHost()
+    await registerMcpServersWithHost([server], {
+      host,
+      configDir,
+      log: { info: () => {}, warn: () => {} },
+    })
+    const environment = servers[0]?.config.environment as Record<string, string>
+    assert.equal(environment.REDMINE_API_KEY, "decrypted-key")
+
+    // When sops fails to decrypt, warn and omit the variable rather than leaking ciphertext.
+    const failingSops = join(root, "failing-sops.sh")
+    writeFileSync(failingSops, '#!/bin/sh\necho "no age identity" >&2\nexit 1\n')
+    chmodSync(failingSops, 0o755)
+    process.env.LOCKODILE_SOPS_BIN = failingSops
+
+    const warnings: string[] = []
+    const second = recordingHost()
+    await registerMcpServersWithHost([server], {
+      host: second.host,
+      configDir,
+      log: { info: () => {}, warn: (msg: string) => warnings.push(msg) },
+    })
+    const secondEnv = second.servers[0]?.config.environment as Record<string, string>
+    assert.equal(secondEnv.REDMINE_API_KEY, undefined)
+    assert.equal(warnings.length, 1)
+  } finally {
+    if (prevBin === undefined) delete process.env.LOCKODILE_SOPS_BIN
+    else process.env.LOCKODILE_SOPS_BIN = prevBin
+  }
 })
