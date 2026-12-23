@@ -2,13 +2,19 @@
  * The removal of rizzstructions from a machine.
  *
  * Returns governed tool skills to their tools, unregisters rizzstructions, and removes shared IDE
- * plugin slots when no other registered tool declares enabled IDE hooks.
+ * plugin slots when no other registered tool declares enabled IDE hooks. The playbook of the
+ * developer stays unless the purge is asked for: it is the work of the developer.
  */
 import { existsSync, rmSync } from "node:fs"
 import { readRegisteredIdeHooks, uninstallIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
-import { defaultConfigDir } from "../config-dir.js"
+import { defaultPlaybookDir } from "../config-dir.js"
 import { governedToolsOf } from "../rizzplays/governed-tools.js"
-import { cmoniqToolsPath, readCmoniqToolsRegistry, removeCmoniqToolEntry } from "../service/cmoniq-tools.js"
+import {
+  cmoniqToolsPath,
+  readCmoniqToolPlaybook,
+  readCmoniqToolsRegistry,
+  removeCmoniqToolEntry,
+} from "../service/cmoniq-tools.js"
 import { installedIdes } from "./standalone-skills.js"
 import { removeRizzstructionsSkills } from "./self-skills.js"
 import { unadoptTool } from "./unadopt-tool.js"
@@ -93,13 +99,17 @@ function removeUnusedIdeSlots(env: NodeJS.ProcessEnv): {
 export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   const env = options.env ?? process.env
   const toolsPath = cmoniqToolsPath(env)
+  // The folder of the playbook is read before the entry of the tool is taken out of the
+  // registry: the entry names it, and a purge that resolved it afterwards would purge the
+  // folder of the IDEs instead of the playbook.
+  const configDir =
+    options.config?.trim() || readCmoniqToolPlaybook(TOOL_NAME, env) || defaultPlaybookDir(env)
   // The skills of the governed tools go back to the tools before the entry of rizzstructions is
   // taken out: the governor of a tool that names none is rizzstructions while it is registered.
   const governance = unadoptGovernedTools(env)
   const skillsRemoved = removeRizzstructionsSkills(env).removed
   const removed = removeCmoniqToolEntry(TOOL_NAME, env)
   const slots = removeUnusedIdeSlots(env)
-  const configDir = options.config?.trim() || defaultConfigDir(env)
   let configRemoved = false
   if (options.purge && existsSync(configDir)) {
     rmSync(configDir, { recursive: true, force: true })

@@ -181,6 +181,45 @@ test("update writes nothing on a machine that is up to date", () => {
   }
 })
 
+test("update brings the entry of the tool in step, the declaration of the MCP server included", () => {
+  const box = sandbox()
+  try {
+    assert.equal(run(box, ["init", "--yes", "--ide", "none", "--json"]).status, 0)
+    const registryPath = box.env.CMONIQ_TOOLS_FILE as string
+
+    // The machine was installed with an older version of the entry: it names no MCP server.
+    const registry = JSON.parse(readFileSync(registryPath, "utf8")) as {
+      tools: Record<string, Record<string, unknown>>
+    }
+    delete registry.tools.rizzstructions?.mcpServer
+    writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8")
+
+    const answer = run(box, ["update", "--json"])
+    assert.equal(answer.status, 0, answer.stderr)
+    const document = JSON.parse(answer.stdout) as { changed: boolean; writtenFiles: string[] }
+    assert.equal(document.changed, true)
+    assert.ok(document.writtenFiles.includes(registryPath), "the entry of the tool is written again")
+
+    const after = JSON.parse(readFileSync(registryPath, "utf8")) as {
+      tools: Record<string, { mcpServer?: { command?: string; args?: string[]; onlyWhenAbsent?: string[] } }>
+    }
+    assert.deepEqual(after.tools.rizzstructions?.mcpServer, {
+      command: "rizzstructions",
+      args: ["mcp"],
+      onlyWhenAbsent: ["rattorney"],
+    })
+
+    // The machine is in step now: the next update writes nothing.
+    const second = run(box, ["update", "--json"])
+    assert.equal(second.status, 0, second.stderr)
+    const again = JSON.parse(second.stdout) as { changed: boolean; message: string }
+    assert.equal(again.changed, false)
+    assert.equal(again.message, "nothing changed")
+  } finally {
+    box.cleanup()
+  }
+})
+
 test("update refuses a machine that carries no installation and names the way out", () => {
   const box = sandbox()
   try {

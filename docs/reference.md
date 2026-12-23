@@ -53,6 +53,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | :--- | :--- | :--- |
 | `rizzstructions focus` | `--session <id>`, `--abilities <name>` (repeatable), `--requests <id>` | Set active session focus abilities |
 | `rizzstructions mcp` | `--config <dir>` | Start the stdio MCP server exposing `focus_work` |
+| `rizzstructions ide` | `<mcp\|tools\|settings> <command> [options]` | Manage IDE MCP wiring, agent permissions, and Cmoniq registry toggles; the commands are delegated to `@cmoniq/cmoniq-ide-adapter` |
 | `rizzstructions hook` | `--event pre-tool\|post-tool\|prompt`, `--tool <name>`, `--path <file>`, `--command <line>`, `--prompt <text>`, `--repo <name>`, `--cwd <dir>`, `--config <dir>`, `--stdin`, `--json` | Evaluate conditional instructions for a single hook event |
 | `rizzstructions serve` | `--host <h>`, `--port <p>`, `--config <dir>` | Run the local HTTP hook/evaluation service |
 | `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--log <path>`, `--json` | Inspect recent delivery trace entries |

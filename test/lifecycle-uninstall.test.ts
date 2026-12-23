@@ -123,3 +123,30 @@ test("rizzstructions uninstall --purge deletes the default playbook directory wi
     box.cleanup()
   }
 })
+
+test("rizzstructions uninstall --purge removes the playbook the registry names and never the folder of the IDEs", () => {
+  const box = createSandbox()
+  try {
+    const playbook = join(box.home, "playbook")
+    const opencodeDir = join(box.env.XDG_CONFIG_HOME as string, "opencode")
+    mkdirSync(opencodeDir, { recursive: true })
+    const settings = join(opencodeDir, "opencode.json")
+    const ownSettings = '{\n  "model": "keep-me"\n}\n'
+    writeFileSync(settings, ownSettings, "utf8")
+
+    assert.equal(run(box, ["init", "--yes", "--ide", "none", "--dir", playbook]).status, 0)
+    assert.equal(existsSync(join(playbook, "targets.json")), true)
+
+    const uninstall = run(box, ["uninstall", "--purge", "--json"])
+    assert.equal(uninstall.status, 0, uninstall.stderr)
+    const payload = JSON.parse(uninstall.stdout) as { configDir: string; configRemoved: boolean }
+    assert.equal(payload.configDir, playbook)
+    assert.equal(payload.configRemoved, true)
+    assert.equal(existsSync(playbook), false, "the playbook the registry names should be deleted")
+    // The folder of the IDEs belongs to the developer: the purge never touches it.
+    assert.equal(existsSync(settings), true, "the settings of the IDE should be kept")
+    assert.equal(readFileSync(settings, "utf8"), ownSettings)
+  } finally {
+    box.cleanup()
+  }
+})

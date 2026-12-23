@@ -139,8 +139,10 @@ function refreshIdeWiring(env: NodeJS.ProcessEnv): IdeWiring {
  * The entry of rizzstructions in the registry of the tools, brought to the current version.
  *
  * The entry names the build of rizzstructions that the IDEs load: an upgrade that moves the
- * build writes the hooks again. Every other field of the entry stays as it is - the playbook
- * of the developer is his own.
+ * build writes the hooks again. Every other field that an upgrade owns - the deck of the tool,
+ * the governor of its prompts, the function that writes its rizzplay and the declaration of its
+ * MCP server - is brought in step as well: a machine that was installed with an older version
+ * of the entry gets the fields it never knew. The playbook of the developer is his own.
  */
 function refreshToolEntry(
   env: NodeJS.ProcessEnv,
@@ -154,13 +156,16 @@ function refreshToolEntry(
     stored !== undefined &&
     sameValue(stored.ideHooks, desired.ideHooks) &&
     sameValue(stored.rizzdeck, desired.rizzdeck) &&
-    sameValue(stored.pushFunction, desired.pushFunction)
+    sameValue(stored.governedBy, desired.governedBy) &&
+    sameValue(stored.pushFunction, desired.pushFunction) &&
+    sameValue(stored.mcpServer, desired.mcpServer)
   if (inStep) return { toolsPath, written: false }
   upsertCmoniqToolEntry(
     TOOL_NAME,
     {
       ...(stored ?? {}),
       ideHooks: desired.ideHooks,
+      ...(desired.mcpServer === undefined ? {} : { mcpServer: desired.mcpServer }),
       ...(desired.rizzdeck === undefined ? {} : { rizzdeck: desired.rizzdeck }),
       ...(desired.governedBy === undefined ? {} : { governedBy: desired.governedBy }),
       ...(desired.pushFunction === undefined ? {} : { pushFunction: desired.pushFunction }),

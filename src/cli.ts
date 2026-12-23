@@ -62,7 +62,10 @@ function tryOpenBrowser(url: string): void {
 }
 
 export async function runCli(argv: string[]): Promise<number> {
-  if (argv[0] === "ide") {
+  if (argv[0] === "ide" && argv[1] !== "--help" && argv[1] !== "-h") {
+    // The commands of the IDEs belong to the adapter of the IDEs: they are delegated to it.
+    // The usage of the level stays the usage of rizzstructions, the way every other level of
+    // the command line answers it.
     const { runIdeAdapterCli } = await import("@cmoniq/cmoniq-ide-adapter")
     return runIdeAdapterCli(argv.slice(1))
   }

@@ -1,6 +1,7 @@
 ---
 name: enrich-an-adopted-skill
 description: Take a native skill file of an IDE or of a third party into the playbook of rizzstructions, and give it the brief, the nudge, the priority, and the triggers that the file itself does not answer.
+license: "Apache-2.0"
 ---
 
 # Enrich an adopted skill

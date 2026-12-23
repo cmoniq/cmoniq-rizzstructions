@@ -1,6 +1,7 @@
 ---
 name: install-rizzstructions
 description: Install, initialize, verify, update, or uninstall @cmoniq/cmoniq-rizzstructions on a developer machine using non-interactive CLI commands with --json output.
+license: "Apache-2.0"
 ---
 
 # Install rizzstructions
@@ -15,7 +16,7 @@ Use this skill when installing, initializing, diagnosing, updating, or removing 
 
 ## 1. Install
 
-Requires Node.js >= 20.
+Requires Node.js >= 22.
 
 ```bash
 npm install -g @cmoniq/cmoniq-rizzstructions

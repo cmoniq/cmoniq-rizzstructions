@@ -322,7 +322,7 @@ test("an IDE that does not exist is refused by its name", () => {
   }
 })
 
-test("rizzstructions ide delegates tools and mcp commands cleanly", () => {
+test("rizzstructions ide delegates the tools and the MCP commands cleanly", () => {
   const box = sandbox()
   try {
     assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
@@ -333,6 +333,28 @@ test("rizzstructions ide delegates tools and mcp commands cleanly", () => {
     assert.equal(status.status, 0)
     const doc = JSON.parse(status.stdout) as { ides: Record<string, { enabled: boolean }> }
     assert.equal(doc.ides["opencode"]?.enabled, false)
+
+    // The MCP commands are delegated as well: the MCP server of rizzstructions is declared.
+    const mcp = run(box, ["ide", "mcp", "status", "--json"])
+    assert.equal(mcp.status, 0)
+    const mcpDoc = JSON.parse(mcp.stdout) as { declared: { name: string }[] }
+    assert.ok(
+      mcpDoc.declared.some((server) => server.name === "rizzstructions"),
+      `the MCP server of rizzstructions is declared: ${mcp.stdout}`,
+    )
+  } finally {
+    box.cleanup()
+  }
+})
+
+test("rizzstructions ide --help prints the usage of rizzstructions", () => {
+  const box = sandbox()
+  try {
+    const answer = run(box, ["ide", "--help"])
+
+    assert.equal(answer.status, 0)
+    assert.match(answer.stdout, /rizzstructions ide <mcp\|tools\|settings> <command> \[options\]/)
+    assert.doesNotMatch(answer.stdout, /ide-adapter/, "the usage of another tool is not the usage of this one")
   } finally {
     box.cleanup()
   }
