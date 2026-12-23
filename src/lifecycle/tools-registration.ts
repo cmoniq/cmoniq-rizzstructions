@@ -37,6 +37,11 @@ export const RIZZSTRUCTIONS_MCP_SERVER: CmoniqMcpServer = {
   command: "rizzstructions",
   args: ["mcp"],
   onlyWhenAbsent: ["rattorney"],
+  ideOverrides: {
+    "claude-code": {
+      alwaysLoad: true,
+    },
+  },
 }
 
 function rizzstructionsModulePath(modulePath?: string): string {

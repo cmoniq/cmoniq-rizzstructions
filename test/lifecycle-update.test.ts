@@ -201,12 +201,27 @@ test("update brings the entry of the tool in step, the declaration of the MCP se
     assert.ok(document.writtenFiles.includes(registryPath), "the entry of the tool is written again")
 
     const after = JSON.parse(readFileSync(registryPath, "utf8")) as {
-      tools: Record<string, { mcpServer?: { command?: string; args?: string[]; onlyWhenAbsent?: string[] } }>
+      tools: Record<
+        string,
+        {
+          mcpServer?: {
+            command?: string
+            args?: string[]
+            onlyWhenAbsent?: string[]
+            ideOverrides?: Record<string, { alwaysLoad?: boolean }>
+          }
+        }
+      >
     }
     assert.deepEqual(after.tools.rizzstructions?.mcpServer, {
       command: "rizzstructions",
       args: ["mcp"],
       onlyWhenAbsent: ["rattorney"],
+      ideOverrides: {
+        "claude-code": {
+          alwaysLoad: true,
+        },
+      },
     })
 
     // The machine is in step now: the next update writes nothing.

@@ -105,13 +105,30 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
 
     // The tool is registered in the registry of the tools of the machine.
     const registry = JSON.parse(readFileSync(document.toolsPath, "utf8")) as {
-      tools: Record<string, { playbook?: string; mcpServer?: { command?: string; args?: string[]; onlyWhenAbsent?: string[] }; ideHooks?: { id?: string; entry?: string; create?: string }[] }>
+      tools: Record<
+        string,
+        {
+          playbook?: string
+          mcpServer?: {
+            command?: string
+            args?: string[]
+            onlyWhenAbsent?: string[]
+            ideOverrides?: Record<string, { alwaysLoad?: boolean }>
+          }
+          ideHooks?: { id?: string; entry?: string; create?: string }[]
+        }
+      >
     }
     assert.equal(registry.tools.rizzstructions?.playbook, document.playbookDir)
     assert.deepEqual(registry.tools.rizzstructions?.mcpServer, {
       command: "rizzstructions",
       args: ["mcp"],
       onlyWhenAbsent: ["rattorney"],
+      ideOverrides: {
+        "claude-code": {
+          alwaysLoad: true,
+        },
+      },
     })
     assert.ok(registry.tools.rizzstructions?.ideHooks?.[0]?.entry)
 
