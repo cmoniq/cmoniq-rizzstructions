@@ -13,8 +13,12 @@ import { isCmoniqToolEnabled } from "../service/cmoniq-tools.js"
 export interface FocusRequest {
   /** The session the focus belongs to. */
   readonly session: string
+  /** Optional named focus profile from the ability catalog. */
+  readonly profile?: string
   /** The abilities the work of the session needs. */
-  readonly abilities: readonly string[]
+  readonly abilities?: readonly string[]
+  /** Explicit opt-out for trivial edits needing no optional craft domain or skill. */
+  readonly none?: boolean
   /** The ids of the requests the work serves now. */
   readonly requests?: readonly string[]
 }
@@ -47,7 +51,12 @@ export function setFocusOfSession(
     }
   }
   const outcome = runFocusWork(
-    { abilities: request.abilities, requests: request.requests },
+    {
+      ...(request.profile !== undefined ? { profile: request.profile } : {}),
+      ...(request.abilities !== undefined ? { abilities: request.abilities } : {}),
+      ...(request.none !== undefined ? { none: request.none } : {}),
+      requests: request.requests,
+    },
     { session: request.session, env },
   )
   return { ok: outcome.ok, text: outcome.text }

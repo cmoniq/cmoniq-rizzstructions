@@ -1,4 +1,9 @@
-import { FOCUS_WORK_ARGUMENT_SCHEMA, FOCUS_WORK_DESCRIPTION, FOCUS_WORK_TOOL_NAME } from "@cmoniq/cmoniq-ide-adapter"
+import {
+  FOCUS_WORK_ARGUMENT_SCHEMA,
+  FOCUS_WORK_DESCRIPTION,
+  FOCUS_WORK_TOOL_NAME,
+  focusWorkDescription,
+} from "@cmoniq/cmoniq-ide-adapter"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
 import { VERSION } from "../cli-help.js"
@@ -90,7 +95,11 @@ export function handleRizzstructionsMcpRequest(
     }
   }
   if (request.method === "tools/list") {
-    return { jsonrpc: "2.0", id, result: { tools: RIZZSTUCTIONS_MCP_TOOLS } }
+    const tools = RIZZSTUCTIONS_MCP_TOOLS.map((tool) => ({
+      ...tool,
+      description: focusWorkDescription(env),
+    }))
+    return { jsonrpc: "2.0", id, result: { tools } }
   }
   if (request.method === "tools/call") {
     const params = request.params ?? {}
@@ -114,7 +123,9 @@ export function handleRizzstructionsMcpRequest(
     const answer = setFocusOfSession(
       {
         session,
-        abilities: stringList(args, "abilities"),
+        ...(typeof args.profile === "string" ? { profile: args.profile } : {}),
+        ...(Array.isArray(args.abilities) ? { abilities: stringList(args, "abilities") } : {}),
+        ...(typeof args.none === "boolean" ? { none: args.none } : {}),
         requests: stringList(args, "requests"),
       },
       env,
