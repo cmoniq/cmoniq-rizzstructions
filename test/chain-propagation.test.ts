@@ -260,7 +260,7 @@ test("Chain propagation: the report may arrive as the JSON text of `reqcoon repo
   assert.equal(instruction?.links[0]?.srq.id, "SRQ-RIZ-001")
 })
 
-test("Chain propagation: the conditional instruction fires on the context after an edit and stays silent for a read", async () => {
+test("Chain propagation: the conditional instruction fires immediately on tool.after and deduplicates per file per session", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("chain-propagation", createChainPropagationInstructions({ report: buildReport() }))
 
@@ -268,33 +268,33 @@ test("Chain propagation: the conditional instruction fires on the context after 
   const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
 
   await engine.evaluate("s1", "tool.after", { tool: "edit", input: { filePath: "src/core/engine.ts" } }, sink)
-  assert.equal(pushed.length, 0)
-
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.equal(pushed.length, 1)
+  assert.equal(pushed.length, 1, "edit fires immediately on speakable tool.after")
   assert.match(pushed[0] ?? "", /Requirement chain/)
   assert.match(pushed[0] ?? "", /SRQ-RIZ-001/)
 
-  // A read is not an edit — the chain of a file nobody changed is not worth a reminder.
+  // A subsequent read of the same already-surfaced file does not repeat the chain.
   await engine.evaluate("s1", "tool.after", { tool: "read", input: { filePath: "src/core/engine.ts" } }, sink)
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1)
 
-  // The next edit names the shared file and both of its requirements.
-  await engine.evaluate("s1", "tool.after", { tool: "write", input: { filePath: "src/shared.ts" } }, sink)
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
+  // Reading a newly seen linked file surfaces its chain once.
+  await engine.evaluate("s1", "tool.after", { tool: "read_file", path: "src/shared.ts" }, sink)
   assert.equal(pushed.length, 2)
+  assert.match(pushed[1] ?? "", /reading src\/shared\.ts/)
   assert.match(pushed[1] ?? "", /SRQ-RIZ-002/)
   assert.match(pushed[1] ?? "", /SRQ-RIZ-003/)
 
-  // A file outside every tracked project says nothing at all.
-  await engine.evaluate("s1", "tool.after", { tool: "edit", input: { filePath: "/tmp/scratch.txt" } }, sink)
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
+  // Reading an unlinked orphan file stays completely silent.
+  await engine.evaluate("s1", "tool.after", { tool: "read_file", path: "src/orphan.ts" }, sink)
   assert.equal(pushed.length, 2)
+
+  // Editing an unlinked orphan file warns once.
+  await engine.evaluate("s1", "tool.after", { tool: "edit_file", path: "src/orphan.ts" }, sink)
+  assert.equal(pushed.length, 3)
+  assert.match(pushed[2] ?? "", /orphan file/)
+
+  // A file outside every tracked project says nothing at all.
+  await engine.evaluate("s1", "tool.after", { tool: "edit_file", path: "/tmp/scratch.txt" }, sink)
+  assert.equal(pushed.length, 3)
 })
 
 test("Chain propagation: unattachedUcs propagate on both implementation and ancestor UC edits", () => {

@@ -33,14 +33,18 @@ const LANDING = {
 }
 
 /** The snapshot of the contract state of a session in the reading phase. */
-function snapshot(context?: ContractRequirementContext): RequirementOpeningSnapshot {
+function snapshot(
+  context?: ContractRequirementContext,
+  claimedTask?: { readonly id: string; readonly project?: string },
+): RequirementOpeningSnapshot {
   return {
     phase: "reading",
     isChatOnly: false,
     requirements: {
       registered: true,
       searched: false,
-      projects: ["rizzstructions"],
+      projects: ["rizzstructions", "rattorney"],
+      ...(claimedTask ? { claimedTask } : {}),
       ...(context ? { context } : {}),
     },
   }
@@ -60,12 +64,24 @@ async function delivered(workspace: string | undefined, state: RequirementOpenin
   return pushed.join("\n")
 }
 
-test("without a requirement context the instruction asks for the search", async () => {
+test("without a claimed task the instruction stays silent on untasked turns", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
     writeOntology(dir, [LANDING])
     const text = await delivered(dir, snapshot())
-    assert.match(text, /reqcoon search/, "the search is asked for")
+    assert.equal(text, "", "untasked sessions omit the requirement-search prompt (SRQ-RIZ-075)")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a claimed task without a requirement context scopes the search prompt to the task project", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
+  try {
+    writeOntology(dir, [LANDING])
+    const text = await delivered(dir, snapshot(undefined, { id: "task:t-1", project: "rizzstructions" }))
+    assert.match(text, /reqcoon search --project rizzstructions/, "the search targets the claimed task's project")
+    assert.doesNotMatch(text, /rattorney/, "other workspace projects are omitted")
     assert.doesNotMatch(text, /SRQ-RIZ-075/, "no requirement is named")
     assert.doesNotMatch(text, /Branch landing/, "no concept is named")
   } finally {
@@ -118,7 +134,6 @@ test("a requirement context that is not fresh names the changed requirements wit
     )
     assert.match(text, /SRQ-RAT-187/, "the changed requirement is named")
     assert.match(text, /reqcoon show/, "the instruction to show it again is given")
-    assert.match(text, /reqcoon search/, "the search is still asked for")
     assert.doesNotMatch(text, /Branch landing/, "the concepts are not named")
   } finally {
     rmSync(dir, { recursive: true, force: true })

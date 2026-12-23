@@ -15,6 +15,8 @@ export interface ContractRequirementFacts {
   readonly searched: boolean
   /** The Reqcoon projects of the workspace. */
   readonly projects: readonly string[]
+  /** The claimed task of the session, with its project when known (SRQ-RIZ-075). */
+  readonly claimedTask?: { readonly id: string; readonly project?: string }
   /** The requirement context of the claimed task of the session, with its freshness. */
   readonly context?: ContractRequirementContext
 }
@@ -76,38 +78,61 @@ export function renderRequirementIdentification(
   const context = facts.context
   // A fresh context answers the question the search would answer, so the search is left out.
   if (context?.fresh) return contextInstruction(context, concepts)
-  return searchInstruction(facts, context)
+  // A stale context names the changed governing requirements to show again.
+  if (context) return staleContextInstruction(facts, context)
+  // Untasked sessions omit the requirement-search prompt; write-time gating handles tracked edits (SRQ-RIZ-075).
+  if (!facts.claimedTask) return undefined
+  return searchInstruction(facts)
 }
 
 /**
- * The instruction that asks the agent to search the requirements of the workspace.
- *
- * A context that is not fresh still leads to the search - the answer it holds cannot be trusted
- * - but the requirements whose wording changed are named, so the agent looks at them again.
+ * The instruction that asks the agent to search the requirements of the claimed task's project.
  */
-function searchInstruction(
-  facts: ContractRequirementFacts,
-  context: ContractRequirementContext | undefined,
-): string {
-  const projects = facts.projects.length > 0 ? facts.projects.join(", ") : "(the projects of this workspace)"
+function searchInstruction(facts: ContractRequirementFacts): string {
+  const targetProject = facts.claimedTask?.project?.trim()
+  const projectLine = targetProject
+    ? `- Search the requirements of project \`${targetProject}\` with \`reqcoon search --project ${targetProject} [--path <file>] <query>\`.`
+    : `- The requirements of this workspace live in Reqcoon - the projects: ${facts.projects.length > 0 ? facts.projects.join(", ") : "(the projects of this workspace)"}.`
   const searched = facts.searched
-    ? "A search already ran in this turn - name the requirements that govern the work, not the hits of the search."
-    : "No requirement search ran in this turn yet."
-  const changed = context?.changed ?? []
+    ? "A lookup already ran in this turn - name the requirements that govern the work, not every hit."
+    : "The claimed task of this session has no requirement context yet."
   const lines = [
     `Requirement identification (before the reading is recorded):`,
     `- ${searched}`,
-    `- The requirements of this workspace live in Reqcoon - the projects: ${projects}.`,
+    projectLine,
+    ...(targetProject
+      ? []
+      : ['- 1. Use `reqcoon search --project <id> [--path <file>] <query>` with short keywords or an exact concept or alias.']),
+    '- Inspect candidates with `reqcoon show <ID> --chain --tests` for full wording and evidence.',
+    '- Record the governing IDs in `requests[].requirements` as a flat array, for example ["SRQ-RAT-002"].',
+    `- Cite only what governs the work - never every hit of the search. Leave the list empty only if no requirement applies.`,
+  ]
+  return lines.join("\n")
+}
+
+/**
+ * The instruction for a claimed task whose requirement context is stale (SRQ-RIZ-075).
+ */
+function staleContextInstruction(
+  facts: ContractRequirementFacts,
+  context: ContractRequirementContext,
+): string {
+  const changed = context.changed
+  const targetProject = facts.claimedTask?.project?.trim()
+  const lines = [
+    `Requirement identification (before the reading is recorded):`,
     ...(changed.length > 0
       ? [
           `- The requirement context of the claimed task of this session is not fresh - these requirements changed since the context was taken: ${changed.join(", ")}.`,
-          `- Show them again with \`reqcoon show <ID>\` (add \`--chain --tests\` for context and evidence) before you cite them.`,
+          `- Show each changed requirement again with \`reqcoon show <ID> --chain --tests\` before you cite it or edit tracked files.`,
         ]
-      : []),
-    '- 1. Use `reqcoon search --project <id> [--path <file>] <query>` with short keywords or an exact concept or alias.',
-    '- 2. Inspect candidates with `reqcoon show <ID>`. Add `--chain --tests` for context and evidence.',
-    '- 3. Record the governing IDs in `requests[].requirements` as a flat array, for example ["SRQ-RAT-002"].',
-    `- Cite only what governs the work - never every hit of the search. Leave the list empty only if no requirement applies.`,
+      : [
+          `- The requirement context of the claimed task of this session is not fresh.`,
+          targetProject
+            ? `- Re-check project \`${targetProject}\` with \`reqcoon search --project ${targetProject} <query>\`.`
+            : '- Re-check governing requirements with `reqcoon search --project <id> <query>`.',
+        ]),
+    '- Record the governing IDs in `requests[].requirements` as a flat array.',
   ]
   return lines.join("\n")
 }
@@ -189,7 +214,8 @@ export function createRequirementIdentificationInstruction(opts?: {
       const snap = ctx.state<RequirementOpeningSnapshot>(namespace)
       const text = renderRequirementIdentification(snap, readOntology(opts?.workspace))
       if (!text) return undefined
-      const projects = snap?.requirements?.projects ?? []
+      const target = snap?.requirements?.claimedTask?.project
+      const projects = target ? [target] : (snap?.requirements?.projects ?? [])
       return {
         forms: {
           full: text,

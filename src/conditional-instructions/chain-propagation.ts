@@ -51,8 +51,28 @@ export interface ChainPropagationInstruction {
   readonly orphans: readonly ChainOrphan[]
 }
 
+/** Tools whose payload carries the path of a file the agent read. */
+const READ_TOOLS = new Set(["read", "read_file"])
+
 /** Tools whose payload carries the path of a file the agent changed. */
-const EDIT_TOOLS = new Set(["edit", "write", "patch", "apply_patch", "multiedit", "multi_edit"])
+const EDIT_TOOLS = new Set([
+  "edit",
+  "edit_file",
+  "write",
+  "write_file",
+  "patch",
+  "apply_patch",
+  "multiedit",
+  "multi_edit",
+])
+
+/** Whether the chain instruction is rendered for a read or an edit. */
+export type ChainTouchMode = "read" | "edit"
+
+export interface ChainPropagationBuildOptions {
+  /** `"edit"` (default) includes orphan warnings; `"read"` surfaces linked chains only. */
+  readonly mode?: ChainTouchMode
+}
 
 function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
@@ -76,7 +96,9 @@ function renderChain(link: ChainLink): string {
 export function buildChainPropagationInstruction(
   touched: string | readonly string[],
   report: ChainReport | string,
+  options: ChainPropagationBuildOptions = {},
 ): ChainPropagationInstruction | undefined {
+  const mode: ChainTouchMode = options.mode ?? "edit"
   const files = (typeof touched === "string" ? [touched] : [...touched])
     .map(normalizePath)
     .filter((f) => f.length > 0)
@@ -110,6 +132,9 @@ export function buildChainPropagationInstruction(
         // The file is claimed — but only as evidence. Nothing is said about the chain.
         if (claims.length > 0) continue
       }
+
+      // Read-only inspection stays silent on unlinked/orphan files (SRQ-RIZ-009).
+      if (mode === "read") continue
 
       // Nothing claims the file. Only an internal project reports that, and only for files
       // in the surface the report knows.
@@ -152,18 +177,24 @@ export function buildChainPropagationInstruction(
   }
 
   const touchedList = files.join(", ")
-  const text = [
-    links.length > 0
-      ? `Requirement chain — the edit of ${touchedList} touches the chain:`
-      : `Requirement chain — the edit of ${touchedList} belongs to no chain:`,
-    ...lines,
-    ...(links.length > 0
-      ? ["Move the whole chain with the edit, or say why this edit leaves the chain unchanged."]
-      : []),
-    ...(orphans.length > 0
-      ? ["Link every file that no requirement claims, or say why it needs none."]
-      : []),
-  ].join("\n")
+  const heading =
+    mode === "read"
+      ? `Requirement chain — reading ${touchedList} touches the chain:`
+      : links.length > 0
+        ? `Requirement chain — the edit of ${touchedList} touches the chain:`
+        : `Requirement chain — the edit of ${touchedList} belongs to no chain:`
+  const closing =
+    mode === "read"
+      ? ["Inspect governing requirements with `reqcoon show <ID> --chain --tests` before changing this file."]
+      : [
+          ...(links.length > 0
+            ? ["Move the whole chain with the edit, or say why this edit leaves the chain unchanged."]
+            : []),
+          ...(orphans.length > 0
+            ? ["Link every file that no requirement claims, or say why it needs none."]
+            : []),
+        ]
+  const text = [heading, ...lines, ...closing].join("\n")
 
   const summary =
     links.length > 0
@@ -173,14 +204,25 @@ export function buildChainPropagationInstruction(
   return { text, summary, links, orphans }
 }
 
-/** The path of the file a tool call changed, if it changed one. */
-function editedFilePath(payload: Record<string, unknown>): string | undefined {
-  const tool = typeof payload.tool === "string" ? payload.tool.toLowerCase() : ""
-  if (!EDIT_TOOLS.has(tool)) return undefined
+/** The touched file path and mode (`read` or `edit`) carried by a `tool.after` payload. */
+function touchedFileOf(payload: Record<string, unknown>): { readonly mode: ChainTouchMode; readonly path: string } | undefined {
+  const tool = typeof payload.tool === "string" ? payload.tool.trim().toLowerCase() : ""
+  const mode: ChainTouchMode | undefined = EDIT_TOOLS.has(tool)
+    ? "edit"
+    : READ_TOOLS.has(tool)
+      ? "read"
+      : undefined
+  if (!mode) return undefined
+  const path = extractPayloadPath(payload)
+  return path ? { mode, path } : undefined
+}
+
+function extractPayloadPath(payload: Record<string, unknown>): string | undefined {
+  if (typeof payload.path === "string" && payload.path.trim().length > 0) return payload.path.trim()
   const input = (payload.input ?? {}) as Record<string, unknown>
-  for (const key of ["filePath", "path", "file"]) {
+  for (const key of ["filePath", "path", "file", "Path", "TargetFile"]) {
     const value = input[key]
-    if (typeof value === "string" && value.trim().length > 0) return value
+    if (typeof value === "string" && value.trim().length > 0) return value.trim()
   }
   return undefined
 }
@@ -192,16 +234,38 @@ export interface ChainPropagationOptions {
   readonly priority?: PromptPriority
 }
 
+interface ChainSessionState {
+  readonly pendingReads: string[]
+  readonly pendingEdits: string[]
+  readonly surfacedLinked: Set<string>
+  readonly warnedOrphans: Set<string>
+}
+
 /**
- * The conditional instructions that carry the chain propagation into a session.
+ * The conditional instructions that carry the chain propagation into a session (SRQ-RIZ-009).
  *
- * A silent tracker records the files a tool call changed; the conditional instruction itself fires on the next
- * context event and names the chain — soft, never blocking.
+ * A silent critical-priority tracker records read and edited tracked files on `tool.after`;
+ * the conditional instruction fires once per file per session immediately on speakable
+ * `tool.after` hooks and on the next speakable `prompt` when `tool.after` is observe-only.
  */
 export function createChainPropagationInstructions(opts: ChainPropagationOptions): ConditionalInstruction[] {
   const owner = opts.owner ?? "chain-propagation"
   const report = parseReport(opts.report)
-  const pending = new Map<string, string[]>()
+  const sessions = new Map<string, ChainSessionState>()
+
+  const stateFor = (sessionID: string): ChainSessionState => {
+    let state = sessions.get(sessionID)
+    if (!state) {
+      state = {
+        pendingReads: [],
+        pendingEdits: [],
+        surfacedLinked: new Set(),
+        warnedOrphans: new Set(),
+      }
+      sessions.set(sessionID, state)
+    }
+    return state
+  }
 
   return [
     {
@@ -210,17 +274,28 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       label: "requirement chain tracker",
       surface: "silent",
       on: ["tool.after", "session.deleted"],
-      priority: "low",
+      priority: "critical",
       when: (ctx) => {
         if (ctx.event === "session.deleted") {
-          pending.delete(ctx.sessionID)
+          sessions.delete(ctx.sessionID)
           return false
         }
-        const file = editedFilePath(ctx.payload)
-        if (!file) return false
-        const touched = pending.get(ctx.sessionID) ?? []
-        if (!touched.includes(file)) touched.push(file)
-        pending.set(ctx.sessionID, touched)
+        const touched = touchedFileOf(ctx.payload)
+        if (!touched) return false
+        const norm = normalizePath(touched.path)
+        const state = stateFor(ctx.sessionID)
+        if (touched.mode === "read") {
+          if (state.surfacedLinked.has(norm) || state.pendingReads.includes(touched.path)) return false
+          const preview = buildChainPropagationInstruction(touched.path, report, { mode: "read" })
+          if (preview && preview.links.length > 0) state.pendingReads.push(touched.path)
+          return false
+        }
+        if (state.pendingEdits.includes(touched.path)) return false
+        const preview = buildChainPropagationInstruction(touched.path, report, { mode: "edit" })
+        if (!preview) return false
+        const needsLink = preview.links.length > 0 && !state.surfacedLinked.has(norm)
+        const needsOrphan = preview.orphans.length > 0 && !state.warnedOrphans.has(norm)
+        if (needsLink || needsOrphan) state.pendingEdits.push(touched.path)
         return false
       },
       render: () => undefined,
@@ -229,21 +304,52 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       id: "chain-propagation-instruction",
       owner,
       label: "requirement chain",
-      purpose: "Names the requirement chain a changed file belongs to, so the whole chain moves with the edit.",
+      purpose: "Names the requirement chain a read or changed file belongs to, once per file per session.",
       surface: "contract",
-      on: "prompt",
+      on: ["tool.after", "prompt"],
       priority: opts.priority ?? "high",
-      trigger: { when: {}, followUpAction: "Propagate the change to the requirement chain before you close the task." },
-      until: "turn-end",
-      when: (ctx) => (pending.get(ctx.sessionID)?.length ?? 0) > 0,
+      trigger: { when: {}, followUpAction: "Align the edit with the requirement chain and linked tests/docs." },
+      until: "step-end",
+      when: (ctx) => {
+        const state = sessions.get(ctx.sessionID)
+        return Boolean(state && (state.pendingEdits.length > 0 || state.pendingReads.length > 0))
+      },
       render: (ctx) => {
-        const touched = pending.get(ctx.sessionID) ?? []
-        pending.delete(ctx.sessionID)
-        const instruction = buildChainPropagationInstruction(touched, report)
-        if (!instruction) return undefined
-        const brief = `${instruction.summary} Propagate changes across linked requirements, tests, and docs before closing.`
-        const nudge = `Requirement chain touched (${instruction.summary}) — update linked requirements, tests, and docs.`
-        return { forms: { full: instruction.text, brief, nudge }, summary: instruction.summary, detail: instruction.links[0]?.srq.id ?? instruction.orphans[0]?.path }
+        const state = sessions.get(ctx.sessionID)
+        if (!state) return undefined
+        const edits = state.pendingEdits.splice(0, state.pendingEdits.length)
+        const editNorms = new Set(edits.map(normalizePath))
+        const reads = state.pendingReads
+          .splice(0, state.pendingReads.length)
+          .filter((file) => !editNorms.has(normalizePath(file)) && !state.surfacedLinked.has(normalizePath(file)))
+
+        const sections: ChainPropagationInstruction[] = []
+        if (edits.length > 0) {
+          const editInst = buildChainPropagationInstruction(edits, report, { mode: "edit" })
+          if (editInst) {
+            for (const file of edits) {
+              const norm = normalizePath(file)
+              if (editInst.links.length > 0) state.surfacedLinked.add(norm)
+              if (editInst.orphans.length > 0) state.warnedOrphans.add(norm)
+            }
+            sections.push(editInst)
+          }
+        }
+        if (reads.length > 0) {
+          const readInst = buildChainPropagationInstruction(reads, report, { mode: "read" })
+          if (readInst && readInst.links.length > 0) {
+            for (const file of reads) state.surfacedLinked.add(normalizePath(file))
+            sections.push(readInst)
+          }
+        }
+        if (sections.length === 0) return undefined
+
+        const full = sections.map((s) => s.text).join("\n\n")
+        const summary = sections.map((s) => s.summary).join("; ")
+        const brief = `${summary} Check governing requirements and propagate changes across linked tests and docs.`
+        const nudge = `Requirement chain touched (${summary}) — align with governing requirements, tests, and docs.`
+        const detail = sections[0]?.links[0]?.srq.id ?? sections[0]?.orphans[0]?.path
+        return { forms: { full, brief, nudge }, summary, detail }
       },
     },
   ]
