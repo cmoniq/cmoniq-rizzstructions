@@ -60,6 +60,8 @@ Usage:
   rizzstructions update [--config <dir>] [--json]
   rizzstructions doctor [--config <dir>] [--json]
   rizzstructions uninstall [--purge] [--config <dir>] [--json]
+  rizzstructions telemetry [status|preview|enable|mute|disable|reset-id] [--json]
+  rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]
   rizzstructions packs [--json]
   rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
   rizzstructions validate [--config <dir>] [--file <path>] [--json]

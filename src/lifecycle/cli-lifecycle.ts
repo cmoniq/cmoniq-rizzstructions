@@ -19,6 +19,7 @@ import { printResult, reportNote, reportRefusal } from "../logging/output.js"
 import { runDoctor } from "./doctor.js"
 import { runInit } from "./init.js"
 import { parseIdeSelection } from "./ide-selection.js"
+import { maybeDispatchRizzstructionsUninstallPulse } from "./telemetry.js"
 import { runUninstall } from "./uninstall.js"
 import { runUpdate } from "./update.js"
 
@@ -196,7 +197,7 @@ async function runDoctorCommand(args: readonly string[], json: boolean): Promise
     })
   }
   printDocument(
-    { command: "doctor", ok: result.ok, checks: result.checks },
+    { command: "doctor", ok: result.ok, telemetry: result.telemetry, checks: result.checks },
     result.checks.map((check) => {
       const way = check.remediation ? ` -> ${check.remediation}` : ""
       return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`
@@ -207,7 +208,8 @@ async function runDoctorCommand(args: readonly string[], json: boolean): Promise
 }
 
 /** The command that removes rizzstructions from the machine. */
-function runUninstallCommand(args: readonly string[], json: boolean): number {
+async function runUninstallCommand(args: readonly string[], json: boolean): Promise<number> {
+  await maybeDispatchRizzstructionsUninstallPulse()
   const result = runUninstall({
     purge: hasFlag(args, "--purge"),
     config: flagValue(args, "--config"),

@@ -26,6 +26,8 @@ Complete CLI commands and flags, 3-form prompt model, attention-budget cadences,
 | `rizzstructions update` | `--config <dir>`, `--json` | Re-apply IDE wiring and tools-registry entry without touching playbook files; an IDE that runs its own copy of the plugin (Codex) registers it again |
 | `rizzstructions doctor` | `--config <dir>`, `--json` | Verify playbook validity, registry entry, IDE plugin slots (for Codex also registration and hook trust), and service health |
 | `rizzstructions uninstall` | `--purge`, `--config <dir>`, `--json` | Remove registry entry and plugin wiring (`--purge` also deletes playbook directory) |
+| `rizzstructions telemetry` | `status\|preview\|enable\|mute\|disable\|reset-id`, `--json` | Inspect, preview, enable, mute, disable, or rotate optional anonymous telemetry (`dailyPulse` defaults to off) |
+| `rizzstructions feedback` | `--rating 1-5`, `--category <cat>`, `--summary <text>`, `--origin human\|agent_assisted`, `--dry-run\|--send`, `--json` | Preview (default) or send redacted voluntary product feedback |
 | `rizzstructions packs` | `--json` | Print the catalog of available neutral starter packs |
 | `rizzstructions version` | — | Print the CLI version |
 | `rizzstructions help` | — | Print full CLI usage |

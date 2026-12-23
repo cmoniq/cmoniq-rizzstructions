@@ -2,6 +2,7 @@ import { AGENTIC_IDES } from "@cmoniq/cmoniq-ide-adapter"
 import type { LevelNode } from "./cli-levels.js"
 import { INSTRUCTION_EVENTS } from "./cli-instruction-events.js"
 import { HELP_TEXT } from "./cli-help.js"
+import { RIZZSTRUCTIONS_FEEDBACK_LEVEL, RIZZSTRUCTIONS_TELEMETRY_LEVEL } from "./lifecycle/telemetry.js"
 
 /**
  * The levels of the command line.
@@ -340,6 +341,8 @@ export const LEVELS: LevelNode = {
         },
       ],
     },
+    RIZZSTRUCTIONS_TELEMETRY_LEVEL,
+    RIZZSTRUCTIONS_FEEDBACK_LEVEL,
     {
       name: "help",
       summary: "print the usage of the tool",
@@ -352,32 +355,10 @@ export const LEVELS: LevelNode = {
 
 /** The flags that take a value — the value belongs to the flag and is no word. */
 export const VALUE_FLAGS: readonly string[] = [
-  "--config",
-  "--port",
-  "--host",
-  "--session",
-  "--abilities",
-  "--requests",
-  "--tail",
-  "--log",
-  "--text",
-  "--path",
-  "--repo",
-  "--event",
-  "--tool",
-  "--command",
-  "--prompt",
-  "--cwd",
-  "--dir",
-  "--packs",
-  "--id",
-  "--ide",
-  "--file",
-  "--domain",
-  "--target",
-  "--brief",
-  "--nudge",
-  "--priority",
-  "--trigger",
-  "--surface",
+  "--config", "--port", "--host", "--session", "--abilities", "--requests",
+  "--tail", "--log", "--text", "--path", "--repo", "--event", "--tool",
+  "--command", "--prompt", "--cwd", "--dir", "--packs", "--id", "--ide",
+  "--file", "--domain", "--target", "--brief", "--nudge", "--priority",
+  "--trigger", "--surface", "--rating", "--category", "--summary",
+  "--origin", "--event-code",
 ]

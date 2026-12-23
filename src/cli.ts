@@ -282,6 +282,13 @@ export async function runCli(argv: string[]): Promise<number> {
     return runOnboardCommand(rest)
   }
 
+  if (cmd === "telemetry" || cmd === "feedback") {
+    const { runRizzstructionsFeedbackCommand, runRizzstructionsTelemetryCommand } = await import("./lifecycle/telemetry.js")
+    return cmd === "telemetry"
+      ? runRizzstructionsTelemetryCommand(rest)
+      : runRizzstructionsFeedbackCommand(rest)
+  }
+
   if (cmd === "rizzplays") {
     // The compiler of the rizzplays is loaded when they are asked for: it carries the
     // compiler of the rizzler, and a hook that runs on every tool call of a session must
@@ -313,8 +320,13 @@ function isDirectEntrypoint(): boolean {
 }
 
 if (isDirectEntrypoint()) {
-  runCli(process.argv.slice(2))
-    .then((code) => {
+  const argv = process.argv.slice(2)
+  runCli(argv)
+    .then(async (code) => {
+      if (argv[0] !== "hook") {
+        const { finalizeRizzstructionsCliTelemetry } = await import("./lifecycle/telemetry.js")
+        finalizeRizzstructionsCliTelemetry(argv, code)
+      }
       // The logger closes with the exit code of the run, so that the end line of the run
       // carries it: a run that ends without an exit code says `exit_code=missing`.
       closeLogger(code)

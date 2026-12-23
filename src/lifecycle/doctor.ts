@@ -14,6 +14,7 @@ import { cmoniqToolsPath, readCmoniqToolEntry } from "../service/cmoniq-tools.js
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
+import { readRizzstructionsTelemetryStatus } from "./telemetry.js"
 import { TOOL_NAME } from "./tools-registration.js"
 
 /** One check of the installation. */
@@ -32,6 +33,8 @@ interface DoctorCheck {
 export interface DoctorResult {
   /** Whether every check passed. */
   readonly ok: boolean
+  /** Current opt-in telemetry status (`dailyPulse`, `checkIns`). */
+  readonly telemetry: { readonly dailyPulse: boolean; readonly checkIns: boolean }
   /** The checks, in the order they ran. */
   readonly checks: readonly DoctorCheck[]
 }
@@ -255,5 +258,5 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
     ...(await checkRizzplays(env)),
     await checkService(env),
   ]
-  return { ok: checks.every((check) => check.ok), checks }
+  return { ok: checks.every((check) => check.ok), telemetry: readRizzstructionsTelemetryStatus(env), checks }
 }

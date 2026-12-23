@@ -17,6 +17,7 @@ import {
 } from "../service/cmoniq-tools.js"
 import { installedIdes } from "./standalone-skills.js"
 import { removeRizzstructionsSkills } from "./self-skills.js"
+import { clearRizzstructionsInstallIdIfLastPurged } from "./telemetry.js"
 import { unadoptTool } from "./unadopt-tool.js"
 import { TOOL_NAME } from "./tools-registration.js"
 
@@ -114,6 +115,9 @@ export function runUninstall(options: UninstallOptions = {}): UninstallResult {
   if (options.purge && existsSync(configDir)) {
     rmSync(configDir, { recursive: true, force: true })
     configRemoved = true
+  }
+  if (options.purge) {
+    clearRizzstructionsInstallIdIfLastPurged(env)
   }
   return {
     toolsPath,
