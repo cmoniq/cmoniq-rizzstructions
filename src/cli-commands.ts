@@ -312,6 +312,13 @@ export const LEVELS: LevelNode = {
       children: [],
     },
     {
+      name: "onboard",
+      summary: "inspect a project directory read-only and print a project-handbook onboarding guide",
+      usage: "[dir] [--id <project-id>] [--config <dir>] [--json]",
+      flags: ["--id", "--config", "--json"],
+      children: [],
+    },
+    {
       name: "rizzplays",
       summary: "the compiled rizzplays of the governed tools",
       usage: "<list|show>",
@@ -363,6 +370,7 @@ export const VALUE_FLAGS: readonly string[] = [
   "--cwd",
   "--dir",
   "--packs",
+  "--id",
   "--ide",
   "--file",
   "--domain",

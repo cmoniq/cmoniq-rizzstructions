@@ -277,6 +277,11 @@ export async function runCli(argv: string[]): Promise<number> {
     return runManageCommand(cmd, rest)
   }
 
+  if (cmd === "onboard") {
+    const { runOnboardCommand } = await import("./onboard/cli-onboard.js")
+    return runOnboardCommand(rest)
+  }
+
   if (cmd === "rizzplays") {
     // The compiler of the rizzplays is loaded when they are asked for: it carries the
     // compiler of the rizzler, and a hook that runs on every tool call of a session must

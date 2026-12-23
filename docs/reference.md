@@ -37,6 +37,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | Command | Flags | Description |
 | :--- | :--- | :--- |
 | `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json` and referenced rule/skill files |
+| `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model and print exact playbook write and verification commands |
 | `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
 | `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
 | `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies |

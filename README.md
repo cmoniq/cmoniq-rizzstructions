@@ -36,7 +36,7 @@
 - **Why** — Right rule at the right moment · 3-form pacing (`full` / `brief` / `nudge`) · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
 - **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-rizzstructions` then `rizzstructions packs` → [Get Started](#get-started)
-- **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
+- **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions onboard [dir]` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
 <!-- /generated -->
 
 <!-- diagram-spec: ./assets/architecture.json -->
@@ -134,6 +134,7 @@ rizzstructions doctor --json                   # 4. Verify playbook, registry, p
 | :--- | :--- |
 | `rizzstructions init` / `update` / `doctor` / `uninstall` | Additive lifecycle management for playbook, tool registry, and IDE plugin slots |
 | `rizzstructions packs` / `validate` | List neutral starter packs or validate `targets.json` and playbook files |
+| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print exact playbook authoring and verification commands (`--json`) |
 | `rizzstructions reminder` / `domain` / `skill` / `targets` | Mutate and test reminders, craft domains, skills, and project handbooks (`--json`) |
 | `rizzstructions adopt` / `unadopt` | Adopt a native `SKILL.md` or Cmoniq tool's `rizzplay` (or restore standalone skills) |
 | `rizzstructions rizzplays list` / `show` | Inspect compiled read-only `rizzplay` entries from sibling tools |
