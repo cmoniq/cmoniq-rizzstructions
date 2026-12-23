@@ -2,6 +2,21 @@
   "name": "@cmoniq/cmoniq-rizzstructions",
   "version": "0.7.0",
   "description": "Just-in-time agent instructions, playbooks, and craft domains",
+  "keywords": [
+    "cmoniq",
+    "ai-coding-agents",
+    "developer-tools",
+    "local-first",
+    "cli",
+    "typescript",
+    "claude-code",
+    "opencode",
+    "codex",
+    "agent-governance",
+    "just-in-time-rules",
+    "multi-ide",
+    "attention-budget"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
