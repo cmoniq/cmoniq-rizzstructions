@@ -82,7 +82,7 @@ Every reminder, rule file, skill, and conditional instruction shares three forms
 - **`nudge`** — single-line hint when attention budget is tight.
 
 Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
-- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`) and downward cascade charging so stronger forms reset weaker form accounts.
+- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`), downward cascade charging so stronger forms reset weaker form accounts, and configurable drift-heartbeat cadence (`attention.heartbeatInterval`, default `12` tool calls).
 - **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
 
 Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition.

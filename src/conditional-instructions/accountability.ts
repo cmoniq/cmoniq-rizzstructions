@@ -1,3 +1,4 @@
+import { DEFAULT_HEARTBEAT_INTERVAL } from "../core/budget.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./response-opening.js"
 
@@ -16,7 +17,6 @@ interface SessionTracker {
   heartbeatDue: boolean
 }
 
-const DEFAULT_HEARTBEAT_INTERVAL = 12
 const MAX_FULL_PATHS = 6
 const MAX_BRIEF_PATHS = 3
 const MAX_PATH_LABEL_CHARS = 64

@@ -25,7 +25,7 @@ test("the studio saves a domain behind the CSRF gate", async () => {
         ...DOMAIN_REGISTRY.domains!,
         "game-design": {
           description: "Game design principles.",
-          rules: "domains/game-design/AGENTS.md", rulesBrief: "Brief rules (domains/game-design/AGENTS.md)", rulesNudge: "Nudge rules (domains/game-design/AGENTS.md)",
+          rules: "domains/game-design/AGENTS.md", rulesBrief: "Apply game-design craft rules.", rulesNudge: "Game design craft.",
           skills: [],
           match: { keywords: ["core loop"] },
         },

@@ -7,6 +7,7 @@ import { createRequestReadingInstruction } from "../conditional-instructions/req
 import { createRequirementIdentificationInstruction } from "../conditional-instructions/requirement-identification.js"
 import { createResponseOpeningInstruction } from "../conditional-instructions/response-opening.js"
 import { createStaleMcpServerInstruction } from "../conditional-instructions/stale-mcp-server.js"
+import { normalizeAttentionBudget } from "../core/budget.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import { refreshRizzplays } from "../rizzplays/refresh.js"
 import { toolPromptsByOwner } from "../rizzplays/tool-prompts.js"
@@ -91,7 +92,12 @@ export async function compileServiceRules(
         ? [createRequirementIdentificationInstruction({ workspace: findReqcoonWorkspace(configDir) })]
         : []),
       ...(offlineCacheOn ? [createOfflineModeInstruction()] : []),
-      ...(requestsOn ? createAccountabilityInstructions({ owner: "request-contract" }) : []),
+      ...(requestsOn
+        ? createAccountabilityInstructions({
+            owner: "request-contract",
+            heartbeatInterval: normalizeAttentionBudget(registry?.attention).heartbeatInterval,
+          })
+        : []),
     ])
   }
 

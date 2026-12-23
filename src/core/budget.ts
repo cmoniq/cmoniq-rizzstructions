@@ -42,6 +42,8 @@ export interface AttentionBudgetSettings {
   minSteps?: Partial<MinSteps>
   promptBytes?: number
   toolBytes?: number
+  /** Tool-call interval between Drift Heartbeat checkpoints (default: 12). */
+  heartbeatInterval?: number
 }
 
 /** The budget as the scheduler uses it. */
@@ -53,11 +55,15 @@ export interface AttentionBudget {
   minSteps?: MinSteps
   promptBytes?: number
   toolBytes?: number
+  heartbeatInterval?: number
 }
 
 /** Default per-hook byte limits for combined instruction delivery. */
 export const DEFAULT_PROMPT_BYTES = 5600
 export const DEFAULT_TOOL_BYTES = 1800
+
+/** Default tool-call interval between Drift Heartbeat checkpoints (`SRQ-RIZ-005`). */
+export const DEFAULT_HEARTBEAT_INTERVAL = 12
 
 /** The budget of a session that says nothing about its budget. */
 export const DEFAULT_ATTENTION_BUDGET: AttentionBudget = {
@@ -68,6 +74,7 @@ export const DEFAULT_ATTENTION_BUDGET: AttentionBudget = {
   minSteps: { ...DEFAULT_MIN_STEPS },
   promptBytes: DEFAULT_PROMPT_BYTES,
   toolBytes: DEFAULT_TOOL_BYTES,
+  heartbeatInterval: DEFAULT_HEARTBEAT_INTERVAL,
 }
 
 /** The budget of a session, with the settings of the registry applied to the defaults. */
@@ -80,5 +87,6 @@ export function normalizeAttentionBudget(settings?: AttentionBudgetSettings): At
     minSteps: { ...DEFAULT_MIN_STEPS, ...(settings?.minSteps ?? {}) },
     promptBytes: settings?.promptBytes ?? DEFAULT_PROMPT_BYTES,
     toolBytes: settings?.toolBytes ?? DEFAULT_TOOL_BYTES,
+    heartbeatInterval: settings?.heartbeatInterval ?? DEFAULT_HEARTBEAT_INTERVAL,
   }
 }

@@ -84,6 +84,8 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(textRes.stdout.includes("followUpAction"))
     assert.ok(textRes.stdout.includes("targets/<id>/AGENTS.md"))
     assert.ok(textRes.stdout.includes("never"))
+    assert.ok(textRes.stdout.includes("Architecture Gotchas"))
+    assert.ok(textRes.stdout.includes("Single-Test Loop"))
     assert.ok(textRes.stdout.includes("node --test"))
 
     // JSON output on stdout, diagnostics on stderr
@@ -121,6 +123,8 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.equal(typeof report.templates.targetDocument.rulesNudge, "string")
     assert.doesNotMatch(String(report.templates.targetDocument.rulesBrief), /targets\/|AGENTS\.md/)
     assert.doesNotMatch(String(report.templates.targetDocument.rulesNudge), /targets\/|AGENTS\.md/)
+    assert.ok(report.templates.rulesMarkdown.includes("## Architecture Gotchas"))
+    assert.ok(report.templates.rulesMarkdown.includes("single-file") || report.templates.rulesMarkdown.includes("single-test"))
 
     // Read-only invariant holds across both human and JSON runs
     assert.deepEqual(snapshotTree(repo), beforeRepo)

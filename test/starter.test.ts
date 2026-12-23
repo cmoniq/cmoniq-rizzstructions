@@ -93,3 +93,82 @@ test("defaultConfigDir reads tools.rizzstructions.playbook from cmoniq-tools.jso
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("validateRegistryForSave refuses playbook-internal paths inside rulesBrief, rulesNudge, skills, and conditional instructions", () => {
+  const badTarget = validateRegistryForSave({
+    targets: {
+      preact: {
+        rules: "targets/preact/AGENTS.md",
+        rulesBrief: "Follow conventions in targets/preact/AGENTS.md and run npm test.",
+        rulesNudge: "Preact: run npm test.",
+      },
+    },
+  })
+  assert.equal(badTarget.ok, false)
+  assert.match(badTarget.error, /targets\/preact\/AGENTS\.md/)
+
+  const badDomain = validateRegistryForSave({
+    domains: {
+      testing: {
+        rules: "domains/testing/AGENTS.md",
+        rulesBrief: "Test boundaries first.",
+        rulesNudge: "See ~/.config/rizzstructions/domains/testing/AGENTS.md before editing.",
+      },
+    },
+  })
+  assert.equal(badDomain.ok, false)
+  assert.match(badDomain.error, /\.config\/rizzstructions/)
+
+  const badSkill = validateRegistryForSave({
+    skills: {
+      "preact-workflow": {
+        brief: "Read targets/preact/AGENTS.md before editing.",
+        nudge: "Verify Preact edits.",
+      },
+    },
+  })
+  assert.equal(badSkill.ok, false)
+  assert.match(badSkill.error, /targets\/preact\/AGENTS\.md/)
+
+  const badInstruction = validateRegistryForSave({
+    targets: {
+      preact: {
+        conditionalInstructions: [
+          {
+            id: "verify",
+            label: "Verify edits",
+            on: "tool.after",
+            forms: {
+              full: "Check domains/testing/AGENTS.md and run karma.",
+              brief: "Run karma.",
+              nudge: "Run karma.",
+            },
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(badInstruction.ok, false)
+  assert.match(badInstruction.error, /domains\/testing\/AGENTS\.md/)
+
+  const clean = validateRegistryForSave({
+    targets: {
+      preact: {
+        rules: "targets/preact/AGENTS.md",
+        rulesBrief: "Edit src/ only and verify with npm run test:unit.",
+        rulesNudge: "Preact: run npm run test:unit.",
+      },
+    },
+  })
+  assert.equal(clean.ok, true)
+})
+
+test("validateRegistryForSave validates attention.heartbeatInterval as a positive integer", () => {
+  assert.equal(validateRegistryForSave({ attention: { heartbeatInterval: 12 } }).ok, true)
+  assert.equal(validateRegistryForSave({ attention: { heartbeatInterval: 1 } }).ok, true)
+  for (const bad of [0, -5, 2.5, "12", null]) {
+    const res = validateRegistryForSave({ attention: { heartbeatInterval: bad as unknown as number } })
+    assert.equal(res.ok, false, `expected heartbeatInterval=${String(bad)} to be refused`)
+    assert.match(res.error, /heartbeatInterval/)
+  }
+})

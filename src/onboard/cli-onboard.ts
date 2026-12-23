@@ -67,10 +67,14 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
       : `- Project root: ${projectDir}`,
     signals.manifests.length > 0 ? `- Manifests: ${signals.manifests.join(", ")}` : "- Manifests: none detected",
     "",
+    "## Architecture Gotchas",
+    "- Document non-obvious invariants (for example codegen, property-mangling maps, generated artifacts, or lifecycle hooks) that source edits must keep in sync.",
+    "",
     "## Verification",
     signals.testCommands.length > 0
       ? signals.testCommands.map((cmd) => `- ${cmd}`).join("\n")
       : "- Document the focused build, typecheck, and test commands before editing.",
+    "- Document the exact single-file or single-test filter command (for example `--grep`, `-k`, or a direct test path) and any runtime requirements.",
     "",
     "## Conventions",
     "- Keep changes minimal and scoped to the task; verify behavior with focused tests after edits.",
@@ -182,6 +186,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "## 2. Authoring Rules",
     "- Do **not** modify any project source or test files while onboarding.",
     "- Inspect the detected manifests, docs, and source/test layout first so every rule is grounded in real files and commands.",
+    "- Capture **Architecture Gotchas** (non-obvious invariants such as codegen, property-mangling maps like `mangle.json`, generated files, or runtime hooks) and the **Single-Test Loop** (exact command to run one test file or filter, plus runtime requirements) in `AGENTS.md` and the project skill.",
     "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
     "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
     "- Every conditional instruction `trigger` requires a non-empty `followUpAction`.",

@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   RizzstructionsEngine,
+  compileServiceRules,
   createAccountabilityInstructions,
   createResponseOpeningInstruction,
   type ContractOpeningSnapshot,
@@ -304,4 +305,41 @@ test("drift-heartbeat defaults to 12 tool calls (silent at 6 and 11, fires at 12
   await engine.evaluate("s-default-hb", "tool.after", { tool: "read", input: { filePath: "src/f12.ts" } }, sink)
   assert.equal(pushed.length, 1, "default drift-heartbeat must fire on the 12th tool call")
   assert.match(pushed[0]!, /Accountability checkpoint \(12 tool calls\)/)
+})
+
+test("compileServiceRules passes targets.json attention.heartbeatInterval into drift-heartbeat", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const dir = mkdtempSync(join(tmpdir(), "rizz-hb-cfg-"))
+  try {
+    const toolsFile = join(dir, "cmoniq-tools.json")
+    writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { rattorney: { enabled: true } } }), "utf8")
+    mkdirSync(join(dir, "cfg"), { recursive: true })
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), CMONIQ_TOOLS_FILE: toolsFile }
+    const rules = await compileServiceRules({ attention: { heartbeatInterval: 4 } }, join(dir, "cfg"), [], env, "claude-code")
+    const engine = new RizzstructionsEngine()
+    engine.replaceOwnerRules("request-contract", rules.byOwner.get("request-contract") ?? [])
+
+    const pushed: string[] = []
+    const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+    engine.setState("s-cfg-hb", "contract", {
+      phase: "working",
+      isChatOnly: false,
+      requests: [],
+      activeRequests: [{ meaning: "Configured heartbeat", expectedResult: "fires at 4 calls", phase: "working" }],
+      paths: [],
+      settled: [],
+    } satisfies ContractOpeningSnapshot)
+
+    for (let i = 1; i <= 3; i++) {
+      await engine.evaluate("s-cfg-hb", "tool.after", { tool: "read", input: { filePath: `src/a${i}.ts` } }, sink)
+    }
+    assert.equal(pushed.length, 0, "configured heartbeatInterval=4 must stay silent before 4 calls")
+    await engine.evaluate("s-cfg-hb", "tool.after", { tool: "read", input: { filePath: "src/a4.ts" } }, sink)
+    assert.equal(pushed.length, 1, "configured heartbeatInterval=4 must fire on call 4")
+    assert.match(pushed[0]!, /Accountability checkpoint \(4 tool calls\)/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -32,7 +32,7 @@ export const SCOPED_REGISTRY: TargetRegistry = {
       description: "Marvin — the personal assistant.",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
+          rules: "targets/marvin/AGENTS.md", rulesBrief: "Follow Marvin development conventions.", rulesNudge: "Marvin dev rules.",
           skills: ["marvin-requirements"],
           match: { paths: ["configs/personal-hermes-stack"], keywords: ["radicale"] },
           conditionalInstructions: [
@@ -40,7 +40,7 @@ export const SCOPED_REGISTRY: TargetRegistry = {
           ],
         },
         use: {
-          rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)",
+          rules: "targets/marvin/USE.md", rulesBrief: "Reach Marvin over the bridge API.", rulesNudge: "Use Marvin bridge.",
           skills: ["communicate-with-marvin"],
           match: { keywords: ["ping marvin"] },
           conditionalInstructions: [
@@ -62,7 +62,7 @@ export const SCOPED_REGISTRY: TargetRegistry = {
     legacy: {
       colour: "base",
       description: "A project handbook that knows nothing about scopes.",
-      rules: "targets/legacy/AGENTS.md", rulesBrief: "Brief rules (targets/legacy/AGENTS.md)", rulesNudge: "Nudge rules (targets/legacy/AGENTS.md)",
+      rules: "targets/legacy/AGENTS.md", rulesBrief: "Follow legacy project conventions.", rulesNudge: "Legacy rules.",
       skills: ["legacy-skill"],
     },
   },
@@ -74,7 +74,7 @@ export const DOMAIN_REGISTRY: TargetRegistry = {
   domains: {
     "web-design": {
       description: "Web design principles.",
-      rules: "domains/web-design/AGENTS.md", rulesBrief: "Brief rules (domains/web-design/AGENTS.md)", rulesNudge: "Nudge rules (domains/web-design/AGENTS.md)",
+      rules: "domains/web-design/AGENTS.md", rulesBrief: "Apply web-design layout and contrast rules.", rulesNudge: "Web design craft.",
       skills: ["design-craft"],
       match: { keywords: ["css layout", "web design"] },
       conditionalInstructions: [{ id: "d1", label: "design", on: "prompt", forms: { full: "Design well.", brief: "Design well.", nudge: "Design well." } }],

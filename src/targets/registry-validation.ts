@@ -16,6 +16,10 @@ const VALID_COLOURS = new Set(["info", "error", "warning", "success", "accent", 
 /** The priorities a prompt may carry: the names the attention budget knows. */
 const VALID_PRIORITIES = new Set(["critical", "high", "normal", "low"])
 
+/** Playbook-internal file paths that live in rizzstructions config, not the user's repository. */
+const PLAYBOOK_INTERNAL_PATH_PATTERN =
+  /(?:^|[\s`"'(])((?:targets|domains|general)\/[a-z0-9][a-z0-9._-]*\/(?:AGENTS|USE)\.md|(?:~|\$HOME)?\/?\.config\/rizzstructions\/[^\s`"')]+)/i
+
 /** Optional context for registry validation (used to resolve compiled rizzplay skills). */
 export interface RegistryValidationOptions {
   /** Explicit local skill ids from compiled rizzplays; overrides reading from `env`. */
@@ -45,6 +49,8 @@ export function validateRegistryForSave(
             error: `Enabled reminder "${r.title}" is missing required form(s): ${missing.join(", ")}.`,
           }
         }
+        const pathError = validateFormPlaybookPaths(r.forms, `reminder "${r.title}"`)
+        if (pathError) return { ok: false, error: pathError }
       }
     }
   }
@@ -96,14 +102,12 @@ export function validateRegistryForSave(
       if (spec.match !== undefined && (!spec.match || typeof spec.match !== "object" || Array.isArray(spec.match))) {
         return { ok: false, error: `The match of the domain "${id}" must be an object.` }
       }
-      if (spec.rules !== undefined) {
-        const ruleFormError = validateRuleForms(spec.rulesBrief, spec.rulesNudge, `target "${id}"`)
-        if (ruleFormError) return { ok: false, error: ruleFormError }
-      }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
     }
   }
+  const attentionError = validateAttentionSettings(reg.attention)
+  if (attentionError) return { ok: false, error: attentionError }
   const skillError = validateSkillEntries(reg.skills)
   if (skillError) return { ok: false, error: skillError }
   const focusProfileError = validateFocusProfiles(reg, options)
@@ -172,9 +176,13 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     if (typeof entry.brief !== "string" || !entry.brief.trim()) {
       return `The brief of the skill "${id}" must be a non-empty text.`
     }
+    const briefPathError = validateNoPlaybookPaths(entry.brief, `brief of skill "${id}"`)
+    if (briefPathError) return briefPathError
     if (typeof entry.nudge !== "string" || !entry.nudge.trim()) {
       return `The nudge of the skill "${id}" must be a non-empty text.`
     }
+    const nudgePathError = validateNoPlaybookPaths(entry.nudge, `nudge of skill "${id}"`)
+    if (nudgePathError) return nudgePathError
     if (entry.triggers === undefined) continue
     if (!Array.isArray(entry.triggers)) {
       return `The triggers of the skill "${id}" must be an array.`
@@ -262,6 +270,8 @@ function validateInstructions(instructions: TargetSpec["conditionalInstructions"
       if (missing.length > 0) {
         return `Enabled conditional instruction "${idPrefix}:${instruction.id}" is missing required form(s): ${missing.join(", ")}.`
       }
+      const pathError = validateFormPlaybookPaths(instruction.forms, `conditional instruction "${idPrefix}:${instruction.id}"`)
+      if (pathError) return pathError
     }
   }
   return undefined
@@ -311,6 +321,48 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
   return undefined
 }
 
+/** Reject playbook-internal paths inside prompt text so agents never search the repo for config files. */
+function validateNoPlaybookPaths(text: string | undefined, fieldLabel: string): string | undefined {
+  if (typeof text !== "string") return undefined
+  const match = PLAYBOOK_INTERNAL_PATH_PATTERN.exec(text)
+  if (!match) return undefined
+  return (
+    `${fieldLabel} must not reference playbook-internal path "${match[1]}"; ` +
+    "write self-contained imperatives instead (rizzstructions delivers handbook rules directly)."
+  )
+}
+
+/** Check full/brief/nudge forms of a reminder or conditional instruction for playbook-internal paths. */
+function validateFormPlaybookPaths(
+  forms: { readonly full?: string; readonly brief?: string; readonly nudge?: string } | undefined,
+  ownerLabel: string,
+): string | undefined {
+  if (!forms) return undefined
+  return (
+    validateNoPlaybookPaths(forms.full, `full form of ${ownerLabel}`) ??
+    validateNoPlaybookPaths(forms.brief, `brief form of ${ownerLabel}`) ??
+    validateNoPlaybookPaths(forms.nudge, `nudge form of ${ownerLabel}`)
+  )
+}
+
+/** Validate optional `attention` budget settings such as `heartbeatInterval`. */
+function validateAttentionSettings(attention: TargetRegistry["attention"]): string | undefined {
+  if (attention === undefined) return undefined
+  if (!attention || typeof attention !== "object" || Array.isArray(attention)) {
+    return "attention must be an object."
+  }
+  if (attention.heartbeatInterval !== undefined) {
+    if (
+      typeof attention.heartbeatInterval !== "number" ||
+      !Number.isInteger(attention.heartbeatInterval) ||
+      attention.heartbeatInterval < 1
+    ) {
+      return `attention.heartbeatInterval must be a positive integer (got ${JSON.stringify(attention.heartbeatInterval)}).`
+    }
+  }
+  return undefined
+}
+
 /**
  * Validate that a scope or domain declaring a rules markdown file also defines its brief
  * and nudge forms explicitly (SRQ-RIZ-044).
@@ -326,5 +378,8 @@ function validateRuleForms(
   if (missing.length > 0) {
     return `Rules of ${ownerLabel} are missing required form(s): ${missing.join(", ")}.`
   }
-  return undefined
+  return (
+    validateNoPlaybookPaths(brief, `rulesBrief of ${ownerLabel}`) ??
+    validateNoPlaybookPaths(nudge, `rulesNudge of ${ownerLabel}`)
+  )
 }
