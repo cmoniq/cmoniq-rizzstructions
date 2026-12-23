@@ -4,7 +4,7 @@ import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./respon
 export interface AccountabilityOptions {
   readonly owner?: string
   readonly namespace?: string
-  /** Tool-call interval between Drift Heartbeat checkpoints (default: 6). */
+  /** Tool-call interval between Drift Heartbeat checkpoints (default: 12). */
   readonly heartbeatInterval?: number
 }
 
@@ -16,6 +16,7 @@ interface SessionTracker {
   heartbeatDue: boolean
 }
 
+const DEFAULT_HEARTBEAT_INTERVAL = 12
 const MAX_FULL_PATHS = 6
 const MAX_BRIEF_PATHS = 3
 const MAX_PATH_LABEL_CHARS = 64
@@ -94,13 +95,13 @@ function formatMessageContextLines(snap: ContractOpeningSnapshot): string[] {
  *    requests in the session + files changed so far.
  * 2. `post-edit-mirror`: Fires ONCE immediately after any new file is modified, holding the
  *    touched file(s) up against the active request(s) to catch accidental edits during diagnosis.
- * 3. `drift-heartbeat`: Every N tool calls while working (default 6), injects a compact
+ * 3. `drift-heartbeat`: Every N tool calls while working (default 12), injects a compact
  *    checkpoint comparing recent tool actions against the active request(s).
  */
 export function createAccountabilityInstructions(opts: AccountabilityOptions = {}): ConditionalInstruction[] {
   const owner = opts.owner ?? "request-contract"
   const namespace = opts.namespace ?? CONTRACT_STATE_NAMESPACE
-  const interval = Math.max(1, opts.heartbeatInterval ?? 6)
+  const interval = Math.max(1, opts.heartbeatInterval ?? DEFAULT_HEARTBEAT_INTERVAL)
 
   const trackers = new Map<string, SessionTracker>()
   const trackerFor = (sessionID: string): SessionTracker => {

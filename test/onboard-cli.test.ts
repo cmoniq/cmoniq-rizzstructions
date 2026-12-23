@@ -82,6 +82,8 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(textRes.stdout.includes("rizzstructions targets test"))
     assert.ok(textRes.stdout.includes("full") && textRes.stdout.includes("brief") && textRes.stdout.includes("nudge"))
     assert.ok(textRes.stdout.includes("followUpAction"))
+    assert.ok(textRes.stdout.includes("targets/<id>/AGENTS.md"))
+    assert.ok(textRes.stdout.includes("never"))
     assert.ok(textRes.stdout.includes("node --test"))
 
     // JSON output on stdout, diagnostics on stderr
@@ -115,6 +117,10 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(report.signals.testCommands.some((cmd) => cmd.includes("npm test")))
     assert.ok(report.signals.sampleFilePath?.endsWith("src/index.ts"))
     assert.ok(report.suggestedMatch.repos.includes("acme-widget"))
+    assert.equal(typeof report.templates.targetDocument.rulesBrief, "string")
+    assert.equal(typeof report.templates.targetDocument.rulesNudge, "string")
+    assert.doesNotMatch(String(report.templates.targetDocument.rulesBrief), /targets\/|AGENTS\.md/)
+    assert.doesNotMatch(String(report.templates.targetDocument.rulesNudge), /targets\/|AGENTS\.md/)
 
     // Read-only invariant holds across both human and JSON runs
     assert.deepEqual(snapshotTree(repo), beforeRepo)

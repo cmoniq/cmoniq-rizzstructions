@@ -183,6 +183,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "- Do **not** modify any project source or test files while onboarding.",
     "- Inspect the detected manifests, docs, and source/test layout first so every rule is grounded in real files and commands.",
     "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
+    "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
     "- Every conditional instruction `trigger` requires a non-empty `followUpAction`.",
     "",
     "## 3. Exact Playbook Write Commands",

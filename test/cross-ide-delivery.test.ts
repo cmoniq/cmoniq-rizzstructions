@@ -91,7 +91,7 @@ test("Claude Code 30-step single-prompt session paces skills/reminders and fires
         tool_response: {},
       })
       if (/Accountability check — newly modified file/.test(afterText)) sawPostEditMirror = true
-      if (/Accountability checkpoint \(6 tool calls\)/.test(afterText)) sawDriftHeartbeat = true
+      if (/Accountability checkpoint \(12 tool calls\)/.test(afterText)) sawDriftHeartbeat = true
       if (/# Testing Craft Rules/.test(afterText)) sawDomainRulesMidTurn = true
       if (/BREATH & ALIGN/.test(afterText)) sawMidTurnReminder = true
 
@@ -101,7 +101,7 @@ test("Claude Code 30-step single-prompt session paces skills/reminders and fires
 
     assert.equal(uncarried.length, 0, `unexpected uncarried actions: ${JSON.stringify(uncarried)}`)
     assert.equal(sawPostEditMirror, true, "post-edit-mirror must fire mid-turn on PostToolUse")
-    assert.equal(sawDriftHeartbeat, true, "drift-heartbeat must fire mid-turn after 6 tool calls")
+    assert.equal(sawDriftHeartbeat, true, "drift-heartbeat must fire mid-turn after 12 tool calls")
     assert.equal(sawDomainRulesMidTurn, true, "newly matched domain rules must deliver mid-turn on PostToolUse")
     assert.equal(sawMidTurnReminder, true, "general reminders must pace mid-turn on long autonomous turns")
 
@@ -266,9 +266,9 @@ test("Antigravity observes tool hooks silently (canSay: false) and flushes mirro
     assert.match(turn1.text, /SKILL: preact-workflow \(full\)/)
     assert.doesNotMatch(turn1.text, /SKILL: tdd-skill/)
 
-    // Six tool calls during autonomous turn: all observeOnly -> silent stdout, zero uncarried drops.
+    // Twelve tool calls during autonomous turn: all observeOnly -> silent stdout, zero uncarried drops.
     await publishWorkingContract(fx, "antigravity", session, ["src/diff/index.js"])
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 12; i++) {
       const targetPath =
         i === 1
           ? "/work/preact-app/src/diff/index.js"
@@ -299,7 +299,7 @@ test("Antigravity observes tool hooks silently (canSay: false) and flushes mirro
       lastUserInput: "Continue with the remaining verification",
     })
     assert.match(turn2.text, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
-    assert.match(turn2.text, /Accountability checkpoint \(6 tool calls\)/)
+    assert.match(turn2.text, /Accountability checkpoint \(12 tool calls\)/)
     assert.match(turn2.text, /SKILL: tdd-skill \(full\)/)
     assert.match(turn2.text, /# Testing Craft Rules/)
   } finally {

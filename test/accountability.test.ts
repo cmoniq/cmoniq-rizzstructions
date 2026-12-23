@@ -277,3 +277,31 @@ test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/s
   assert.doesNotMatch(pushed[0]!, /User context:/)
   assert.doesNotMatch(pushed[0]!, /restore confidence in commit checks/)
 })
+
+test("drift-heartbeat defaults to 12 tool calls (silent at 6 and 11, fires at 12)", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [
+    createResponseOpeningInstruction(),
+    ...createAccountabilityInstructions(),
+  ])
+
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+  engine.setState("s-default-hb", "contract", {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: [{ meaning: "Tune drift heartbeat cadence", expectedResult: "fires at 12 calls", phase: "working" }],
+    paths: [],
+    settled: [],
+  } satisfies ContractOpeningSnapshot)
+
+  for (let i = 1; i <= 11; i++) {
+    await engine.evaluate("s-default-hb", "tool.after", { tool: "read", input: { filePath: `src/f${i}.ts` } }, sink)
+  }
+  assert.equal(pushed.length, 0, "default drift-heartbeat must stay silent before 12 tool calls")
+
+  await engine.evaluate("s-default-hb", "tool.after", { tool: "read", input: { filePath: "src/f12.ts" } }, sink)
+  assert.equal(pushed.length, 1, "default drift-heartbeat must fire on the 12th tool call")
+  assert.match(pushed[0]!, /Accountability checkpoint \(12 tool calls\)/)
+})
