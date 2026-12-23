@@ -147,6 +147,17 @@ export function earnStep(
   }
 }
 
+/** Deterministic phase offset in `[0, interval)` so items activated together do not collide in lockstep. */
+export function staggerOffset(id: string, interval: number): number {
+  if (interval <= 1) return 0
+  let hash = 2166136261
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0) % interval
+}
+
 /** Whether append-only step spacing permits delivering `form` at session `step`. */
 export function spacingSatisfied(
   lastAny: number,
@@ -179,18 +190,19 @@ function affordableForm(
 }
 
 /** Charge a delivered form against the account, cascading downward so weaker forms never burst next step. */
-export function chargeForm(ledger: RuleSessionLedger, form: PromptFormKind, step = 0): void {
+export function chargeForm(ledger: RuleSessionLedger, form: PromptFormKind, step = 0, anchorOffset = 0): void {
+  const anchor = step + anchorOffset
   ledger.account[form] = Math.max(0, ledger.account[form] - ledger.lengths[form])
-  ledger.lastDeliveredStep = step
+  ledger.lastDeliveredStep = anchor
   if (form === "full") {
     ledger.account.brief = 0
     ledger.account.nudge = 0
-    ledger.lastBriefOrFullStep = step
-    ledger.lastFullStep = step
+    ledger.lastBriefOrFullStep = anchor
+    ledger.lastFullStep = anchor
   } else if (form === "brief") {
     ledger.account.nudge = 0
-    ledger.lastBriefOrFullStep = step
-    if (ledger.lastFullStep < 0) ledger.lastFullStep = step
+    ledger.lastBriefOrFullStep = anchor
+    if (ledger.lastFullStep < 0) ledger.lastFullStep = anchor
   }
 }
 

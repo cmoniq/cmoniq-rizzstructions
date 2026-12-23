@@ -121,7 +121,7 @@ test("a skill of the general layer joins the session when its trigger answers to
     const after = await say(h, "s1", "now write the summary")
     assert.doesNotMatch(after.join("\n"), /withdrawn/)
     let refreshed = ""
-    for (let i = 0; i < 10; i++) refreshed += (await say(h, "s1", `keep writing section ${i}`)).join("\n")
+    for (let i = 0; i < 20; i++) refreshed += (await say(h, "s1", `keep writing section ${i}`)).join("\n")
     assert.match(refreshed, /SKILL: explore-and-archive \(nudge\)/)
   } finally {
     await h.stop()

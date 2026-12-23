@@ -151,7 +151,7 @@ test("OpenCode V2 paces long single-prompt turns and recovers lean briefs on com
 
     let sawMidTurnNudge = false
     let sawMirror = false
-    for (let step = 2; step <= 14; step++) {
+    for (let step = 2; step <= 22; step++) {
       const path = step === 2 ? "/work/preact-app/src/diff/index.js" : `/work/preact-app/src/diff/f-${step}.js`
       if (step === 2) await publishWorkingContract(fx, "opencode", session, ["src/diff/index.js"])
       const beforeTool = await run({
@@ -336,5 +336,49 @@ test("offline observeOnly tool hooks stay silent and write no phantom state file
     assert.equal(existsSync(join(stateDir, "antigravity", "offline-ag.json")), false)
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("Claude Code 5-item session staggers mid-turn refreshes so toolBytes never starves lower-priority skills", async () => {
+  const fx = await startCrossIdeFixture()
+  const session = "cc-stagger"
+  const { tool } = createSpiedRizzTool(fx.configDir, fx.env)
+  const adapter = createClaudeCodeAdapter()
+  const run = async (payload: Record<string, unknown>) =>
+    parseAdditionalContext((await runHook({ adapter, tools: [tool], payload })).stdout)
+
+  try {
+    await publishWorkingContract(fx, "claude-code", session, [])
+    // Activate handbook + testing-craft domain + general reminder + both skills on Step 1 simultaneously.
+    const step1 = await run({
+      session_id: session,
+      cwd: "/work/preact-app",
+      hook_event_name: "UserPromptSubmit",
+      prompt_id: "p1",
+      prompt: "Fix preact vnode diff ordering bug in test/diff.test.js",
+    })
+    assert.match(step1, /SKILL: preact-workflow/)
+
+    const omittedSteps: Array<{ step: number; notice: string }> = []
+    let skillRefreshes = 0
+    for (let step = 2; step <= 35; step++) {
+      const out = await run({
+        session_id: session,
+        cwd: "/work/preact-app",
+        hook_event_name: "PostToolUse",
+        prompt_id: "p1",
+        tool_name: "Read",
+        tool_input: { file_path: `/work/preact-app/test/f-${step}.test.js` },
+        tool_response: {},
+      })
+      const omit = out.match(/Omitted \(instruction budget\):[^\n]+/)
+      if (omit) omittedSteps.push({ step, notice: omit[0]! })
+      if (/SKILL: preact-workflow \((brief|nudge)\)/.test(out)) skillRefreshes += 1
+    }
+
+    assert.deepEqual(omittedSteps, [], `staggered refreshes must not crowd toolBytes: ${JSON.stringify(omittedSteps)}`)
+    assert.ok(skillRefreshes >= 2, `expected >= 2 mid-turn preact-workflow refreshes without starvation, got ${skillRefreshes}`)
+  } finally {
+    await fx.cleanup()
   }
 })

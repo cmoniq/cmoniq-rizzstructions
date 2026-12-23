@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { staggerOffset } from "../src/core/cadence.js"
 import {
   DEFAULT_ATTENTION_BUDGET,
   EMPTY_SCHEDULE_STATE,
@@ -91,19 +92,20 @@ function stepsOf(deliveries: readonly LoggedDelivery[], form: SkillFormKind, ski
 
 // --- Append-only transcript pacing & weighted token sharing ---------------------------------------
 
-test("one skill alone follows append-only minSteps and cascade-charging without spamming every step", () => {
-  // With DEFAULT_MIN_STEPS ({ full: 40, brief: 20, nudge: 10 }) + downward cascade charging,
-  // both a 2000-token skill and a short 250-token skill follow the steady rhythm:
-  // step 1 full -> step 11 nudge -> step 21 brief -> step 31 nudge -> step 41 full.
+test("one skill alone follows append-only minSteps, phase staggering, and cascade-charging without spamming every step", () => {
+  // With DEFAULT_MIN_STEPS ({ full: 40, brief: 20, nudge: 10 }) + deterministic stagger offset
+  // + downward cascade charging, both a 2000-token skill and a short 250-token skill follow the
+  // steady rhythm: step 1 full -> (11+p) nudge -> (21+p) brief -> (31+p) nudge -> (41+p) full.
   for (const skill of [
     makeSkill("low", "low", { full: 2000, brief: 400, nudge: 30 }),
     makeSkill("short", "normal", { full: 250, brief: 60, nudge: 25 }),
   ]) {
-    const { deliveries } = runSession(45, [skill])
+    const offset = staggerOffset(`skill:${skill.id}`, BUDGET.minSteps!.nudge)
+    const { deliveries } = runSession(45 + offset, [skill])
     assert.equal(deliveries[0].reason, "start")
-    assert.deepEqual(stepsOf(deliveries, "full"), [1, 41])
-    assert.deepEqual(stepsOf(deliveries, "brief"), [21])
-    assert.deepEqual(stepsOf(deliveries, "nudge"), [11, 31])
+    assert.deepEqual(stepsOf(deliveries, "full"), [1, 41 + offset])
+    assert.deepEqual(stepsOf(deliveries, "brief"), [21 + offset])
+    assert.deepEqual(stepsOf(deliveries, "nudge"), [11 + offset, 31 + offset])
   }
 })
 
@@ -131,18 +133,19 @@ test("a high and a low skill share the budget by their weight (80/20 split under
   assert.deepEqual(stepsOf(deliveries, "brief", "low"), [15, 29])
 })
 
-test("ten normal skills share the budget evenly and their full forms wait", () => {
-  // Ten skills of priority normal: each gets 50 tok/step (25 full, 15 brief, 10 nudge).
-  // Token rate still governs brief (reaches 400 at step 27, waits for minSteps.nudge after step 21 -> step 31)
-  // while append-only minSteps spaces nudges cleanly (steps 11, 21) instead of flooding every 3 steps.
+test("ten normal skills share the budget evenly and stagger their nudges across steps", () => {
   const skills = Array.from({ length: 10 }, (_, index) =>
     makeSkill(`n${index}`, "normal", { full: 2000, brief: 400, nudge: 30 }),
   )
-  const { deliveries } = runSession(40, skills)
+  const { deliveries } = runSession(45, skills)
 
   assert.deepEqual(stepsOf(deliveries, "full"), skills.map(() => 1).flat())
-  assert.deepEqual(stepsOf(deliveries, "brief", "n0"), [31])
-  assert.deepEqual(stepsOf(deliveries, "nudge", "n0"), [11, 21])
+  const offset0 = staggerOffset("skill:n0", BUDGET.minSteps!.nudge)
+  assert.deepEqual(stepsOf(deliveries, "nudge", "n0"), [11 + offset0, 21 + offset0])
+  assert.deepEqual(stepsOf(deliveries, "brief", "n0"), [31 + offset0])
+  // Distinct skills spread their first nudge across multiple steps rather than colliding in lockstep.
+  const firstNudgeSteps = new Set(skills.map((s) => stepsOf(deliveries, "nudge", s.id)[0]))
+  assert.ok(firstNudgeSteps.size >= 4, `expected staggered first nudges across >= 4 steps, got ${[...firstNudgeSteps]}`)
 })
 
 test("a step delivers at most one form of a skill, and the strongest one wins", () => {
@@ -224,12 +227,13 @@ test("a trigger that matches again before debt repayment or minSteps.full brings
 
   // Under DEFAULT_ATTENTION_BUDGET, a continuously matching prompt trigger on a short skill still obeys minSteps.full.
   const shortSkill = makeSkill("short", "normal", { full: 250, brief: 60, nudge: 25 })
-  const paced = runSession(45, [shortSkill], () => ({ triggered: ["short"] }), BUDGET)
+  const shortOffset = staggerOffset("skill:short", BUDGET.minSteps!.nudge)
+  const paced = runSession(45 + shortOffset, [shortSkill], () => ({ triggered: ["short"] }), BUDGET)
   assert.deepEqual(
     paced.deliveries.filter((d) => d.form === "full").map((d) => [d.step, d.reason]),
     [
       [1, "start"],
-      [41, "trigger"],
+      [41 + shortOffset, "trigger"],
     ],
   )
 })

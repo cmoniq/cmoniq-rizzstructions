@@ -16,6 +16,23 @@ interface SessionTracker {
   heartbeatDue: boolean
 }
 
+const MAX_FULL_PATHS = 6
+const MAX_BRIEF_PATHS = 3
+const MAX_PATH_LABEL_CHARS = 64
+
+function compactPathLabel(path: string): string {
+  if (path.length <= MAX_PATH_LABEL_CHARS) return path
+  const parts = path.split("/").filter(Boolean)
+  return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : path.slice(-MAX_PATH_LABEL_CHARS)
+}
+
+function formatPathSummary(paths: readonly string[] | undefined, limit: number): string {
+  if (!paths || paths.length === 0) return "none"
+  const shown = paths.slice(0, limit).map(compactPathLabel)
+  const extra = paths.length - shown.length
+  return extra > 0 ? `${shown.join(", ")} (+${extra} more)` : shown.join(", ")
+}
+
 function summarizeToolAction(payload: Record<string, unknown>): string {
   const tool = typeof payload.tool === "string" ? payload.tool : "tool"
   const input = (payload.input ?? {}) as Record<string, unknown>
@@ -169,19 +186,23 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)!
         const rows = formatActiveRequestList(snap)
         const contextLines = formatMessageContextLines(snap)
-        const files = snap.paths && snap.paths.length > 0 ? snap.paths.join(", ") : "none"
+        const filesFull = formatPathSummary(snap.paths, MAX_FULL_PATHS)
+        const filesBrief =
+          snap.paths && snap.paths.length > MAX_BRIEF_PATHS
+            ? `${snap.paths.length} files`
+            : formatPathSummary(snap.paths, MAX_BRIEF_PATHS)
         const full = [
           "Active requests in this session:",
           ...rows,
           ...contextLines,
-          `Files changed so far: ${files}`,
+          `Files changed so far: ${filesFull}`,
           'Before writing your final reply, call "validate_request" with observed evidence so the response-opening protocol activates.',
         ].join("\n")
         const contextBrief = contextLines.length > 0 ? ` ${contextLines.join(" | ")}.` : ""
         return {
           forms: {
             full,
-            brief: `Active requests (${rows.length}): ${rows.join(" | ")}.${contextBrief} Files changed: ${files}. Validate with observed evidence before replying.`,
+            brief: `Active requests (${rows.length}): ${rows.join(" | ")}.${contextBrief} Files changed: ${filesBrief}. Validate with observed evidence before replying.`,
             nudge: `Active requests (${rows.length}); call "validate_request" before replying.`,
           },
           summary: `Active requests card (${rows.length} active).`,
@@ -216,18 +237,20 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
         const scopeDesc = snap?.isChatOnly
           ? "read-only / chat message (no task raised)"
           : formatActiveRequestList(snap!).join(" | ") || "current request"
+        const summaryFull = formatPathSummary(newlyTouched, MAX_FULL_PATHS)
+        const summaryBrief = formatPathSummary(newlyTouched, MAX_BRIEF_PATHS)
         const full = [
-          `Accountability check — newly modified file(s): ${newlyTouched.join(", ")}.`,
+          `Accountability check — newly modified file(s): ${summaryFull}.`,
           `Compare directly against: ${scopeDesc}.`,
           `If this edit was not requested (for example, fixing a bug when only a diagnosis was asked), stop editing, undo if needed, and report only what was asked.`,
         ].join("\n")
         return {
           forms: {
             full,
-            brief: `Post-edit check for ${newlyTouched.join(", ")}: verify each edit matches ${scopeDesc}; undo unrequested changes.`,
-            nudge: `Check modified files (${newlyTouched.join(", ")}) against active requests.`,
+            brief: `Post-edit check for ${summaryBrief}: verify each edit matches ${scopeDesc}; undo unrequested changes.`,
+            nudge: `Check ${newlyTouched.length} newly modified file(s) against active requests.`,
           },
-          summary: `Post-edit check (${newlyTouched.join(", ")}).`,
+          summary: `Post-edit check (${summaryBrief}).`,
         }
       },
     },

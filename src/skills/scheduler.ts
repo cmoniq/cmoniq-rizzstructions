@@ -1,4 +1,4 @@
-import { spacingSatisfied } from "../core/cadence.js"
+import { spacingSatisfied, staggerOffset } from "../core/cadence.js"
 import { selectPromptForm } from "../core/prompt.js"
 import { SKILL_FORM_KINDS, ZERO_MIN_STEPS, type AttentionBudget, type MinSteps, type SessionSkill, type SkillFormKind } from "./types.js"
 
@@ -83,17 +83,19 @@ function chargeAccount(
   tokens: number,
   step: number,
   reason: SkillDeliveryReason,
+  minSteps: MinSteps,
 ): void {
   const account = accounts.get(id) ?? emptyAccount()
+  const anchor = reason === "start" || reason === "compaction" ? step + staggerOffset(`skill:${id}`, minSteps.nudge) : step
   if (form === "full") {
     accounts.set(id, { full: account.full - tokens, brief: 0, nudge: 0 })
-    lastDelivered.set(id, { any: step, briefOrFull: step, full: step })
+    lastDelivered.set(id, { any: anchor, briefOrFull: anchor, full: anchor })
     return
   }
   const prev = lastDelivered.get(id)
   if (form === "brief") {
     accounts.set(id, { ...account, brief: reason === "compaction" ? 0 : Math.max(0, account.brief - tokens), nudge: 0 })
-    lastDelivered.set(id, { any: step, briefOrFull: step, full: reason === "compaction" ? step : (prev?.full ?? -1) })
+    lastDelivered.set(id, { any: anchor, briefOrFull: anchor, full: reason === "compaction" ? anchor : (prev?.full ?? -1) })
     return
   }
   accounts.set(id, { ...account, nudge: Math.max(0, account.nudge - tokens) })
@@ -219,7 +221,7 @@ export function stepSkills(
       // nothing of it.
       const form = reason === "compaction" ? "brief" : "full"
       const text = selectPromptForm(skill.forms, form, `skill:${skill.id}`)
-      chargeAccount(accounts, lastDelivered, skill.id, form, skill.lengths[form], nextStep, reason)
+      chargeAccount(accounts, lastDelivered, skill.id, form, skill.lengths[form], nextStep, reason, minSteps)
       deliveries.push({
         skillId: skill.id,
         form,
@@ -238,7 +240,7 @@ export function stepSkills(
       const account = accounts.get(skill.id) ?? emptyAccount()
       if (account[form] < length) continue
       if (!canDeliverSkill(last, nextStep, form, minSteps)) continue
-      chargeAccount(accounts, lastDelivered, skill.id, form, length, nextStep, "budget")
+      chargeAccount(accounts, lastDelivered, skill.id, form, length, nextStep, "budget", minSteps)
       deliveries.push({ skillId: skill.id, form, text, tokens: length, reason: "budget" })
       break
     }

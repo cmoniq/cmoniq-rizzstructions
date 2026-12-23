@@ -10,6 +10,7 @@ import {
   isCompactionEvent,
   isStepEvent,
   resetCompactionBudgets,
+  staggerOffset,
   windowClosed,
   type Activation,
   type CadenceReason,
@@ -262,7 +263,8 @@ export class RizzstructionsEngine {
         }
         const forms = resolvePromptForms(rendered?.forms ?? instruction.forms, instruction.id)
         led.lengths = promptFormLengths(forms)
-        const decision = formOf(instruction, led, activation, event, rt.steps, this.budget.minSteps ?? ZERO_MIN_STEPS)
+        const minSteps = this.budget.minSteps ?? ZERO_MIN_STEPS
+        const decision = formOf(instruction, led, activation, event, rt.steps, minSteps)
         if (!decision) {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "cadence" })
           continue
@@ -273,7 +275,11 @@ export class RizzstructionsEngine {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "transcript-unavailable" })
           continue
         }
-        chargeForm(led, decision.form, rt.steps)
+        const anchorOffset =
+          decision.reason === "activation" || decision.reason === "compaction"
+            ? staggerOffset(instruction.id, minSteps.nudge)
+            : 0
+        chargeForm(led, decision.form, rt.steps, anchorOffset)
         led.fires += 1
         led.lastFiredAt = now
         led.lastTurnFired = rt.turn

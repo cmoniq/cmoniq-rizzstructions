@@ -6,7 +6,9 @@ import {
   createResponseOpeningInstruction,
   type ContractOpeningSnapshot,
   type DeliverySink,
+  type ServiceDelivery,
 } from "../src/index.js"
+import { fitDeliveries } from "../src/tools/delivery-budget.js"
 /**
  * Proves TST-RIZ-001, TST-RIZ-005, TST-RIZ-021, TST-RIZ-022 — the system requirements whose proof this suite carries.
  */
@@ -116,6 +118,60 @@ test("observeOnly tool.after (canSay: false) queues post-edit mirror and drift h
   assert.match(combined, /Verify observer queueing/)
   assert.match(combined, /Accountability check — newly modified file\(s\): src\/queued\.ts/)
   assert.match(combined, /Accountability checkpoint \(3 tool calls\)/)
+})
+
+test("post-edit-mirror and accountability-card bound long modified-file lists so delivery budget never omits them", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [
+    createResponseOpeningInstruction(),
+    ...createAccountabilityInstructions({ heartbeatInterval: 6 }),
+  ])
+
+  const delivered: ServiceDelivery[] = []
+  engine.onDeliver((item) => {
+    delivered.push({
+      id: item.ruleId,
+      owner: item.owner,
+      label: item.label,
+      form: item.form,
+      text: item.text,
+      shorter: item.shorter,
+      priority: "high",
+    })
+  })
+  const sink: DeliverySink = { pushTranscript: () => {} }
+  const manyPaths = Array.from(
+    { length: 25 },
+    (_, i) => `.worktrees/de59e91b-dbba-49d6-b0b9-db3500fb79cf/08_devOps_projects/rizzstructions/src/module-${i}.ts`,
+  )
+  engine.setState("s-many", "contract", {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: [{ meaning: "Refactor delivery scheduler", expectedResult: "all tests pass", phase: "working" }],
+    paths: manyPaths,
+    settled: [],
+  } satisfies ContractOpeningSnapshot)
+
+  engine.noteUserPrompt("s-many")
+  await engine.evaluate("s-many", "tool.after", { tool: "edit", input: { filePath: manyPaths[0] } }, sink)
+  await engine.evaluate("s-many", "prompt", {}, sink)
+
+  const mirror = delivered.find((d) => d.id === "post-edit-mirror")
+  const card = delivered.find((d) => d.id === "accountability-card")
+  assert.ok(mirror, "post-edit-mirror delivered")
+  assert.ok(card, "accountability-card delivered")
+
+  // Even on tool.after (1800 B budget), post-edit-mirror must fit cleanly and never be omitted.
+  const fittedTool = fitDeliveries([mirror], "tool.after", "")
+  assert.deepEqual(fittedTool.omitted, [], `post-edit-mirror must not overflow toolBytes: ${mirror.text.length}B`)
+  assert.equal(fittedTool.fresh.length, 1)
+  assert.match(mirror.text, /\+19 more/)
+
+  // Both card and mirror together must fit comfortably in promptBytes with room to spare.
+  const fittedPrompt = fitDeliveries([card, mirror], "prompt", "")
+  assert.deepEqual(fittedPrompt.omitted, [])
+  assert.match(card.text, /\+19 more/)
 })
 
 test("The card speaks again after a compaction: the requests in flight survive the summary", async () => {
