@@ -2,6 +2,23 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.8.0 - 2026-12-23
+
+### Added
+
+- Add `rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]`: a deterministic, zero-LLM read-only project directory inspector (supporting git repository roots, nested monorepo subdirectories, and plain non-git directories) that prints detected project signals, exact playbook write commands for project handbooks, project skills, and conditional instructions with all three prompt forms (`full`, `brief`, and `nudge`), and exact `validate` / `targets test` verification commands.
+
+### Fixed
+
+- Bring the registered MCP server declaration into sync during `rizzstructions update`.
+- Scope `rizzstructions uninstall --purge` strictly to the playbook directory named in the tool registry without touching IDE configuration directories.
+- Decrypt SOPS-encrypted MCP server secret files transparently when resolving scope MCP servers.
+- Pin the detached `rizzstructions serve` daemon working directory to the system temporary directory so it never locks project worktrees.
+
+### Documentation
+
+- Document `rizzstructions onboard` and `rizzstructions ide` commands across `README.md`, `docs/reference.md`, and the bundled `use-rizzstructions` skill.
+
 ## 0.7.0 - 2026-12-22
 
 ### Added

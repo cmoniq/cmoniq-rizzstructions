@@ -1,4 +1,8 @@
 ```bash
+# Inspect any project directory read-only (git root, nested monorepo subdir, or plain folder)
+# and print exact playbook authoring and verification commands
+rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
+
 # Upsert or remove a project handbook
 rizzstructions targets set <id> --stdin < target.json
 rizzstructions targets remove <id> --json
