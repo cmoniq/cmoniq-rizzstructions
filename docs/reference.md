@@ -77,15 +77,15 @@ Installed tools and single-owner skill governance (`governedBy: "self"` vs. `"ri
 ## Prompt Model, Cadences & Activation Windows
 
 Every reminder, rule file, skill, and conditional instruction shares three forms:
-- **`full`** — complete instruction delivered on activation, trigger match, or compaction.
-- **`brief`** — compact mid-session reminder.
+- **`full`** — complete instruction delivered on activation, trigger match, or critical compaction.
+- **`brief`** — compact mid-session reminder and lean post-compaction recovery.
 - **`nudge`** — single-line hint when attention budget is tight.
 
-Unwritten weaker forms fall back cleanly to the next stronger form. Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
-- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) to choose `full`, `brief`, or `nudge`.
+Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
+- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`) and downward cascade charging so stronger forms reset weaker form accounts.
 - **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
 
-Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"turn-end"`, `"scope-end"`, or a matching condition.
+Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition.
 
 ---
 
@@ -104,7 +104,7 @@ Each target supports two scopes plus cross-cutting craft domains:
 
 ## Delivery Across IDEs
 
-The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files.
+The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files. On events where an IDE declares `canSay: false` (Antigravity tool hooks, Codex `PostCompact`), `rizzstructions` observes signals, trackers, and compaction resets silently (`observeOnly`) and flushes queued reminders or lean compaction recovery on the next speakable hook.
 
 <!-- generated: public-kit.docs-footer -->
 ---

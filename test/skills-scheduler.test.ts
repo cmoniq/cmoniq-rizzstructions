@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import {
   DEFAULT_ATTENTION_BUDGET,
   EMPTY_SCHEDULE_STATE,
+  ZERO_MIN_STEPS,
   matchesSkillTrigger,
   stepSkills,
   triggeredSkillIds,
@@ -17,13 +18,11 @@ import {
   type SkillRegistryEntry,
 } from "../src/index.js"
 
-/**
- * The budget of the tests: the one Simon approved on 2026-12-05.
- *
- * Every number of the worked examples is derived from it, so that the arithmetic of a test is
- * readable: 5000 tokens per 10 steps are 500 tokens of credit per step.
- */
+/** Default append-only attention budget (`5000 tok / 10 steps` with `minSteps: { full: 40, brief: 20, nudge: 10 }`). */
 const BUDGET: AttentionBudget = DEFAULT_ATTENTION_BUDGET
+
+/** Pure token-rate budget (`minSteps: 0`) for testing raw priority-weight sharing and debt repayment. */
+const RAW_BUDGET: AttentionBudget = { ...DEFAULT_ATTENTION_BUDGET, minSteps: ZERO_MIN_STEPS }
 
 /**
  * A skill whose forms have the given lengths.
@@ -64,11 +63,12 @@ function runSession(
   steps: number,
   skills: readonly SessionSkill[],
   extra: (step: number) => { triggered?: readonly string[]; compacted?: boolean } = () => ({}),
+  budget: AttentionBudget = BUDGET,
 ): { deliveries: LoggedDelivery[]; state: ReturnType<typeof stepSkills>["state"] } {
   let state = EMPTY_SCHEDULE_STATE
   const deliveries: LoggedDelivery[] = []
   for (let step = 1; step <= steps; step++) {
-    const result = stepSkills(state, BUDGET, { skills, ...extra(step) })
+    const result = stepSkills(state, budget, { skills, ...extra(step) })
     state = result.state
     for (const delivery of result.deliveries) {
       deliveries.push({
@@ -89,76 +89,60 @@ function stepsOf(deliveries: readonly LoggedDelivery[], form: SkillFormKind, ski
     .map((d) => d.step)
 }
 
-// --- The worked examples of the draft -------------------------------------------------------------
+// --- Append-only transcript pacing & weighted token sharing ---------------------------------------
 
-test("one skill alone gets the whole budget, whatever its priority is", () => {
-  // 5000 tokens per 10 steps are 500 tokens of credit per step; a skill alone gets all of it,
-  // and its credit is split 50/30/20: the full form earns 250 tokens per step and is 2000
-  // tokens long, so it comes every eighth step.
-  const low = makeSkill("low", "low", { full: 2000, brief: 400, nudge: 30 })
-  const { deliveries, state } = runSession(40, [low])
-
-  assert.deepEqual(stepsOf(deliveries, "full"), [1, 16, 24, 32, 40])
-  // The first full form is the start of the skill: it is charged at once, so the account of
-  // the skill is in debt and the next full form comes 15 steps later, then every 8 steps.
-  assert.equal(deliveries[0].reason, "start")
-  // The brief earns 150 tokens per step and is 400 tokens long: every third step.
-  assert.deepEqual(stepsOf(deliveries, "brief"), [3, 6, 9, 12, 15, 18, 21, 25, 28, 31, 34, 37])
-  // The nudge earns 100 tokens per step and is 30 tokens long: it is due at every step, and it
-  // yields to the stronger form when one of them wins the step.
-  const nudgeSteps = stepsOf(deliveries, "nudge")
-  assert.equal(
-    nudgeSteps.length,
-    40 - stepsOf(deliveries, "brief").length - stepsOf(deliveries, "full").length,
-  )
-  assert.ok(nudgeSteps.every((step) => !stepsOf(deliveries, "brief").includes(step)))
-  // The credit of the step is the whole budget, and the account of a form holds at most one form.
-  assert.deepEqual(state.accounts.low, { full: 0, brief: 400, nudge: 30 })
+test("one skill alone follows append-only minSteps and cascade-charging without spamming every step", () => {
+  // With DEFAULT_MIN_STEPS ({ full: 40, brief: 20, nudge: 10 }) + downward cascade charging,
+  // both a 2000-token skill and a short 250-token skill follow the steady rhythm:
+  // step 1 full -> step 11 nudge -> step 21 brief -> step 31 nudge -> step 41 full.
+  for (const skill of [
+    makeSkill("low", "low", { full: 2000, brief: 400, nudge: 30 }),
+    makeSkill("short", "normal", { full: 250, brief: 60, nudge: 25 }),
+  ]) {
+    const { deliveries } = runSession(45, [skill])
+    assert.equal(deliveries[0].reason, "start")
+    assert.deepEqual(stepsOf(deliveries, "full"), [1, 41])
+    assert.deepEqual(stepsOf(deliveries, "brief"), [21])
+    assert.deepEqual(stepsOf(deliveries, "nudge"), [11, 31])
+  }
 })
 
-test("a high and a low skill share the budget by their weight", () => {
+test("a high and a low skill share the budget by their weight (80/20 split under minSteps: 0)", () => {
   // The weight of a high skill is 4 and the weight of a low one is 1: the high one gets 80 %
   // of the credit of the step (400 tokens), the low one 20 % (100 tokens).
   const high = makeSkill("high", "high", { full: 2000, brief: 400, nudge: 30 })
   const low = makeSkill("low", "low", { full: 2000, brief: 400, nudge: 30 })
 
-  // The credit of the first step, seen in the accounts: the brief of the high skill earns 120
-  // tokens (400 of credit at 30 % for the brief), the one of the low skill 30.
-  const first = stepSkills(EMPTY_SCHEDULE_STATE, BUDGET, { skills: [high, low] })
-  assert.equal(first.state.accounts.high.brief, 120)
-  assert.equal(first.state.accounts.low.brief, 30)
+  // Step 1 delivers full on start and cascade-resets brief/nudge to 0; step 2 shows the exact 80/20 credit split.
+  const first = stepSkills(EMPTY_SCHEDULE_STATE, RAW_BUDGET, { skills: [high, low] })
+  const second = stepSkills(first.state, RAW_BUDGET, { skills: [high, low] })
+  assert.equal(second.state.accounts.high.brief, 120)
+  assert.equal(second.state.accounts.low.brief, 30)
   assert.equal(
-    first.state.accounts.high.brief / (first.state.accounts.high.brief + first.state.accounts.low.brief),
+    second.state.accounts.high.brief / (second.state.accounts.high.brief + second.state.accounts.low.brief),
     0.8,
   )
 
-  const { deliveries } = runSession(40, [high, low])
-
-  // The high skill earns 200 tokens per step for its full form: every tenth step. The low one
-  // earns 50: every fortieth step, which is beyond the forty steps of this run.
+  const { deliveries } = runSession(40, [high, low], () => ({}), RAW_BUDGET)
+  // The high skill earns 200 tokens/step for full (steps 1, 20, 30, 40); the low skill earns 50 (only step 1 in 40 steps).
   assert.deepEqual(stepsOf(deliveries, "full", "high"), [1, 20, 30, 40])
   assert.deepEqual(stepsOf(deliveries, "full", "low"), [1])
-  // The brief of the high skill comes every fourth step, the one of the low skill every
-  // fourteenth: the low skill waits longer for the same text.
-  assert.deepEqual(stepsOf(deliveries, "brief", "high"), [4, 8, 12, 16, 21, 25, 29, 33, 37])
-  assert.deepEqual(stepsOf(deliveries, "brief", "low"), [14, 28])
+  assert.deepEqual(stepsOf(deliveries, "brief", "high"), [5, 9, 13, 17, 24, 28, 34, 38])
+  assert.deepEqual(stepsOf(deliveries, "brief", "low"), [15, 29])
 })
 
 test("ten normal skills share the budget evenly and their full forms wait", () => {
-  // Ten skills of the priority normal: each of them gets a tenth of the credit of the step
-  // (50 tokens), and the full form of 2000 tokens needs 25 tokens per step: it comes after
-  // 80 steps, far beyond the run.
+  // Ten skills of priority normal: each gets 50 tok/step (25 full, 15 brief, 10 nudge).
+  // Token rate still governs brief (reaches 400 at step 27, waits for minSteps.nudge after step 21 -> step 31)
+  // while append-only minSteps spaces nudges cleanly (steps 11, 21) instead of flooding every 3 steps.
   const skills = Array.from({ length: 10 }, (_, index) =>
     makeSkill(`n${index}`, "normal", { full: 2000, brief: 400, nudge: 30 }),
   )
   const { deliveries } = runSession(40, skills)
 
-  // The full form comes once, at the start of every skill, and then waits.
   assert.deepEqual(stepsOf(deliveries, "full"), skills.map(() => 1).flat())
-  // The brief of a skill comes after 27 steps (400 tokens at 15 tokens per step).
-  assert.deepEqual(stepsOf(deliveries, "brief", "n0"), [27])
-  // The nudge comes every third step (30 tokens at 10 tokens per step).
-  assert.deepEqual(stepsOf(deliveries, "nudge", "n0"), [3, 6, 9, 12, 15, 18, 21, 24, 28, 31, 34, 37, 40])
+  assert.deepEqual(stepsOf(deliveries, "brief", "n0"), [31])
+  assert.deepEqual(stepsOf(deliveries, "nudge", "n0"), [11, 21])
 })
 
 test("a step delivers at most one form of a skill, and the strongest one wins", () => {
@@ -211,40 +195,41 @@ test("a compaction brings the brief form of every skill and forgets the debt of 
 
 test("a matching trigger brings the full skill at once and is charged", () => {
   const skill = makeSkill("a-skill", "normal", { full: 2000, brief: 400, nudge: 30 })
-  // The start charges the full skill (account −1750 after its 250 of credit), and seven more
-  // steps of 250 pay it back: the trigger comes when the account is at zero again.
-  let state = runSession(8, [skill]).state
-  const withoutTrigger = stepSkills(state, BUDGET, { skills: [skill] })
-  const withTrigger = stepSkills(state, BUDGET, { skills: [skill], triggered: ["a-skill"] })
+  // Under RAW_BUDGET (minSteps: 0), start charges -1750 and seven steps of 250 pay it back.
+  let state = runSession(8, [skill], () => ({}), RAW_BUDGET).state
+  const withoutTrigger = stepSkills(state, RAW_BUDGET, { skills: [skill] })
+  const withTrigger = stepSkills(state, RAW_BUDGET, { skills: [skill], triggered: ["a-skill"] })
 
   assert.equal(withTrigger.deliveries.length, 1)
   assert.equal(withTrigger.deliveries[0].form, "full")
   assert.equal(withTrigger.deliveries[0].reason, "trigger")
-  // The trigger is charged to the account of the skill: the same step without the trigger
-  // leaves the account 2000 tokens higher.
   assert.equal(
     withoutTrigger.state.accounts["a-skill"].full - withTrigger.state.accounts["a-skill"].full,
     2000,
   )
-  // The account may go below zero: the credit of the coming steps pays it back.
   assert.ok(withTrigger.state.accounts["a-skill"].full < 0)
 })
 
-test("a trigger that matches again before the share has paid back brings no further full skill", () => {
-  // A trigger on the prompt matches on every step of a turn: before SRQ-RIZ-035 was changed on
-  // 2026-12-09 it brought the full skill on every step and flooded the context of OpenCode.
+test("a trigger that matches again before debt repayment or minSteps.full brings no further full skill", () => {
   const skill = makeSkill("a-skill", "normal", { full: 2000, brief: 400, nudge: 30 })
-  const { deliveries } = runSession(20, [skill], () => ({ triggered: ["a-skill"] }))
-  const fulls = deliveries.filter((d) => d.form === "full")
-
-  // 250 of credit per step: the start leaves −1750, paid back at step 8; that trigger leaves
-  // −2000, paid back at step 16.
+  const raw = runSession(20, [skill], () => ({ triggered: ["a-skill"] }), RAW_BUDGET)
   assert.deepEqual(
-    fulls.map((d) => [d.step, d.reason]),
+    raw.deliveries.filter((d) => d.form === "full").map((d) => [d.step, d.reason]),
     [
       [1, "start"],
       [8, "trigger"],
       [16, "trigger"],
+    ],
+  )
+
+  // Under DEFAULT_ATTENTION_BUDGET, a continuously matching prompt trigger on a short skill still obeys minSteps.full.
+  const shortSkill = makeSkill("short", "normal", { full: 250, brief: 60, nudge: 25 })
+  const paced = runSession(45, [shortSkill], () => ({ triggered: ["short"] }), BUDGET)
+  assert.deepEqual(
+    paced.deliveries.filter((d) => d.form === "full").map((d) => [d.step, d.reason]),
+    [
+      [1, "start"],
+      [41, "trigger"],
     ],
   )
 })

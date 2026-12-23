@@ -232,10 +232,11 @@ test("the skill of the project handbook stays while a domain leaves", async () =
     const first = await say(h, "s1", "work on noble-rot/ui.ts web design and css layout")
     assert.match(first.join("\n"), /The body of noble-dev/)
     assert.match(first.join("\n"), /The body of web-craft/)
-
-    const second = await say(h, "s1", "now tune the combat math")
-    assert.doesNotMatch(second.join("\n"), /The body of web-craft/)
-    assert.match(second.join("\n"), /The body of noble-dev/)
+    const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
+    assert.match(secondText, /web-craft/)
+    assert.match(secondText, /withdrawn/)
+    assert.doesNotMatch(secondText, /The body of web-craft/)
+    assert.doesNotMatch(secondText, /"noble-dev" stopped belonging/)
   } finally { await cleanup(h) }
 })
 
@@ -244,15 +245,12 @@ test("switching the project handbook takes the skills of the old one out", async
   try {
     const first = await say(h, "s1", "work on noble-rot/engine.ts")
     assert.match(first.join("\n"), /The body of noble-dev/)
-
-    // The prompt names another handbook: the switch is decided in the turn that names it,
-    // so the skills of the old handbook leave with that turn.
     const second = await say(h, "s1", "now work on personal-hermes-stack/SOUL.md")
     const third = await say(h, "s1", "and now the deployment of it")
-
     assert.match(second.join("\n"), /withdrawn/)
     assert.match(second.join("\n"), /The body of marvin-dev/)
-    assert.match(third.join("\n"), /The body of marvin-dev/)
+    assert.doesNotMatch(third.join("\n"), /"marvin-dev" stopped belonging/)
+    assert.doesNotMatch(third.join("\n"), /The body of noble-dev/)
   } finally { await cleanup(h) }
 })
 
@@ -261,10 +259,10 @@ test("an overlay that leaves takes its skill with it", async () => {
   try {
     const first = await say(h, "s1", "work on noble-rot/engine.ts and ping marvin")
     assert.match(first.join("\n"), /The body of talk-to-marvin/)
-
-    const second = await say(h, "s1", "now tune the combat math")
-    assert.match(second.join("\n"), /withdrawn/)
-    assert.match(second.join("\n"), /The body of noble-dev/)
+    const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
+    assert.match(secondText, /withdrawn/)
+    assert.match(secondText, /talk-to-marvin/)
+    assert.doesNotMatch(secondText, /"noble-dev" stopped belonging/)
   } finally { await cleanup(h) }
 })
 

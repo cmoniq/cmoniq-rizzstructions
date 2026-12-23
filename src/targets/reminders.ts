@@ -46,7 +46,7 @@ export function compileGeneralReminderPrompts(
       scope: "general",
       label: reminder.title,
       purpose: "An instruction that holds in every session.",
-      on: ["prompt", "compaction"],
+      on: ["prompt", "tool.after", "compaction"],
       forms: {
         full: formatReminder(reminder.title, forms.full),
         brief: formatReminder(reminder.title, forms.brief),

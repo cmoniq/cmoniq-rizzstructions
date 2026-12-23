@@ -293,7 +293,7 @@ test("skill deliveries record their scheduler reason (activation vs budget) in h
     "---\nname: demo-skill\ndescription: Demo skill\n---\nFull demo skill body.",
   )
   const registry: TargetRegistry = {
-    attention: { tokensPerWindow: 20000, windowSteps: 1 },
+    attention: { tokensPerWindow: 20000, windowSteps: 1, minSteps: { full: 0, brief: 0, nudge: 0 } },
     general: {
       alwaysSkills: ["demo-skill"],
       reminders: [],

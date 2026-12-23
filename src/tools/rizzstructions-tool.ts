@@ -142,6 +142,7 @@ async function handleEvent(
   // The facts of the moment reach the service: the tool of the call, the prompt of the turn and
   // the working directory of the session.
   let facts: HookFactOverrides = {}
+  const observeOnly = toolContext?.canSay === false && event.kind !== "compaction.before" && event.kind !== "session.end"
 
   switch (event.kind) {
     case "prompt": {
@@ -155,17 +156,12 @@ async function handleEvent(
     case "tool.before": {
       const before = toolBeforeOutcome(event, state, env)
       if (before.refusal) return [before.refusal]
-      // Skip delivery computation when the IDE cannot carry `say` on tool hooks (avoids
-      // uncarried drops, phantom injected state, wasted service calls, and history bloat).
-      if (toolContext?.canSay === false) return []
       facts = before.facts
       moments = before.moments
       break
     }
     case "tool.after": {
-      if (toolContext?.canSay === false) return []
-      // A prompt id the state does not know opens a turn whose prompt was never seen.
-      if (event.promptId && event.promptId !== state.turnKey) state = newTurn(state, event.promptId, "")
+      if (!observeOnly && event.promptId && event.promptId !== state.turnKey) state = newTurn(state, event.promptId, "")
       facts = {
         ...(event.tool ? { tool: event.tool } : {}),
         ...(event.path ? { path: event.path } : {}),
@@ -176,9 +172,7 @@ async function handleEvent(
         ...(state.prompt ? { prompt: state.prompt } : {}),
         ...(state.cwd ? { cwd: state.cwd } : {}),
       }
-      // The context of the tool call reaches the next model call, so the conditional instructions of
-      // the moment before the tool and of the moment after it both speak here.
-      moments = ["pre-tool", "post-tool"]
+      moments = ["post-tool"]
       break
     }
     case "compaction.before": {
@@ -189,8 +183,8 @@ async function handleEvent(
       break
     }
     case "compaction.after": {
-      // The summary dropped what the hooks said: the turn is said again, and the missing report with it.
-      state = { ...state, injected: [], told: [] }
+      // The summary dropped what the hooks said: reset local fallback tracking and tell the service.
+      if (!observeOnly) state = { ...state, injected: [], told: [] }
       facts = turnFacts(state)
       moments = ["compaction"]
       break
@@ -229,11 +223,28 @@ async function handleEvent(
   // instructions of the state are missing.
   const startedAt = Date.now()
   const { answer } = await askServiceForMoments(
-    { program: event.ide, session: event.sessionId, moments, ...(event.idePid !== undefined ? { idePid: event.idePid } : {}), overrides, configDir },
+    {
+      program: event.ide,
+      session: event.sessionId,
+      moments,
+      ...(observeOnly ? { observeOnly: true } : {}),
+      ...(event.idePid !== undefined ? { idePid: event.idePid } : {}),
+      overrides,
+      configDir,
+    },
     { env, logger },
   )
   const waitMs = Date.now() - startedAt
 
+  if (observeOnly) {
+    if (event.kind === "compaction.after" && (state.injected.length > 0 || state.told.length > 0)) {
+      writeSessionState(event.ide, event.sessionId, { ...state, injected: [], told: [] }, env)
+    }
+    logger?.close(0)
+    return []
+  }
+
+  const reachable = Boolean(answer && isEventAnswer(answer))
   let deliveries: ServiceDelivery[]
   let missing: ServiceMissing[]
   let withdrawals: ServiceWithdrawal[] = []
@@ -255,8 +266,10 @@ async function handleEvent(
 
   const reports = missing.filter((report) => !state.told.includes(missingId(report)))
   const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
+  // The live service owns append-only pacing and decay; alreadySpoken() applies only to stateless offline fallback.
+  const candidates = reachable ? spoken : spoken.filter((delivery) => !alreadySpoken(delivery, state))
   const { fresh, context, omitted } = fitDeliveries(
-    spoken.filter(delivery => !alreadySpoken(delivery, state)),
+    candidates,
     event.kind,
     renderMissingReports(reports),
     {
@@ -265,11 +278,10 @@ async function handleEvent(
     },
   )
   for (const delivery of fresh) {
-    state.injected.push(delivery.id)
+    if (!state.injected.includes(delivery.id)) state.injected.push(delivery.id)
     state.counts[delivery.id] = (state.counts[delivery.id] ?? 0) + 1
     const joinedSkill = skillIdOf(delivery)
     if (joinedSkill) state.told = state.told.filter((id) => id !== joinedSkill)
-    // The program shows what was said; the tool knows it best.
     options.publishInjection?.(
       event.sessionId,
       delivery.owner,
@@ -281,8 +293,6 @@ async function handleEvent(
   }
   for (const report of reports) state.told.push(missingId(report))
 
-  // The transcript keeps what was said: a skill that stopped belonging cannot be taken out of the
-  // context, so the agent hears one notice (SRQ-RIZ-049) and a later re-join is not hidden.
   const pending = withdrawals.filter((withdrawal) => !state.told.includes(withdrawal.id))
   for (const withdrawal of pending) {
     state.told.push(withdrawal.id)
@@ -292,7 +302,6 @@ async function handleEvent(
   if (event.kind === "session.end") forgetSessionState(event.ide, event.sessionId, env)
   else writeSessionState(event.ide, event.sessionId, state, env)
 
-  const reachable = Boolean(answer && isEventAnswer(answer))
   const missingReasons = [...new Set(missing.map((report) => report.reason))]
   if (omitted.length) missingReasons.push("delivery-budget")
   // The program shows whether the service answered, and what is missing because it did not.

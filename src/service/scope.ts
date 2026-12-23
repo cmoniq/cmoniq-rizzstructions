@@ -81,3 +81,41 @@ export function mergeScopeHandbooks(
     activeDomains: [...keptDomains, ...projectDomains],
   }
 }
+
+/** Refresh deterministic path-matched craft domains on an active session snapshot using recent paths. */
+export function refreshScopeDomains(
+  registry: TargetRegistry | undefined,
+  snapshot: TargetSessionSnapshot | undefined,
+  request: ServiceEventRequest,
+  recentPaths: readonly string[],
+): TargetSessionSnapshot | undefined {
+  if (!registry || !snapshot) return snapshot
+  const facts = request.overrides ?? {}
+  const paths = [...recentPaths, facts.path].filter((value): value is string => Boolean(value))
+  if (paths.length === 0) return snapshot
+  const matchedIds = new Set(
+    matchDomainScopes({ text: "", paths, repo: facts.repo }, extractDomainSignals(registry)).map((match) => match.id),
+  )
+  const kept = (snapshot.activeDomains ?? []).filter((domain) => {
+    if (domain.source !== "match") return true
+    const hasPathHints = (registry.domains?.[domain.id]?.match?.paths?.length ?? 0) > 0
+    return !hasPathHints || matchedIds.has(domain.id)
+  })
+  const seen = new Set(kept.map((domain) => domain.id))
+  const added = [...matchedIds]
+    .filter((id) => !seen.has(id))
+    .map((id) => {
+      const dom = registry.domains?.[id] ? normalizeDomain(registry.domains[id]!) : undefined
+      return {
+        id,
+        source: "match" as const,
+        ...(dom?.rules ? { rules: dom.rules } : {}),
+        skills: [...(dom?.skills ?? [])],
+      }
+    })
+  const nextDomains = [...kept, ...added]
+  const prevIds = (snapshot.activeDomains ?? []).map((d) => `${d.id}:${d.source}`).join(",")
+  const nextIds = nextDomains.map((d) => `${d.id}:${d.source}`).join(",")
+  if (prevIds === nextIds) return snapshot
+  return { ...snapshot, activeDomains: nextDomains }
+}

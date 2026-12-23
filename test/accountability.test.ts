@@ -43,30 +43,27 @@ test("Accountability Loop: multi-request card, post-edit mirror (once per new fi
   assert.match(pushed[0], /Check WireGuard keepalive → expected: config verified/)
   assert.match(pushed[0], /Files changed so far: none/)
 
-  // 2. Agent edits a file -> Post-Edit Sanity Mirror fires ONCE on next prompt
+  // 2. Agent edits a file -> Post-Edit Sanity Mirror fires ONCE immediately on tool.after
   engine.setState("s1", "contract", { ...workingSnap, paths: ["src/dns.ts"] })
-  await engine.evaluate("s1", "tool.after", { tool: "edit", input: { filePath: "src/dns.ts" } }, sink)
   pushed.length = 0
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.equal(pushed.length, 2) // card + post-edit mirror
-  assert.match(pushed[1], /Accountability check — newly modified file\(s\): src\/dns\.ts/)
+  await engine.evaluate("s1", "tool.after", { tool: "edit", input: { filePath: "src/dns.ts" } }, sink)
+  assert.equal(pushed.length, 1) // post-edit mirror mid-turn
+  assert.match(pushed[0], /Accountability check — newly modified file\(s\): src\/dns\.ts/)
 
-  // Next prompt with no new edits -> mirror does NOT repeat
+  // Next tool call / prompt with no new edits -> mirror does NOT repeat
   pushed.length = 0
   engine.noteUserPrompt("s1")
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1) // card only
 
-  // 3. After 2 more tool calls (total 3 = heartbeatInterval) -> Drift Heartbeat fires
-  await engine.evaluate("s1", "tool.after", { tool: "read", input: { filePath: "a.ts" } }, sink)
-  await engine.evaluate("s1", "tool.after", { tool: "shell", input: { command: "git status" } }, sink)
+  // 3. After 2 more tool calls (total 3 = heartbeatInterval) -> Drift Heartbeat fires immediately on tool.after
   pushed.length = 0
-  engine.noteUserPrompt("s1")
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.equal(pushed.length, 2) // card + drift heartbeat
-  assert.match(pushed[1], /Accountability checkpoint \(3 tool calls\)/)
-  assert.match(pushed[1], /shell\(git status\)/)
+  await engine.evaluate("s1", "tool.after", { tool: "read", input: { filePath: "a.ts" } }, sink)
+  assert.equal(pushed.length, 0)
+  await engine.evaluate("s1", "tool.after", { tool: "shell", input: { command: "git status" } }, sink)
+  assert.equal(pushed.length, 1) // drift heartbeat mid-turn
+  assert.match(pushed[0], /Accountability checkpoint \(3 tool calls\)/)
+  assert.match(pushed[0], /shell\(git status\)/)
 
   // 4. Validated phase -> card/heartbeat stop, response-opening fires WITH modified files mirror
   engine.setState("s1", "contract", {
@@ -81,6 +78,44 @@ test("Accountability Loop: multi-request card, post-edit mirror (once per new fi
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1)
   assert.match(pushed[0], /Files modified in this session.*src\/dns\.ts/)
+})
+
+test("observeOnly tool.after (canSay: false) queues post-edit mirror and drift heartbeat until the next prompt", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [
+    createResponseOpeningInstruction(),
+    ...createAccountabilityInstructions({ heartbeatInterval: 3 }),
+  ])
+
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+  const workingSnap: ContractOpeningSnapshot = {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: [{ meaning: "Verify observer queueing", expectedResult: "flushes on prompt", phase: "working" }],
+    paths: [],
+    settled: [],
+  }
+  engine.setState("s-obs", "contract", workingSnap)
+  engine.noteUserPrompt("s-obs")
+  await engine.evaluate("s-obs", "prompt", {}, sink)
+  pushed.length = 0
+
+  // Three observeOnly tool calls emit nothing during tool.after while tracking new paths and tool count.
+  engine.setState("s-obs", "contract", { ...workingSnap, paths: ["src/queued.ts"] })
+  await engine.evaluate("s-obs", "tool.after", { tool: "edit", input: { filePath: "src/queued.ts" } }, sink, { observeOnly: true })
+  await engine.evaluate("s-obs", "tool.after", { tool: "read", input: { filePath: "src/a.ts" } }, sink, { observeOnly: true })
+  await engine.evaluate("s-obs", "tool.after", { tool: "shell", input: { command: "git status" } }, sink, { observeOnly: true })
+  assert.equal(pushed.length, 0)
+
+  // Next speakable prompt flushes active card, post-edit mirror, and drift heartbeat together.
+  engine.noteUserPrompt("s-obs")
+  await engine.evaluate("s-obs", "prompt", {}, sink)
+  const combined = pushed.join("\n")
+  assert.match(combined, /Verify observer queueing/)
+  assert.match(combined, /Accountability check — newly modified file\(s\): src\/queued\.ts/)
+  assert.match(combined, /Accountability checkpoint \(3 tool calls\)/)
 })
 
 test("The card speaks again after a compaction: the requests in flight survive the summary", async () => {

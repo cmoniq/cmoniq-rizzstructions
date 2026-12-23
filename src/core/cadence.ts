@@ -9,7 +9,7 @@ import {
   type PromptFormKind,
   type PromptPriority,
 } from "./prompt.js"
-import type { AttentionBudget } from "./budget.js"
+import { ZERO_MIN_STEPS, type AttentionBudget, type MinSteps } from "./budget.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import type { InstructionContext, ConditionalInstruction, InstructionEvent } from "./types.js"
 
@@ -147,19 +147,51 @@ export function earnStep(
   }
 }
 
+/** Whether append-only step spacing permits delivering `form` at session `step`. */
+export function spacingSatisfied(
+  lastAny: number,
+  lastBriefOrFull: number,
+  lastFull: number,
+  step: number,
+  form: PromptFormKind,
+  minSteps: MinSteps,
+): boolean {
+  if (lastAny >= 0 && step - lastAny < minSteps.nudge) return false
+  if (form === "nudge") return true
+  if (form === "brief") return lastBriefOrFull < 0 || step - lastBriefOrFull >= minSteps.brief
+  return lastFull < 0 || step - lastFull >= minSteps.full
+}
+
 /** The strongest form the account of a prompt covers, or undefined when it covers none. */
-function affordableForm(ledger: RuleSessionLedger): PromptFormKind | undefined {
+function affordableForm(
+  ledger: RuleSessionLedger,
+  step: number,
+  minSteps: MinSteps,
+): PromptFormKind | undefined {
   for (const form of PROMPT_FORM_KINDS) {
     const length = ledger.lengths[form]
     if (length <= 0) continue
-    if (ledger.account[form] >= length) return form
+    if (ledger.account[form] < length) continue
+    if (!spacingSatisfied(ledger.lastDeliveredStep, ledger.lastBriefOrFullStep, ledger.lastFullStep, step, form, minSteps)) continue
+    return form
   }
   return undefined
 }
 
-/** Charge a delivered form against the account of the prompt. */
-export function chargeForm(ledger: RuleSessionLedger, form: PromptFormKind): void {
+/** Charge a delivered form against the account, cascading downward so weaker forms never burst next step. */
+export function chargeForm(ledger: RuleSessionLedger, form: PromptFormKind, step = 0): void {
   ledger.account[form] = Math.max(0, ledger.account[form] - ledger.lengths[form])
+  ledger.lastDeliveredStep = step
+  if (form === "full") {
+    ledger.account.brief = 0
+    ledger.account.nudge = 0
+    ledger.lastBriefOrFullStep = step
+    ledger.lastFullStep = step
+  } else if (form === "brief") {
+    ledger.account.nudge = 0
+    ledger.lastBriefOrFullStep = step
+    if (ledger.lastFullStep < 0) ledger.lastFullStep = step
+  }
 }
 
 /**
@@ -172,6 +204,9 @@ function resetCadenceBudget(ledger: RuleSessionLedger): void {
   ledger.account.full = 0
   ledger.account.brief = 0
   ledger.account.nudge = 0
+  ledger.lastDeliveredStep = -1
+  ledger.lastBriefOrFullStep = -1
+  ledger.lastFullStep = -1
 }
 
 /**
@@ -220,6 +255,8 @@ export function formOf(
   led: RuleSessionLedger,
   activation: Activation,
   event: InstructionEvent,
+  step = 0,
+  minSteps: MinSteps = ZERO_MIN_STEPS,
 ): { readonly form: PromptFormKind; readonly reason: CadenceReason } | undefined {
   if (activation.kind === "speak") return { form: "full", reason: activation.reason }
   const priority = instruction.priority ?? DEFAULT_PRIORITY
@@ -228,7 +265,7 @@ export function formOf(
   if (cadence.kind === "every-n") {
     return everyNDecision(priority, cadence, led.steps)
   }
-  const form = affordableForm(led)
+  const form = affordableForm(led, step, minSteps)
   return form ? { form, reason: "budget" } : undefined
 }
 

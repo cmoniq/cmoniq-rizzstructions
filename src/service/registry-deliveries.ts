@@ -60,7 +60,13 @@ export async function registryDeliveries(
     const groupDeliveries: ServiceDelivery[] = []
     const groupWithdrawals: ServiceWithdrawal[] = []
     for (const event of mapping.canonical) {
-      const delivered = await engine.evaluate(key, event, payload, TRANSCRIPT_SINK)
+      const delivered = await engine.evaluate(
+        key,
+        event,
+        payload,
+        TRANSCRIPT_SINK,
+        request.observeOnly ? { observeOnly: true } : undefined,
+      )
       for (const instruction of delivered) {
         // The engine does not carry the priority of a rule in its answer: the rules of the
         // session do.

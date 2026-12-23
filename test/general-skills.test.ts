@@ -116,9 +116,13 @@ test("a skill of the general layer joins the session when its trigger answers to
     const context = await say(h, "s1", "explore the new domain")
     assert.match(context.join("\n"), /The body of explore-and-archive/)
 
-    // The skill stays joined in the session even when the work changes (no session-entry).
+    // The skill stays joined in the session even when the work changes (never withdrawn, and
+    // refreshes with a paced nudge after the append-only minSteps interval).
     const after = await say(h, "s1", "now write the summary")
-    assert.match(after.join("\n"), /explore-and-archive/)
+    assert.doesNotMatch(after.join("\n"), /withdrawn/)
+    let refreshed = ""
+    for (let i = 0; i < 10; i++) refreshed += (await say(h, "s1", `keep writing section ${i}`)).join("\n")
+    assert.match(refreshed, /SKILL: explore-and-archive \(nudge\)/)
   } finally {
     await h.stop()
     await h.service.close()

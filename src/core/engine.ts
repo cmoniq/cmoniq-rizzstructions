@@ -1,4 +1,4 @@
-import { DEFAULT_ATTENTION_BUDGET, type AttentionBudget } from "./budget.js"
+import { DEFAULT_ATTENTION_BUDGET, ZERO_MIN_STEPS, type AttentionBudget } from "./budget.js"
 import {
   DEFAULT_PRIORITY,
   activePrompts,
@@ -135,57 +135,21 @@ export class RizzstructionsEngine {
     for (const instruction of instructions) this.rules.set(instruction.id, instruction)
   }
 
-  unregister(id: string): boolean {
-    return this.rules.delete(id)
-  }
+  unregister(id: string): boolean { return this.rules.delete(id) }
 
   listRules(): ConditionalInstruction[] {
-    // The rules of an owner keep the order of the registry they were compiled from: the
-    // strongest prompt speaks first, the rest keeps the order the user wrote them in.
-    return [...this.rules.values()].sort(
-      (a, b) => priorityWeight(b.priority) - priorityWeight(a.priority),
-    )
+    return [...this.rules.values()].sort((a, b) => priorityWeight(b.priority) - priorityWeight(a.priority))
   }
 
-  private session(sessionID: string): SessionRuntime {
-    return this.sessions.runtime(sessionID)
-  }
-
-  private ledger(rt: SessionRuntime, ruleId: string): RuleSessionLedger {
-    return this.sessions.ledger(rt, ruleId)
-  }
-
-  /** Publish namespaced state for a session (visible to every prompt via `ctx.state(namespace)`). */
-  setState(sessionID: string, namespace: string, value: unknown): void {
-    this.sessions.setState(sessionID, namespace, value)
-  }
-
-  getState<T = unknown>(sessionID: string, namespace: string): T | undefined {
-    return this.sessions.getState<T>(sessionID, namespace)
-  }
-
-  deleteState(sessionID: string, namespace: string): void {
-    this.sessions.deleteState(sessionID, namespace)
-  }
-
-  /** Increment the user-turn counter (called on non-harness user prompts). */
-  noteUserPrompt(sessionID: string): number {
-    return this.sessions.noteUserPrompt(sessionID)
-  }
-
-  /** Increment the tool-call counter (called on tool completion). */
-  noteToolCall(sessionID: string): number {
-    return this.sessions.noteToolCall(sessionID)
-  }
-
-  /** The turn the session is in — the number of user prompts it has heard. */
-  turnOf(sessionID: string): number {
-    return this.sessions.turnOf(sessionID)
-  }
-
-  clearSession(sessionID: string): void {
-    this.sessions.clearSession(sessionID)
-  }
+  private session(sessionID: string): SessionRuntime { return this.sessions.runtime(sessionID) }
+  private ledger(rt: SessionRuntime, ruleId: string): RuleSessionLedger { return this.sessions.ledger(rt, ruleId) }
+  setState(sessionID: string, namespace: string, value: unknown): void { this.sessions.setState(sessionID, namespace, value) }
+  getState<T = unknown>(sessionID: string, namespace: string): T | undefined { return this.sessions.getState<T>(sessionID, namespace) }
+  deleteState(sessionID: string, namespace: string): void { this.sessions.deleteState(sessionID, namespace) }
+  noteUserPrompt(sessionID: string): number { return this.sessions.noteUserPrompt(sessionID) }
+  noteToolCall(sessionID: string): number { return this.sessions.noteToolCall(sessionID) }
+  turnOf(sessionID: string): number { return this.sessions.turnOf(sessionID) }
+  clearSession(sessionID: string): void { this.sessions.clearSession(sessionID) }
 
   getTrace(sessionID?: string): TraceEntry[] {
     if (!sessionID) return [...this.trace]
@@ -217,6 +181,7 @@ export class RizzstructionsEngine {
     event: InstructionEvent,
     payload: Record<string, unknown>,
     sink: DeliverySink,
+    options?: { readonly observeOnly?: boolean },
   ): Promise<DeliveredInstruction[]> {
     const rt = this.session(sessionID)
     const now = this.nowFn()
@@ -244,6 +209,12 @@ export class RizzstructionsEngine {
     }
 
     if (isCompactionEvent(event)) resetCompactionBudgets(rt.rules)
+    if (options?.observeOnly) {
+      for (const instruction of matching) {
+        if (instruction.surface === "silent" && instruction.when) await instruction.when(ctx)
+      }
+      return []
+    }
 
     // The first pass closes the windows that are over before the second pass opens the new ones:
     // the closing of one prompt may be the condition that opens another one.
@@ -291,7 +262,7 @@ export class RizzstructionsEngine {
         }
         const forms = resolvePromptForms(rendered?.forms ?? instruction.forms, instruction.id)
         led.lengths = promptFormLengths(forms)
-        const decision = formOf(instruction, led, activation, event)
+        const decision = formOf(instruction, led, activation, event, rt.steps, this.budget.minSteps ?? ZERO_MIN_STEPS)
         if (!decision) {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "cadence" })
           continue
@@ -302,7 +273,7 @@ export class RizzstructionsEngine {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "transcript-unavailable" })
           continue
         }
-        chargeForm(led, decision.form)
+        chargeForm(led, decision.form, rt.steps)
         led.fires += 1
         led.lastFiredAt = now
         led.lastTurnFired = rt.turn

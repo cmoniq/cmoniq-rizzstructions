@@ -98,6 +98,8 @@ export type ServiceMoment =
 export interface ServiceEventRequest extends ServiceSession {
   /** The moments that happened. */
   readonly moments: readonly ServiceMoment[]
+  /** When true, the IDE cannot carry `say` on this event: update trackers/state without emitting or spending budget. */
+  readonly observeOnly?: boolean
   /** The PID of the IDE process that owns this session and its MCP servers, when known. */
   readonly idePid?: number
   /** The facts of the moment: the tool, the path, the command, the prompt, the repository. */

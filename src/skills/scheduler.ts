@@ -1,5 +1,6 @@
+import { spacingSatisfied } from "../core/cadence.js"
 import { selectPromptForm } from "../core/prompt.js"
-import { SKILL_FORM_KINDS, type AttentionBudget, type SessionSkill, type SkillFormKind } from "./types.js"
+import { SKILL_FORM_KINDS, ZERO_MIN_STEPS, type AttentionBudget, type MinSteps, type SessionSkill, type SkillFormKind } from "./types.js"
 
 /**
  * The account of one skill: what its three forms may still spend of the budget.
@@ -9,16 +10,27 @@ import { SKILL_FORM_KINDS, type AttentionBudget, type SessionSkill, type SkillFo
  */
 export type SkillAccount = Readonly<Record<SkillFormKind, number>>
 
+/** Session steps when a skill last delivered any form, brief/full, and full. */
+export interface SkillLastDelivered {
+  readonly any: number
+  readonly briefOrFull: number
+  readonly full: number
+}
+
 /** The state of the scheduler of one session. */
 export interface SkillScheduleState {
   /** The account of each skill the session has seen. */
   readonly accounts: Readonly<Record<string, SkillAccount>>
   /** The skills that belonged to the session in the last step. */
   readonly known: readonly string[]
+  /** Monotonic step count of the scheduler. */
+  readonly step?: number
+  /** Last delivery steps per skill for append-only transcript spacing. */
+  readonly lastDelivered?: Readonly<Record<string, SkillLastDelivered>>
 }
 
 /** The state of a scheduler that has not run yet. */
-export const EMPTY_SCHEDULE_STATE: SkillScheduleState = { accounts: {}, known: [] }
+export const EMPTY_SCHEDULE_STATE: SkillScheduleState = { accounts: {}, known: [], step: 0, lastDelivered: {} }
 
 /** Why a form was delivered. */
 export type SkillDeliveryReason = "start" | "compaction" | "trigger" | "budget"
@@ -62,15 +74,52 @@ function compareSkills(a: SessionSkill, b: SessionSkill): number {
   return a.id.localeCompare(b.id)
 }
 
-/** Charge a form of a skill: the account may go below zero. */
+/** Charge a delivered form and cascade-reset weaker forms so they never burst back-to-back. */
 function chargeAccount(
   accounts: Map<string, SkillAccount>,
+  lastDelivered: Map<string, SkillLastDelivered>,
   id: string,
   form: SkillFormKind,
   tokens: number,
+  step: number,
+  reason: SkillDeliveryReason,
 ): void {
   const account = accounts.get(id) ?? emptyAccount()
-  accounts.set(id, { ...account, [form]: account[form] - tokens })
+  if (form === "full") {
+    accounts.set(id, { full: account.full - tokens, brief: 0, nudge: 0 })
+    lastDelivered.set(id, { any: step, briefOrFull: step, full: step })
+    return
+  }
+  const prev = lastDelivered.get(id)
+  if (form === "brief") {
+    accounts.set(id, { ...account, brief: reason === "compaction" ? 0 : Math.max(0, account.brief - tokens), nudge: 0 })
+    lastDelivered.set(id, { any: step, briefOrFull: step, full: reason === "compaction" ? step : (prev?.full ?? -1) })
+    return
+  }
+  accounts.set(id, { ...account, nudge: Math.max(0, account.nudge - tokens) })
+  lastDelivered.set(id, { any: step, briefOrFull: prev?.briefOrFull ?? -1, full: prev?.full ?? -1 })
+}
+
+function canDeliverSkill(
+  last: SkillLastDelivered | undefined,
+  step: number,
+  form: SkillFormKind,
+  minSteps: MinSteps,
+): boolean {
+  if (!last) return true
+  return spacingSatisfied(last.any, last.briefOrFull, last.full, step, form, minSteps)
+}
+
+/** Advance or reset skill scheduler state on observeOnly events without emitting or consuming deliveries. */
+export function observeSkillStep(
+  state: SkillScheduleState,
+  options: { readonly step?: boolean; readonly compacted?: boolean },
+): SkillScheduleState {
+  const nextStep = options.step ? (state.step ?? 0) + 1 : (state.step ?? 0)
+  if (!options.compacted) return { ...state, step: nextStep }
+  const accounts: Record<string, SkillAccount> = {}
+  for (const id of Object.keys(state.accounts)) accounts[id] = emptyAccount()
+  return { accounts, known: state.known, step: nextStep, lastDelivered: {} }
 }
 
 /**
@@ -93,10 +142,11 @@ function deliveryReason(
   triggered: ReadonlySet<string>,
   compacted: boolean,
   fullAccount: number,
+  canTriggerFull: boolean,
 ): SkillDeliveryReason | undefined {
   if (!known.includes(id)) return "start"
   if (compacted) return "compaction"
-  if (triggered.has(id) && fullAccount >= 0) return "trigger"
+  if (triggered.has(id) && fullAccount >= 0 && canTriggerFull) return "trigger"
   return undefined
 }
 
@@ -119,12 +169,18 @@ export function stepSkills(
   const skills = [...input.skills].sort(compareSkills)
   const totalWeight = skills.reduce((sum, skill) => sum + skill.weight, 0)
   const perStepBudget = budget.tokensPerWindow / budget.windowSteps
+  const minSteps = budget.minSteps ?? ZERO_MIN_STEPS
+  const nextStep = (state.step ?? 0) + 1
 
   const accounts = new Map<string, SkillAccount>()
   for (const [id, account] of Object.entries(state.accounts)) {
     // A compaction empties the context of the session: the credit the skills earned is gone
     // with it, and the steps that follow earn a new one.
     accounts.set(id, input.compacted ? emptyAccount() : account)
+  }
+  const lastDelivered = new Map<string, SkillLastDelivered>()
+  if (!input.compacted && state.lastDelivered) {
+    for (const [id, entry] of Object.entries(state.lastDelivered)) lastDelivered.set(id, entry)
   }
 
   // The credit of the step: shared by the weights of the skills that belong to the session.
@@ -147,7 +203,15 @@ export function stepSkills(
 
   for (const skill of skills) {
     const fullAccount = (accounts.get(skill.id) ?? emptyAccount()).full
-    const reason = deliveryReason(skill.id, state.known, triggered, input.compacted === true, fullAccount)
+    const last = lastDelivered.get(skill.id)
+    const reason = deliveryReason(
+      skill.id,
+      state.known,
+      triggered,
+      input.compacted === true,
+      fullAccount,
+      canDeliverSkill(last, nextStep, "full", minSteps),
+    )
     if (reason) {
       // A compaction speaks the brief form of the skills that were there: the context that held
       // them is gone, and a burst of full forms would fill the fresh context with what it just
@@ -155,7 +219,7 @@ export function stepSkills(
       // nothing of it.
       const form = reason === "compaction" ? "brief" : "full"
       const text = selectPromptForm(skill.forms, form, `skill:${skill.id}`)
-      chargeAccount(accounts, skill.id, form, skill.lengths[form])
+      chargeAccount(accounts, lastDelivered, skill.id, form, skill.lengths[form], nextStep, reason)
       deliveries.push({
         skillId: skill.id,
         form,
@@ -173,7 +237,8 @@ export function stepSkills(
       const length = skill.lengths[form]
       const account = accounts.get(skill.id) ?? emptyAccount()
       if (account[form] < length) continue
-      chargeAccount(accounts, skill.id, form, length)
+      if (!canDeliverSkill(last, nextStep, form, minSteps)) continue
+      chargeAccount(accounts, lastDelivered, skill.id, form, length, nextStep, "budget")
       deliveries.push({ skillId: skill.id, form, text, tokens: length, reason: "budget" })
       break
     }
@@ -184,6 +249,8 @@ export function stepSkills(
     state: {
       accounts: Object.fromEntries(accounts),
       known: skills.map((skill) => skill.id),
+      step: nextStep,
+      lastDelivered: Object.fromEntries(lastDelivered),
     },
   }
 }

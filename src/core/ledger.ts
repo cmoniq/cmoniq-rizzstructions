@@ -37,6 +37,12 @@ export interface RuleSessionLedger {
   triggerTurn: number
   /** The steps the prompt was active for. */
   steps: number
+  /** Session step when any form of this prompt was last delivered (-1 if never or after compaction). */
+  lastDeliveredStep: number
+  /** Session step when brief or full of this prompt was last delivered (-1 if never or after compaction). */
+  lastBriefOrFullStep: number
+  /** Session step when full of this prompt was last delivered (-1 if never or after compaction). */
+  lastFullStep: number
   /** The length of every form of the prompt, in tokens. */
   lengths: Record<PromptFormKind, number>
   /** The attention budget the prompt has earned. */
@@ -66,6 +72,9 @@ export function freshLedger(): RuleSessionLedger {
     activatedTurn: 0,
     triggerTurn: -1,
     steps: 0,
+    lastDeliveredStep: -1,
+    lastBriefOrFullStep: -1,
+    lastFullStep: -1,
     lengths: { full: 0, brief: 0, nudge: 0 },
     account: { full: 0, brief: 0, nudge: 0 },
   }

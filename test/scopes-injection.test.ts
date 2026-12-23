@@ -15,7 +15,6 @@ import { attachDelivery, FakeCatalogue } from "./host-doubles.js"
 import {
   attachRizzstructionsProgram,
   said,
-  skillIdsOf,
   startServiceHarness,
   type ServiceHarness,
 } from "./service-harness.js"
@@ -253,11 +252,11 @@ test("two or more matched overlays sit beside one develop scope", async () => {
     assert.match(said(h.transcript), /# Rattorney usage manual/)
     assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "marvin" }, { id: "rattorney" }])
 
-    // The skills of the scopes travel into the transcript of the session.
-    const skills = skillIdsOf(await h.service.ask("s1", ["prompt"]))
-    assert.equal(skills.includes("skill:talk-to-marvin:full"), true)
-    assert.equal(skills.includes("skill:use-rattorney:full"), true)
-    assert.equal(skills.includes("skill:noble-dev:full"), true)
+    // The skills of the scopes traveled into the transcript of the session on activation.
+    const spoken = said(h.transcript)
+    assert.match(spoken, /SKILL: talk-to-marvin \(full\)/)
+    assert.match(spoken, /SKILL: use-rattorney \(full\)/)
+    assert.match(spoken, /SKILL: noble-dev \(full\)/)
     // The catalogue of the host is never touched: the skills are pushed, never pulled.
     assert.deepEqual(h.skills, [])
   } finally {

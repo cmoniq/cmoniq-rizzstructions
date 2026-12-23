@@ -5,7 +5,9 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { OpenCodeProgramContext } from "@cmoniq/cmoniq-ide-adapter"
 import {
+  DEFAULT_ATTENTION_BUDGET,
   RizzstructionsEngine,
+  ZERO_MIN_STEPS,
   compileGeneralReminderPrompts,
   createProjectHandbooks,
   type TargetRegistry,
@@ -202,10 +204,9 @@ test("Fault 3: alternating reads never flap; first foreign write or foreign prom
     for (const hook of h.hooks["tool:execute.before"] ?? []) {
       await hook({ sessionID: "s1", tool: "edit", input: { filePath: "homelab-host-docker/Caddyfile" } })
     }
-    await say(h, "s1", "keep going")
+    const turn = await say(h, "s1", "keep going")
     assert.equal(h.status.get("s1").target.id, "board")
     // The rules of the new handbook travel with the transcript, and the old handbook is withdrawn.
-    const turn = await say(h, "s1", "keep going")
     assert.match(turn.join(" "), /# Board rules v1/)
     assert.doesNotMatch(turn.join(" "), /# Marvin rules v1/)
 
@@ -237,7 +238,7 @@ test("Fault 1: the skills of the assigned project handbook are pushed into the c
 })
 
 test("Fault 2a: a rewritten general reminder speaks with its new wording, and restored sessions reload rules", async () => {
-  const engine = new RizzstructionsEngine()
+  const engine = new RizzstructionsEngine({ budget: { ...DEFAULT_ATTENTION_BUDGET, minSteps: ZERO_MIN_STEPS } })
   const spoken: string[] = []
   const sink = {
     pushTranscript: async (text: string) => void spoken.push(text),

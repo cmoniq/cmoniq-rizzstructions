@@ -12,10 +12,13 @@ import { PROMPT_FORM_KINDS, type PromptFormKind, type PromptPriority } from "../
 
 export {
   DEFAULT_ATTENTION_BUDGET,
+  DEFAULT_MIN_STEPS,
+  ZERO_MIN_STEPS,
   normalizeAttentionBudget,
   type AttentionBudget,
   type AttentionBudgetSettings,
   type FormSplit,
+  type MinSteps,
   type PriorityWeights,
 } from "../core/budget.js"
 

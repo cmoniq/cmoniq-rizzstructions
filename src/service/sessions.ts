@@ -2,7 +2,7 @@ import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
 import { filterByFocus, publishFocus } from "./focus.js"
 import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
-import { EMPTY_SCHEDULE_STATE, type SkillScheduleState } from "../skills/scheduler.js"
+import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
 import { stepSessionSkills } from "../skills/session.js"
 import { triggeredSkillIds } from "../skills/triggers.js"
 import { readTargetRegistry } from "../targets/registry.js"
@@ -15,6 +15,7 @@ import {
   type ServiceEventRequest,
   type ServiceIdentificationRequest,
   type ServiceMissing,
+  type ServiceMoment,
   type ServiceMomentRecord,
   type ServiceSession,
   type ServiceWithdrawal,
@@ -26,7 +27,7 @@ import { instructionPayload, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
 import { SessionHandbookResolver } from "./handbook-resolution.js"
 import { identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
-import { identifiedSnapshot, mergeScopeHandbooks } from "./scope.js"
+import { identifiedSnapshot, mergeScopeHandbooks, refreshScopeDomains } from "./scope.js"
 import { RuleCache } from "./rule-cache.js"
 import { publishedFailures } from "./published-failures.js"
 import { registryDeliveries } from "./registry-deliveries.js"
@@ -50,6 +51,9 @@ export interface ServiceSessionsOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
+/** Moments that advance the attention-budget clock for skills (`pre-tool` never double-steps). */
+const SKILL_STEP_MOMENTS = new Set<ServiceMoment>(["prompt", "post-tool", "compaction"])
+
 /**
  * The sessions of the service: the state the programs publish and the instructions that are due.
  *
@@ -60,6 +64,8 @@ export interface ServiceSessionsOptions {
 export class ServiceSessions {
   /** Recently touched file paths per session, preventing path-matched domains from flapping on non-path steps. */
   private readonly recentPaths = new Map<string, string[]>()
+  /** Sessions whose compaction happened on an observeOnly event and awaits flush on the next speakable event. */
+  private readonly pendingCompaction = new Set<string>()
 
   private readonly engines = new Map<string, RizzstructionsEngine>()
   /** The sessions the service holds, with the program that owns them. */
@@ -110,27 +116,13 @@ export class ServiceSessions {
     return engine
   }
 
-  /**
-   * The sessions the service keeps right now.
-   *
-   * A view reads the live sessions from here: a session that the service still holds is live,
-   * a session that only its history knows is historic.
-   */
-  liveSessions(): readonly ServiceSession[] {
-    return [...this.live.values()]
-  }
+  /** The sessions the service keeps right now. */
+  liveSessions(): readonly ServiceSession[] { return [...this.live.values()] }
 
   /** How many sessions the service keeps — one per program and session id. */
-  sessionCount(): number {
-    return this.engines.size
-  }
+  sessionCount(): number { return this.engines.size }
 
-  /**
-   * The state a program published for a session, under a namespace.
-   *
-   * A program reads the state of its session back from the service: the service is the one
-   * that holds it, so that every program sees the same state of the same session.
-   */
+  /** The state a program published for a session, under a namespace. */
   stateOf(session: ServiceSession, namespace: string): unknown {
     return this.engines.get(sessionKey(session))?.getState(sessionKey(session), namespace)
   }
@@ -234,15 +226,22 @@ export class ServiceSessions {
    * engine, and they see the state the programs published.
    */
   async evaluate(request: ServiceEventRequest): Promise<ServiceEventAnswer> {
-    const outcomes = openEventOutcomes(request)
     const key = sessionKey(request)
+    const observeOnly = request.observeOnly === true
+    const flushCompaction = !observeOnly && this.pendingCompaction.has(key)
+    if (flushCompaction) this.pendingCompaction.delete(key)
+    const effectiveRequest: ServiceEventRequest =
+      flushCompaction && !request.moments.includes("compaction")
+        ? { ...request, moments: ["compaction", ...request.moments] }
+        : request
+    const outcomes = openEventOutcomes(effectiveRequest)
     const engine = this.engine(request)
     const configDir = request.configDir ?? this.options.configDir
     const registry = readTargetRegistry(configDir)
     await this.ruleCache.registerRules(engine, registry, configDir, request.program)
 
     const deliveries: ServiceDelivery[] = []
-    const missing: ServiceMissing[] = this.failures(request)
+    const missing: ServiceMissing[] = observeOnly ? [] : this.failures(request)
     const facts = request.overrides ?? {}
     const contractState = this.stateOf(request, "contract")
     const published = this.stateOf(request, "target") as TargetSessionSnapshot | undefined
@@ -255,7 +254,7 @@ export class ServiceSessions {
     const reported = this.reported.get(key) ?? new Set<string>()
     this.reported.set(key, reported)
 
-    const identification = decided ? undefined : await this.identifyForSession(key, request)
+    const identification = decided || observeOnly ? undefined : await this.identifyForSession(key, request)
     if (identification && !identification.ok) {
       if (!reported.has("model-unavailable")) {
         reported.add("model-unavailable")
@@ -267,43 +266,53 @@ export class ServiceSessions {
       }
     }
     const identified = observed ?? (identification?.ok ? identification.identification : undefined)
-    const scope = decided
+    const baseScope = decided
       ? currentPublished
       : identified
         ? identifiedSnapshot(registry, request, identified)
         : currentPublished
-    if (!decided && scope) {
-      engine.setState(key, "target", scope)
-    }
+    const recentPaths = rememberRecentPath(this.recentPaths, key, facts.path)
+    const scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
+    if (scope && scope !== published) engine.setState(key, "target", scope)
 
     const focus = publishFocus(engine, key, request.session, this.stateOf(request, "contract"))
-
     this.ideMcp.syncForEvaluation(engine, key, request.idePid)
 
-    // The counters of the session come first: the turn a prompt speaks in decides whether its
-    // activation window is still open.
-    for (const moment of request.moments) {
+    for (const moment of effectiveRequest.moments) {
       if (moment === "prompt") engine.noteUserPrompt(key)
       if (moment === "post-tool") engine.noteToolCall(key)
     }
 
-    // The instructions of the registry: the engine speaks for the session. The service that
-    // identified the session on its own published its scope above, so that the rules of the
-    // project handbook and of the craft domains travel with the transcript as well.
+    const joined = this.joinedSkills.get(key) ?? new Set<string>()
+    this.joinedSkills.set(key, joined)
+    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths)
+    const { budget, work } = resolved
+    engine.setBudget(budget)
 
     const before = engine.getTrace(key).length
     const payload = instructionPayload(facts)
-    const due = await registryDeliveries(engine, key, request, payload)
+    const due = await registryDeliveries(engine, key, effectiveRequest, payload)
+
+    if (observeOnly) {
+      const isCompaction = request.moments.includes("compaction")
+      const isStep = request.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment))
+      if (isCompaction) this.pendingCompaction.add(key)
+      if (isCompaction || isStep) {
+        const current = this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE
+        this.skillStates.set(key, observeSkillStep(current, { step: isStep && !isCompaction, compacted: isCompaction }))
+        savePersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills)
+      }
+      outcomes.end({ engine, key, groups: due.groups, extra: [], identified })
+      return { ok: true, deliveries: [], missing: [], withdrawals: [], deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
+    }
+
     const withdrawals: ServiceWithdrawal[] = [...due.withdrawals]
     deliveries.push(...due.deliveries)
 
     const trace = engine.getTrace(key)
     const fresh = trace.length >= before ? trace.slice(before) : trace
     for (const entry of fresh) {
-      if (entry.action !== "skipped") continue
-      if (entry.reason !== "transcript-unavailable") continue
-      // One report per instruction and session: the instruction stays due, and the agent and
-      // the developer have to hear about it once, not at every moment.
+      if (entry.action !== "skipped" || entry.reason !== "transcript-unavailable") continue
       if (reported.has(entry.ruleId)) continue
       reported.add(entry.ruleId)
       missing.push({
@@ -314,37 +323,34 @@ export class ServiceSessions {
       })
     }
 
-    const joined = this.joinedSkills.get(key) ?? new Set<string>()
-    this.joinedSkills.set(key, joined)
-    const resolved = resolveServiceSkills(request, registry, configDir, scope, joined, rememberRecentPath(this.recentPaths, key, facts.path))
-    // A session that is deleted has no skills any more: every skill of it leaves with it.
-    const deleted = request.moments.includes("session-deleted")
-    const skills = deleted ? [] : filterByFocus(focus, resolved.skills, registry)
-    const { budget, work } = resolved
-    const stepped = stepSessionSkills(this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
-      skills,
-      triggered: triggeredSkillIds(skills, work),
-      compacted: request.moments.includes("compaction"),
-    })
-    this.skillStates.set(key, stepped.state)
-    const formattedSkills = formatSkillStepDeliveries(stepped.step, skills)
-    withdrawals.push(...formattedSkills.withdrawals)
-    const skillDeliveries = formattedSkills.deliveries
-    const skillReasons = formattedSkills.reasons
-    deliveries.push(...skillDeliveries)
+    const deleted = effectiveRequest.moments.includes("session-deleted")
+    const shouldStepSkills = effectiveRequest.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment)) || deleted
+    let skillDeliveries: ServiceDelivery[] = []
+    let skillReasons: Map<string, string> | undefined
+    if (shouldStepSkills) {
+      const skills = deleted ? [] : filterByFocus(focus, resolved.skills, registry)
+      const stepped = stepSessionSkills(this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
+        skills,
+        triggered: triggeredSkillIds(skills, work),
+        compacted: effectiveRequest.moments.includes("compaction"),
+      })
+      this.skillStates.set(key, stepped.state)
+      const formattedSkills = formatSkillStepDeliveries(stepped.step, skills)
+      withdrawals.push(...formattedSkills.withdrawals)
+      skillDeliveries = formattedSkills.deliveries
+      skillReasons = formattedSkills.reasons
+      deliveries.push(...skillDeliveries)
+    }
 
     const queued = this.notifications.get(key) ?? []
     this.notifications.set(key, [])
     deliveries.push(...queued)
 
-    // The history of the session: one record per evaluated step, before the session is
-    // cleared — a deleted session keeps its history, and the record of its last step is
-    // the one that says so.
     if (this.options.history) {
       writeHistory({
         engine,
         key,
-        request,
+        request: effectiveRequest,
         scope,
         groups: due.groups,
         skillDeliveries: [...skillDeliveries, ...queued],
@@ -356,8 +362,8 @@ export class ServiceSessions {
     outcomes.end({ engine, key, groups: due.groups, extra: [...skillDeliveries, ...queued], identified })
 
     if (deleted) {
-      // The session is gone: nothing of it is kept any more.
       this.handbooks.clearSession(key)
+      this.pendingCompaction.delete(key)
       this.skillStates.delete(key)
       this.joinedSkills.delete(key)
       this.recentPaths.delete(key)

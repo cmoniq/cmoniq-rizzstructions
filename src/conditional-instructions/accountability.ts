@@ -24,9 +24,13 @@ function summarizeToolAction(payload: Record<string, unknown>): string {
       ? input.filePath
       : typeof input.path === "string"
         ? input.path
-        : typeof input.command === "string"
-          ? input.command.slice(0, 60)
-          : ""
+        : typeof payload.path === "string"
+          ? payload.path
+          : typeof input.command === "string"
+            ? input.command.slice(0, 60)
+            : typeof payload.command === "string"
+              ? payload.command.slice(0, 60)
+              : ""
   return target ? `${tool}(${target})` : tool
 }
 
@@ -109,14 +113,14 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
   }
 
   return [
-    // Internal silent tracker on tool.after + session.deleted (keeps mirror & heartbeat state fresh).
+    // Internal silent tracker on tool.after + session.deleted (critical priority ensures it runs before mirror/heartbeat).
     {
       id: "accountability-tracker",
       owner,
       label: "accountability tracker",
       surface: "silent",
       on: ["tool.after", "session.deleted"],
-      priority: "low",
+      priority: "critical",
       when: (ctx) => {
         if (ctx.event === "session.deleted") {
           trackers.delete(ctx.sessionID)
@@ -185,20 +189,20 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       },
     },
 
-    // B. Post-Edit Sanity Mirror (fires once right after any new file is modified).
+    // B. Post-Edit Sanity Mirror (fires once right after any new file is modified, mid-turn or on next speakable prompt).
     {
       id: "post-edit-mirror",
       owner,
       label: "post-edit accountability mirror",
       purpose: "Sanity-checks newly modified files against active requests without hard-blocking writes.",
       surface: "contract",
-      on: "prompt",
+      on: ["tool.after", "prompt"],
       priority: "high",
       trigger: {
         when: {},
         followUpAction: "Reconcile the newly modified files with the active requests before you continue.",
       },
-      until: "turn-end",
+      until: "step-end",
       when: (ctx) => {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)
         const t = syncPaths(ctx.sessionID, snap)
@@ -228,20 +232,20 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       },
     },
 
-    // C. Drift Heartbeat (every N tool calls while working).
+    // C. Drift Heartbeat (every N tool calls while working, mid-turn or on next speakable prompt).
     {
       id: "drift-heartbeat",
       owner,
       label: "drift accountability heartbeat",
       purpose: "Periodic progress-vs-request checkpoint to pull long tool chains back on track.",
       surface: "contract",
-      on: "prompt",
+      on: ["tool.after", "prompt"],
       priority: "normal",
       trigger: {
         when: {},
         followUpAction: "Check the drift between the request and the work before you continue.",
       },
-      until: "turn-end",
+      until: "step-end",
       when: (ctx) => {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)
         if (!snap || (snap.phase !== "working" && snap.phase !== "unvalidated")) return false

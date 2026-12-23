@@ -179,14 +179,11 @@ test("the skills of the domains are due to the session and the catalogue of the 
   try {
     await h.say("the css layout and web design plus game design and core loop")
 
-    // The service holds the skills of the session: they travel into the transcript of the
-    // session, and the catalogue of the host is never touched.
-    const answer = await h.service.ask("s1", ["prompt"])
-    const skills = answer.deliveries
-      .filter((delivery) => delivery.owner === "skills")
-      .map((delivery) => delivery.id)
-    assert.equal(skills.includes("skill:web-craft:full"), true)
-    assert.equal(skills.includes("skill:shared-craft:full"), true)
+    // The service pushed the full skills of the matched domains into the session transcript on
+    // activation, and the catalogue of the host is never touched.
+    const spoken = said(h.transcript)
+    assert.match(spoken, /SKILL: web-craft \(full\)/)
+    assert.match(spoken, /SKILL: shared-craft \(full\)/)
     assert.deepEqual(h.skills, []) // the catalogue of the host is never touched
   } finally { await stop(h) }
 })
