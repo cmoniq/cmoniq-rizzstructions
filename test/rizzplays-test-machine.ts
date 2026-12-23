@@ -5,7 +5,7 @@
  * a temp playbook. The deck of the tests is written into the temp folder, and the push function
  * of the tool is a module of its own that counts the calls it received.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -144,13 +144,21 @@ export function writeDeck(folder: string, tool: string, readsSurface = false): v
   writeFileSync(join(folder, "rizzdeck.json"), JSON.stringify(deck, null, 2), "utf8")
 }
 
-/** The deck of rattorney: the deck of a tool that reads the surface of the session. */
+let fallbackRattorneyDeck: string | undefined
+
+/** The deck of rattorney: the sibling monorepo deck when present, else a self-contained surface-aware fixture. */
 export function rattorneyDeck(): string {
   let folder = dirname(fileURLToPath(import.meta.url))
   while (!existsSync(join(folder, "package.json"))) folder = dirname(folder)
   const deck = join(dirname(folder), "rattorney", "rizzdeck")
-  if (!existsSync(deck)) throw new Error(`the rizzdeck of rattorney is not there: ${deck}`)
-  return deck
+  if (existsSync(deck)) return deck
+  if (fallbackRattorneyDeck === undefined || !existsSync(fallbackRattorneyDeck)) {
+    const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-surface-deck-"))
+    process.once("exit", () => rmSync(dir, { recursive: true, force: true }))
+    writeDeck(dir, "rattorney", true)
+    fallbackRattorneyDeck = dir
+  }
+  return fallbackRattorneyDeck
 }
 
 /** The statuses of a tool in the results of a refresh. */

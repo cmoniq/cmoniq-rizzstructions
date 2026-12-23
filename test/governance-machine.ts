@@ -6,7 +6,7 @@
  * is read or written.
  */
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { isolatedIdeEnv } from "@cmoniq/cmoniq-ide-adapter"
@@ -93,13 +93,64 @@ export function registryOf(env: NodeJS.ProcessEnv): Registry {
   return JSON.parse(readFileSync(env["CMONIQ_TOOLS_FILE"]!, "utf8")) as Registry
 }
 
-/** The deck of rattorney: the deck of a tool with skills of its own. */
+let fallbackRattorneyDeck: string | undefined
+
+/** Create a self-contained fallback rattorney rizzdeck for standalone checkouts without sibling repos. */
+function ensureFallbackRattorneyDeck(): string {
+  if (fallbackRattorneyDeck !== undefined && existsSync(fallbackRattorneyDeck)) return fallbackRattorneyDeck
+  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-deck-"))
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, "slices"), { recursive: true })
+  writeFileSync(join(dir, "slices", "overview.md"), "# Rattorney\n\nRecord readings and validate work.\n", "utf8")
+  writeFileSync(join(dir, "slices", "cli.md"), "Use the rattorney CLI on the cli surface.\n", "utf8")
+  writeFileSync(
+    join(dir, "rizzdeck.json"),
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        tool: "rattorney",
+        version: "0.1.0",
+        configDefaults: { features: { requests: true } },
+        conditions: { cliOnly: { eq: { path: "target.surface", value: "cli" } } },
+        skills: [
+          {
+            id: "use-rattorney",
+            license: "Apache-2.0",
+            title: "Using rattorney",
+            description: { base: "Record request readings and validate completed work." },
+            rizzplay: {
+              priority: "normal",
+              forms: { brief: "Use rattorney.", nudge: "Record a reading first." },
+              triggers: [{ promptMatches: "rattorney" }],
+            },
+            sections: [
+              {
+                id: "overview",
+                heading: "Overview",
+                slices: [
+                  { file: "slices/overview.md" },
+                  { file: "slices/cli.md", when: { condition: { name: "cliOnly" } } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  )
+  fallbackRattorneyDeck = dir
+  return dir
+}
+
+/** The deck of rattorney: the sibling monorepo deck when present, else a self-contained fixture deck. */
 export function rattorneyDeck(): string {
   let folder = dirname(fileURLToPath(import.meta.url))
   while (!existsSync(join(folder, "package.json"))) folder = dirname(folder)
   const deck = join(dirname(folder), "rattorney", "rizzdeck")
-  if (!existsSync(deck)) throw new Error(`the rizzdeck of rattorney is not there: ${deck}`)
-  return deck
+  return existsSync(deck) ? deck : ensureFallbackRattorneyDeck()
 }
 
 /**

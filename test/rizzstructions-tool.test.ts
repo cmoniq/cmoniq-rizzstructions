@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -229,7 +229,10 @@ test("a hook of Claude Code never fails a session", async () => {
   }
 })
 
-test("the hook script of the plugin speaks the conditional instruction into the session", () => {
+test(
+  "the hook script of the plugin speaks the conditional instruction into the session",
+  { skip: !existsSync(PLUGIN_HOOK) ? "monorepo sibling ide-adapter plugin script not present" : false },
+  () => {
   const fixture = writeFixture()
   const toolsFile = join(fixture.configDir, "cmoniq-tools.json")
   writeFileSync(
