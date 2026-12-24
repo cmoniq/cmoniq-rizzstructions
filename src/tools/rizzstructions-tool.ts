@@ -1,5 +1,6 @@
 import { deliveryKey, fitDeliveries } from "./delivery-budget.js"
 import { createHash } from "node:crypto"
+import { currentContext } from "@cmoniq/cmoniq-logging"
 import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
 import { toolBeforeOutcome } from "./focus-refusal.js"
 import { localDeliveries } from "./local-deliveries.js"
@@ -215,9 +216,12 @@ async function handleEvent(
   }
 
   const overrides = { configDir, ...facts }
+  const sessionHostActive = options.logDir === undefined && !optionalLogger() && Boolean(currentContext().cmon_session)
   const ownedLogger = options.logDir
-    ? createRizzstructionsLogger({ logDir: options.logDir, console: false })
-    : undefined
+    ? createRizzstructionsLogger({ logDir: options.logDir, console: false, env })
+    : sessionHostActive
+      ? createRizzstructionsLogger({ console: false, env })
+      : undefined
   let call = ownedLogger?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
 
   // The service of the machine decides what is due. When it cannot be reached, the tool

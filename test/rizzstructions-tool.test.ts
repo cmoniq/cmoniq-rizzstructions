@@ -15,6 +15,7 @@ import {
   startRizzstructionsService,
   type TargetRegistry,
 } from "../src/index.js"
+import { closeLogger, optionalLogger } from "../src/logging/logger.js"
 
 /**
  * rizzstructions as a tool of the agentic IDE adapter interface: the plugin of Claude Code hands
@@ -408,6 +409,45 @@ test("gates context-section marks on squirrelevant being enabled and logs post-f
     const noSqTok = readAskTokens(logNoSq)
     const withSqTok = readAskTokens(logWithSq)
     assert.ok(noSqTok > 0 && noSqTok < withSqTok, `expected ${noSqTok} < ${withSqTok}`)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test("logs post-fitDeliveries ask tokens to session archive inside cli-daemon context when logDir is omitted, and stays silent when logDir is null", async () => {
+  closeLogger()
+  assert.equal(optionalLogger(), undefined, "precondition: no module-level rizzstructions logger (matches cli-daemon process)")
+  const fixture = writeFixture()
+  const rizzLogDir = join(fixture.configDir, "daemon-rizz-logs")
+  const env = { ...fixture.env, CMON_LOG_DIR: rizzLogDir }
+  try {
+    // 1. Omitted logDir inside ide-adapter runHook (cmon_session active, no rizzstructions setLogger) -> writes session log
+    const res = await runHook({
+      adapter: createClaudeCodeAdapter(),
+      tools: [createRizzstructionsTool({ configDir: fixture.configDir, env })],
+      payload: prompt("please edit the opencode rizzstructions plugin", "p-daemon-log"),
+    })
+    assert.match(res.stdout, /Harness reminder: run the validator\./)
+    assert.equal(existsSync(rizzLogDir), true, "expected session archive directory when logDir is omitted in session host")
+    const sessionLogs = readdirSync(rizzLogDir).filter((f) => /^session_.*\.log$/.test(f))
+    assert.equal(sessionLogs.length, 1, `expected one session_*.log file, got ${JSON.stringify(sessionLogs)}`)
+    const content = readFileSync(join(rizzLogDir, sessionLogs[0]!), "utf8")
+    assert.match(content, /event=rizzstructions\.ask\.(answered|fallback)[^\n]*\btokens=(\d+)/)
+    assert.doesNotMatch(content, /event=rizzstructions\.run\.finished/, "session archive must not emit per-hook run.finished noise")
+
+    // 2. Explicit logDir: null opts out completely even inside runHook
+    const silentLogDir = join(fixture.configDir, "daemon-rizz-logs-silent")
+    const silentEnv = { ...fixture.env, CMON_LOG_DIR: silentLogDir }
+    await runHook({
+      adapter: createClaudeCodeAdapter(),
+      tools: [createRizzstructionsTool({ configDir: fixture.configDir, env: silentEnv, logDir: null })],
+      payload: prompt("please edit the opencode rizzstructions plugin", "p-daemon-silent"),
+    })
+    assert.equal(
+      existsSync(silentLogDir),
+      false,
+      "explicit logDir: null must not create any rizzstructions log files",
+    )
   } finally {
     fixture.cleanup()
   }

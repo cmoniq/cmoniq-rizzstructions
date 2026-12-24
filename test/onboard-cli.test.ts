@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { compileTargetInstructions, RizzstructionsEngine } from "../src/index.js"
+import type { TargetRegistry } from "../src/targets/types.js"
 
 const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
@@ -271,6 +273,77 @@ test("onboard refuses missing path, non-directory path, invalid --id, and extra 
     const helpRes = run(["onboard", "--help"])
     assert.equal(helpRes.status, 0)
     assert.ok(helpRes.stdout.includes("rizzstructions onboard"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard scaffolds paced post-edit conditional instructions and warns against whole-monorepo verification loops", async () => {
+  const work = makeTempDir("rizz-onboard-pacing-")
+  try {
+    const repo = join(work, "big-mono")
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, "packages", "core", "src"), { recursive: true })
+    writeFileSync(
+      join(repo, "package.json"),
+      JSON.stringify({ name: "big-mono", scripts: { test: "jest" } }),
+      "utf8",
+    )
+    writeFileSync(join(repo, "packages", "core", "src", "index.ts"), "export const v = 1\n", "utf8")
+
+    const guideRes = run(["onboard", repo])
+    assert.equal(guideRes.status, 0, guideRes.stderr)
+    assert.match(guideRes.stdout, /every-n/i, "onboard guide should explain cadence pacing for tool.after rules")
+    assert.match(guideRes.stdout, /whole-monorepo|full repo|single-file/i, "onboard guide should warn against whole-monorepo verification loops")
+
+    const jsonRes = run(["onboard", repo, "--json"])
+    assert.equal(jsonRes.status, 0, jsonRes.stderr)
+    const report = JSON.parse(jsonRes.stdout) as {
+      projectId: string
+      templates: {
+        targetDocument: {
+          conditionalInstructions: Array<{
+            id: string
+            priority?: string
+            until?: string
+            cadence?: { kind: string; n?: number }
+          }>
+        }
+      }
+    }
+    const ci = report.templates.targetDocument.conditionalInstructions[0]!
+    assert.equal(ci.priority, "normal")
+    assert.equal(ci.until, "turn-end")
+    assert.deepEqual(ci.cadence, { kind: "every-n", n: 20 })
+
+    // Verify with real engine: 5 consecutive edits + 10 reads in one turn fire post-edit-verify ONLY once
+    const registry = {
+      targets: { [report.projectId]: report.templates.targetDocument },
+    } as unknown as TargetRegistry
+    const engine = new RizzstructionsEngine()
+    engine.replaceOwnerRules("project-handbooks", compileTargetInstructions(registry))
+    const sid = "sess-onboard-pacing"
+    engine.setState(sid, "target", {
+      handbooks: [report.projectId],
+      derived: true,
+      unmatched: false,
+      skills: [],
+      lastPrompt: "fix bug",
+    })
+    engine.noteUserPrompt(sid)
+    let fires = 0
+    const sink = {
+      pushTranscript: () => {
+        fires += 1
+      },
+    }
+    for (let i = 1; i <= 5; i++) {
+      await engine.evaluate(sid, "tool.after", { tool: "Edit", path: `packages/core/src/file${i}.ts` }, sink)
+    }
+    for (let i = 1; i <= 10; i++) {
+      await engine.evaluate(sid, "tool.after", { tool: "Read", path: `packages/core/src/file${i}.ts` }, sink)
+    }
+    assert.equal(fires, 1, `expected paced onboard post-edit-verify to fire once across 15 tool calls, fired ${fires} times`)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
