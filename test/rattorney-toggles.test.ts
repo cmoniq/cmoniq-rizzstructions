@@ -12,7 +12,7 @@ import { readToolConfig } from "../src/service/tool-config.js"
  *
  * The path of the registry is the answer: the tests read the toggles of rattorney through it.
  */
-function writeRegistry(dir: string, configFiles?: readonly string[]): string {
+function writeRegistry(dir: string, configFiles?: readonly string[], includeReqcoon = true): string {
   const registryPath = join(dir, "cmoniq-tools.json")
   writeFileSync(
     registryPath,
@@ -23,6 +23,7 @@ function writeRegistry(dir: string, configFiles?: readonly string[]): string {
           package: "@cmoniq/cmoniq-rattorney",
           ...(configFiles ? { configFiles } : {}),
         },
+        ...(includeReqcoon ? { reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: true } } : {}),
       },
     }),
   )
@@ -125,7 +126,7 @@ test("the config of a tool is read from the files its registry entry names", () 
     const second = join(dir, "second.json")
     writeFileSync(first, JSON.stringify({ features: { requests: false } }))
     writeFileSync(second, JSON.stringify({ store: { offline_cache: true } }))
-    const registry = writeRegistry(dir, [first, second])
+    const registry = writeRegistry(dir, [first, second], false)
     const env = { CMONIQ_TOOLS_FILE: registry }
 
     assert.deepEqual(readToolConfig("rattorney", env), {

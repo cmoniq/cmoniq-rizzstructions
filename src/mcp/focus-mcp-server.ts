@@ -1,8 +1,13 @@
+import { existsSync } from "node:fs"
+import { cmoniqToolsPath } from "@cmoniq/cmoniq-config"
 import {
   FOCUS_WORK_ARGUMENT_SCHEMA,
   FOCUS_WORK_DESCRIPTION,
   FOCUS_WORK_TOOL_NAME,
+  agentSessionOf,
   focusWorkDescription,
+  focusWorkOwner,
+  formatUnknownSessionInstruction,
 } from "@cmoniq/cmoniq-ide-adapter"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
@@ -57,8 +62,22 @@ export interface McpResponse {
 function sessionOfCall(args: Record<string, unknown>, env: NodeJS.ProcessEnv): string | undefined {
   const named = args.session
   if (typeof named === "string" && named.trim()) return named.trim()
-  const fromEnv = env.OPENCODE_SESSION_ID?.trim() || env.RIZZSTUCTIONS_SESSION_ID?.trim()
+  const fromAdapter = agentSessionOf(env)
+  if (fromAdapter) return fromAdapter
+  const fromEnv = env.RIZZSTUCTIONS_SESSION_ID?.trim()
   return fromEnv || undefined
+}
+
+/**
+ * Whether rizzstructions should advertise `focus_work` on MCP `tools/list` (SRQ-AIA-014).
+ *
+ * When a `cmoniq-tools.json` registry exists, `focus_work` is advertised here ONLY when
+ * `focusWorkOwner(env) === "rizzstructions"` (rattorney absent or disabled, rizzstructions enabled).
+ * When no registry file exists at all, standalone rizzstructions still advertises `focus_work`.
+ */
+export function rizzstructionsOffersFocusWork(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!existsSync(cmoniqToolsPath(env))) return true
+  return focusWorkOwner(env) === "rizzstructions"
 }
 
 /** The strings of an argument. */
@@ -95,10 +114,12 @@ export function handleRizzstructionsMcpRequest(
     }
   }
   if (request.method === "tools/list") {
-    const tools = RIZZSTUCTIONS_MCP_TOOLS.map((tool) => ({
-      ...tool,
-      description: focusWorkDescription(env),
-    }))
+    const tools = rizzstructionsOffersFocusWork(env)
+      ? RIZZSTUCTIONS_MCP_TOOLS.map((tool) => ({
+          ...tool,
+          description: focusWorkDescription(env),
+        }))
+      : []
     return { jsonrpc: "2.0", id, result: { tools } }
   }
   if (request.method === "tools/call") {
@@ -117,7 +138,7 @@ export function handleRizzstructionsMcpRequest(
       return {
         jsonrpc: "2.0",
         id,
-        result: textResult("The tool needs the session it names the work for."),
+        result: textResult(formatUnknownSessionInstruction("pass session: \"<session-id>\"")),
       }
     }
     const answer = setFocusOfSession(

@@ -84,11 +84,9 @@ export async function compileServiceRules(
 
     add("request-contract", [
       ...(requestsOn ? [createRequestReadingInstruction(), createResponseOpeningInstruction()] : []),
-      // The instruction of the requirements speaks when reqcoon is registered and enabled: the
-      // agent searches the requirements that govern the work and names them before the reading
-      // is recorded. The ontology of the workspace of the requirements is read from that
-      // workspace - the one the report of the chain reads.
-      ...(requestsOn && (reqcoonLookupOn || isCmoniqToolEnabled("reqcoon", env))
+      // The instruction of the requirements speaks only while reqcoon is registered and enabled
+      // in cmoniq-tools.json and rattorney's reqcoonLookup toggle is not turned off (SRQ-REQ-081).
+      ...(requestsOn && reqcoonLookupOn && isCmoniqToolEnabled("reqcoon", env)
         ? [createRequirementIdentificationInstruction({ workspace: findReqcoonWorkspace(configDir) })]
         : []),
       ...(offlineCacheOn ? [createOfflineModeInstruction()] : []),

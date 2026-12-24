@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
@@ -109,4 +109,78 @@ test("the stdio server answers a frame with a single JSON-RPC response", async (
   assert.equal(written.length, 1)
   const answer = JSON.parse(written[0]) as { result: { tools: Array<{ name: string }> } }
   assert.deepEqual(answer.result.tools.map((tool) => tool.name), ["focus_work"])
+})
+
+test("SRQ-AIA-014: rizzstructions MCP offers focus_work only when rattorney is absent or disabled and rizzstructions is enabled", () => {
+  const dir = mkdtempSync(join(tmpdir(), "focus-mcp-owner-"))
+  try {
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const env = {
+      CMONIQ_WORK_FOCUS_STATE_DIR: join(dir, "work-focus"),
+      CMONIQ_TOOLS_FILE: registryPath,
+    } as NodeJS.ProcessEnv
+
+    // 1. Both rattorney and rizzstructions enabled -> rattorney owns focus_work, rizzstructions hides it.
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: true },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true },
+        },
+      }),
+    )
+    let list = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, env)
+    assert.deepEqual((list?.result as { tools: Array<{ name: string }> }).tools, [])
+
+    // 2. rattorney disabled + rizzstructions enabled -> rizzstructions offers focus_work.
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: false },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: true },
+        },
+      }),
+    )
+    list = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }, env)
+    assert.deepEqual(
+      (list?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
+      ["focus_work"],
+    )
+
+    // 3. rattorney absent + rizzstructions enabled -> rizzstructions offers focus_work.
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
+        },
+      }),
+    )
+    list = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/list" }, env)
+    assert.deepEqual(
+      (list?.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
+      ["focus_work"],
+    )
+
+    // 4. Both disabled -> neither offers focus_work.
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", enabled: false },
+          rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions", enabled: false },
+        },
+      }),
+    )
+    list = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 4, method: "tools/list" }, env)
+    assert.deepEqual((list?.result as { tools: Array<{ name: string }> }).tools, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -1,4 +1,4 @@
-import { runFocusWork } from "@cmoniq/cmoniq-ide-adapter"
+import { readAbilityCatalogWithProfiles, runFocusWork } from "@cmoniq/cmoniq-ide-adapter"
 import { isCmoniqToolEnabled } from "../service/cmoniq-tools.js"
 
 /**
@@ -50,6 +50,7 @@ export function setFocusOfSession(
         "The CLI of rizzstructions refuses to set the focus while rattorney is there.",
     }
   }
+  const catalog = readAbilityCatalogWithProfiles(env)
   const outcome = runFocusWork(
     {
       ...(request.profile !== undefined ? { profile: request.profile } : {}),
@@ -57,7 +58,11 @@ export function setFocusOfSession(
       ...(request.none !== undefined ? { none: request.none } : {}),
       requests: request.requests,
     },
-    { session: request.session, env },
+    {
+      session: request.session,
+      env,
+      ...(catalog ? { validAbilities: catalog.abilities, focusProfiles: catalog.focusProfiles } : {}),
+    },
   )
   return { ok: outcome.ok, text: outcome.text }
 }

@@ -182,7 +182,10 @@ test("the service reads the ontology of the workspace of the requirements", asyn
       registry,
       JSON.stringify({
         version: 1,
-        tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } },
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: true },
+        },
       }),
     )
     const machine = { CMONIQ_TOOLS_FILE: registry, RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook") }
@@ -213,13 +216,21 @@ test("the service reads the ontology of the workspace of the requirements", asyn
   }
 })
 
-test("the requirement identification speaks in the reading phase with reqcoon not registered in the registry of Cmoniq tools", async () => {
+test("the requirement identification obeys all three reqcoon registry states and reqcoonLookup opt-out (SRQ-REQ-081)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
     mkdirSync(join(dir, ".reqcoon", "projects"), { recursive: true })
     writeOntology(dir, [LANDING])
-    // The registry holds rattorney alone: reqcoon is not registered in it.
     const registry = join(dir, "cmoniq-tools.json")
+    const rattorneyConfigDir = join(dir, "rattorney-config")
+    mkdirSync(rattorneyConfigDir, { recursive: true })
+    const machine = {
+      CMONIQ_TOOLS_FILE: registry,
+      RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook"),
+      RATTORNEY_CONFIG_DIR: rattorneyConfigDir,
+    }
+
+    // 1. Unregistered: rattorney alone (default reqcoonLookup: true) must NOT prompt for reqcoon.
     writeFileSync(
       registry,
       JSON.stringify({
@@ -227,10 +238,71 @@ test("the requirement identification speaks in the reading phase with reqcoon no
         tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } },
       }),
     )
-    const machine = { CMONIQ_TOOLS_FILE: registry, RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook") }
-    const rules = await compileServiceRules(undefined, dir, [], machine)
-    const ids = (rules.byOwner.get("request-contract") ?? []).map((rule) => rule.id)
-    assert.ok(ids.includes("requirement-identification"), "the instruction of the requirements speaks")
+    let rules = await compileServiceRules(undefined, dir, [], machine)
+    assert.equal(
+      (rules.byOwner.get("request-contract") ?? []).some((rule) => rule.id === "requirement-identification"),
+      false,
+      "unregistered reqcoon keeps requirement-identification silent",
+    )
+
+    // 2. Registered but disabled: must stay silent.
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: false },
+        },
+      }),
+    )
+    rules = await compileServiceRules(undefined, dir, [], machine)
+    assert.equal(
+      (rules.byOwner.get("request-contract") ?? []).some((rule) => rule.id === "requirement-identification"),
+      false,
+      "disabled reqcoon keeps requirement-identification silent",
+    )
+
+    // 3. Registered and enabled: speaks.
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: true },
+        },
+      }),
+    )
+    rules = await compileServiceRules(undefined, dir, [], machine)
+    assert.equal(
+      (rules.byOwner.get("request-contract") ?? []).some((rule) => rule.id === "requirement-identification"),
+      true,
+      "registered and enabled reqcoon activates requirement-identification",
+    )
+
+    // 4. Registered and enabled, but rattorney config opts out via reqcoonLookup: false.
+    const rattorneyConfigPath = join(rattorneyConfigDir, "config.json")
+    writeFileSync(
+      rattorneyConfigPath,
+      JSON.stringify({ features: { reqcoonLookup: false } }),
+    )
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney", configFiles: [rattorneyConfigPath] },
+          reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: true },
+        },
+      }),
+    )
+    rules = await compileServiceRules(undefined, dir, [], machine)
+    assert.equal(
+      (rules.byOwner.get("request-contract") ?? []).some((rule) => rule.id === "requirement-identification"),
+      false,
+      "explicit rattorney reqcoonLookup: false still opts out even when reqcoon is enabled",
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
