@@ -7,10 +7,10 @@
 import { existsSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname, join, resolve } from "node:path"
-import { inspectIdePlugins, detectInstalledIdes } from "@cmoniq/cmoniq-ide-adapter"
+import { AGENTIC_IDES, inspectIdePlugins, detectInstalledIdes, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir } from "../config-dir.js"
 import { readServiceAddress } from "../service/address.js"
-import { cmoniqToolsPath, readCmoniqToolEntry } from "../service/cmoniq-tools.js"
+import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry } from "../service/cmoniq-tools.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
@@ -142,19 +142,50 @@ function checkToolsRegistry(env: NodeJS.ProcessEnv): DoctorCheck {
   return { name: "tools-registry", ok: true, detail: `${TOOL_NAME} is registered in ${toolsPath}` }
 }
 
-/** The check of the plugin slot of every IDE that is on the machine. */
+/** IDEs whose plugin slot `doctor` should verify (respecting `cmoniq-tools.json` scoping). */
+function activeIdesForDoctor(
+  detected: readonly AgenticIde[],
+  env: NodeJS.ProcessEnv,
+): readonly AgenticIde[] {
+  let registry
+  try {
+    registry = readCmoniqToolsRegistry(env)
+  } catch {
+    return detected
+  }
+  const entry = registry.tools[TOOL_NAME]
+  const candidates = new Set<AgenticIde>(detected)
+  if (entry?.ides) {
+    for (const [ide, enabled] of Object.entries(entry.ides)) {
+      if (enabled === true && (AGENTIC_IDES as readonly string[]).includes(ide)) {
+        candidates.add(ide as AgenticIde)
+      }
+    }
+  }
+  return [...candidates].filter((ide) => {
+    if (registry.ides?.[ide]?.enabled === false) return false
+    if (entry?.ides?.[ide] === false) return false
+    return true
+  })
+}
+
+/** The check of the plugin slot of every enabled IDE on the machine. */
 function checkIdeSlots(env: NodeJS.ProcessEnv): DoctorCheck[] {
   const detected = detectInstalledIdes(env)
-  if (detected.length === 0) {
+  const active = activeIdesForDoctor(detected, env)
+  if (active.length === 0) {
     return [
       {
         name: "ide-slots",
         ok: true,
-        detail: "no agentic IDE is installed on this machine",
+        detail:
+          detected.length === 0
+            ? "no agentic IDE is installed on this machine"
+            : "no agentic IDE is enabled for rizzstructions on this machine",
       },
     ]
   }
-  const inspection = inspectIdePlugins({ env, ides: [...detected] })
+  const inspection = inspectIdePlugins({ env, ides: [...active] })
   return inspection.slots.map((slot) => {
     const name = `ide-slots:${slot.ide}`
     if (!slot.installed) {

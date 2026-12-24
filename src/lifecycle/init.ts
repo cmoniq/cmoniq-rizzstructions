@@ -7,10 +7,15 @@
  * never written - the slot is the place the installer owns.
  */
 import { join } from "node:path"
-import { installIdePlugin, detectInstalledIdes } from "@cmoniq/cmoniq-ide-adapter"
+import { AGENTIC_IDES, installIdePlugin, detectInstalledIdes, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir, defaultPlaybookDir } from "../config-dir.js"
 import { materializeStarterPlaybook } from "../starter/catalog.js"
-import { cmoniqToolsPath, readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "../service/cmoniq-tools.js"
+import {
+  cmoniqToolsPath,
+  readCmoniqToolEntry,
+  readCmoniqToolsRegistry,
+  upsertCmoniqToolEntry,
+} from "../service/cmoniq-tools.js"
 import { ignoreGeneratedFolders } from "./gitignore.js"
 import { idesOfSelection, type IdeSelection } from "./ide-selection.js"
 import { installRizzstructionsSkills } from "./self-skills.js"
@@ -83,6 +88,37 @@ export type InitOutcome =
   | { readonly ok: false; readonly message: string; readonly wayOut: string }
 
 /**
+ * Compute per-IDE enablement overrides recorded under `tools.rizzstructions.ides`.
+ *
+ * Explicit `--ide <list>` scopes installation additively (keeping any previously enabled IDE
+ * while marking unselected IDEs `false`), `--ide none` disables all IDEs so `doctor` does not
+ * flag unselected IDEs on disk, and `--ide auto` enables every detected IDE.
+ */
+function idesMapForInit(
+  selection: IdeSelection,
+  existingIdes: Readonly<Record<string, boolean>> | undefined,
+  detected: readonly AgenticIde[],
+): Record<string, boolean> | undefined {
+  if (selection.mode === "auto") {
+    if (!existingIdes) return undefined
+    const merged: Record<string, boolean> = { ...existingIdes }
+    for (const ide of detected) merged[ide] = true
+    return Object.values(merged).some((enabled) => enabled === false) ? merged : undefined
+  }
+  const scoped: Record<string, boolean> = {}
+  for (const ide of AGENTIC_IDES) {
+    if (selection.mode === "list" && selection.ides.includes(ide)) {
+      scoped[ide] = true
+    } else if (selection.mode === "list" && existingIdes?.[ide] === true) {
+      scoped[ide] = true
+    } else {
+      scoped[ide] = false
+    }
+  }
+  return scoped
+}
+
+/**
  * Install rizzstructions on the machine.
  *
  * Without `--yes` the command changes nothing: it names what it would change and the command
@@ -120,9 +156,16 @@ export function runInit(options: InitOptions = {}): InitOutcome {
     packs: options.packs,
     preserveExisting: options.force !== true,
   })
+  let existingIdes: Readonly<Record<string, boolean>> | undefined
+  try {
+    existingIdes = readCmoniqToolEntry(TOOL_NAME, env)?.ides
+  } catch {
+    existingIdes = undefined
+  }
+  const scopedIdes = idesMapForInit(selection, existingIdes, detected)
   upsertCmoniqToolEntry(
     TOOL_NAME,
-    rizzstructionsToolEntry({ playbook: playbookDir, modulePath: options.modulePath }),
+    rizzstructionsToolEntry({ playbook: playbookDir, modulePath: options.modulePath, ides: scopedIdes }),
     env,
   )
   const installed = installIdePlugin({ env, ides: [...ides] })

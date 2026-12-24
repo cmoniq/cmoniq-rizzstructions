@@ -2,6 +2,12 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.10.1 - 2026-12-24
+
+### Fixed
+
+- Honor explicit single-IDE installation scoping (`rizzstructions init --yes --ide <ide>` and `--ide none`) and per-IDE registry toggles in `rizzstructions doctor --json`, so scoped installations on multi-IDE machines no longer fail on unselected IDEs.
+
 ## 0.10.0 - 2026-12-24
 
 ### Added

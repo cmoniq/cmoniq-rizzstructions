@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-rizzstructions",
   "mcpName": "io.github.cmoniq/rizzstructions",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Just-in-time agent instructions, playbooks, and craft domains",
   "keywords": [
     "cmoniq",

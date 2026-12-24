@@ -53,12 +53,14 @@ function rizzstructionsModulePath(modulePath?: string): string {
 export function rizzstructionsToolEntry(options: {
   readonly playbook: string
   readonly modulePath?: string
+  readonly ides?: Readonly<Record<string, boolean>>
 }): CmoniqToolEntry {
   const entry = rizzstructionsModulePath(options.modulePath)
   const deckFolder = rizzstructionsDeckFolder()
   return {
     package: TOOL_PACKAGE,
     enabled: true,
+    ...(options.ides === undefined ? {} : { ides: options.ides }),
     playbook: options.playbook,
     mcpServer: RIZZSTRUCTIONS_MCP_SERVER,
     ...(deckFolder === undefined
