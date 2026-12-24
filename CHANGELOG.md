@@ -2,6 +2,27 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.9.0 - 2026-12-24
+
+### Added
+
+- Add opt-in telemetry (`rizzstructions telemetry`), feedback submission (`rizzstructions feedback`), `doctor` telemetry status, opt-in lifecycle pulses, and local usage recording.
+- Add onboarding gotchas, playbook-path validation, and configurable `attention.heartbeatInterval`.
+
+### Changed
+
+- Forward named `profile`, explicit `none`, and dynamic `focus_work` catalog menus in the standalone focus server.
+- Enforce the onboarding no-playbook-paths rule, raise the default drift-heartbeat interval to 12, set Claude Code `alwaysLoad` on the fallback MCP server, and keep untasked turns quiet while surfacing chain-propagation immediately across read and edit tools.
+- Require `@cmoniq/cmoniq-config` `^0.5.0`, `@cmoniq/cmoniq-logging` `^0.7.0`, and `@cmoniq/cmoniq-ide-adapter` `^0.8.0`.
+
+### Fixed
+
+- Stagger append-only refresh phases, cap accountability path lists, and align append-only pacing, `observeOnly` deferral, and mid-turn delivery across all supported IDEs.
+
+### Documentation
+
+- Document `rizzstructions telemetry`, `rizzstructions feedback`, `attention.heartbeatInterval`, append-only `minSteps` pacing, and `observeOnly` IDE delivery across `README.md`, `docs/reference.md`, and `llms.txt`.
+
 ## 0.8.0 - 2026-12-23
 
 ### Added
