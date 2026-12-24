@@ -13,5 +13,10 @@ Conditional, event-driven instruction delivery, project handbooks (`develop` / `
 ## Bundled Agent Skills
 - [install-rizzstructions](skills/install-rizzstructions/SKILL.md): Agent procedure for install, `init`, `doctor`, `update`, and `uninstall`.
 - [use-rizzstructions](skills/use-rizzstructions/SKILL.md): Agent procedure for managing reminders, project handbooks, domains, skills, and dry-run routing.
+- [design-conditional-instructions](skills/design-conditional-instructions/SKILL.md): Agent procedure for discovering, authoring, and validating config-gated conditional instructions in project rizzdecks.
 - [enrich-an-adopted-skill](skills/enrich-an-adopted-skill/SKILL.md): Agent procedure for adopting a native skill file and giving it `brief`, `nudge`, `priority`, and `trigger`.
 - [Minimal consumer example](examples/minimal-consumer/README.md): Self-contained neutral workspace for cold-start verification.
+
+## Telemetry & Feedback Commands
+- `rizzstructions telemetry [status|preview|enable|mute|disable|reset-id] [--json]`: Inspect, preview, or toggle optional anonymous daily health pulse (off by default) and local check-ins.
+- `rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]`: Preview (`--dry-run` default) or send redacted voluntary product feedback.

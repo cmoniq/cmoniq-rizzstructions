@@ -18,6 +18,10 @@ Attach `standaloneFallback` (`skill`, `section`, `callout`) whenever the guidanc
 
 ### Minimal entry shape
 
+- **`on` events must be canonical engine events:** `session.created`, `prompt`, `context`, `compaction`, `compaction.before`, `tool.before`, `tool.after`, `turn.ended`, `idle`, or `session.deleted` (CLI-moment aliases like `pre-tool` / `post-tool` are refused by `rizzstructions validate`).
+- **Match predicates live inside `trigger.when`:** place `tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, and `contractPhases` inside `trigger.when`, never directly on `trigger`.
+- **No playbook-internal paths in `forms`:** write self-contained imperatives instead of citing `targets/<id>/AGENTS.md`, `domains/<id>/AGENTS.md`, or `~/.config/rizzstructions/...`.
+
 ```json
 {
   "id": "tool-after-plan-next-step",

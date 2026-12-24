@@ -55,7 +55,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | Command | Flags | Description |
 | :--- | :--- | :--- |
 | `rizzstructions focus` | `--session <id>`, `--abilities <name>` (repeatable), `--requests <id>` | Set active session focus abilities |
-| `rizzstructions mcp` | `--config <dir>` | Start the stdio MCP server exposing `focus_work` |
+| `rizzstructions mcp` | `--config <dir>` | Start the stdio MCP server exposing `focus_work` only when `focusWorkOwner` is `"rizzstructions"` (when `cmoniq-tools.json` exists and `rattorney` is absent or disabled, or standalone without a registry; resolves session via `ide-adapter`'s `agentSessionOf`) |
 | `rizzstructions ide` | `<mcp\|tools\|settings> <command> [options]` | Manage IDE MCP wiring, agent permissions, and Cmoniq registry toggles; the commands are delegated to `@cmoniq/cmoniq-ide-adapter` |
 | `rizzstructions hook` | `--event pre-tool\|post-tool\|prompt`, `--tool <name>`, `--path <file>`, `--command <line>`, `--prompt <text>`, `--repo <name>`, `--cwd <dir>`, `--config <dir>`, `--stdin`, `--json` | Evaluate conditional instructions for a single hook event |
 | `rizzstructions serve` | `--host <h>`, `--port <p>`, `--config <dir>` | Run the local HTTP hook/evaluation service |
@@ -87,7 +87,7 @@ Two pacing cadences control repeat delivery based on priority (`critical`, `high
 - **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`), downward cascade charging so stronger forms reset weaker form accounts, and configurable drift-heartbeat cadence (`attention.heartbeatInterval`, default `12` tool calls).
 - **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
 
-Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition.
+Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), compact repeated same-turn post-edit accountability mirrors (`SRQ-RIZ-005`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
 
 ---
 
@@ -106,7 +106,7 @@ Each target supports two scopes plus cross-cutting craft domains:
 
 ## Delivery Across IDEs
 
-The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files. On events where an IDE declares `canSay: false` (Antigravity tool hooks, Codex `PostCompact`), `rizzstructions` observes signals, trackers, and compaction resets silently (`observeOnly`) and flushes queued reminders or lean compaction recovery on the next speakable hook.
+The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files. Section context markers (`Informative note to all agents: ...`) are emitted only when `squirrelevant` is registered and enabled in `cmoniq-tools.json` (and the IDE supports context marks), saving tokens on standalone setups. On events where an IDE declares `canSay: false` (Antigravity tool hooks, Codex `PostCompact`), `rizzstructions` observes signals, trackers, and compaction resets silently (`observeOnly`) and flushes queued reminders or lean compaction recovery on the next speakable hook.
 
 <!-- generated: public-kit.docs-footer -->
 ---
