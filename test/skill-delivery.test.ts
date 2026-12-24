@@ -108,6 +108,7 @@ async function claudeCodeHook(
         configDir: fixture.configDir,
         env: {
           ...process.env,
+          CMONIQ_TOOLS_FILE: join(fixture.configDir, "cmoniq-tools.json"),
           RIZZSTRUCTIONS_STATE_DIR: fixture.stateDir,
           RIZZSTRUCTIONS_CONFIG_DIR: fixture.configDir,
           RIZZSTRUCTIONS_SERVICE_URL: serviceUrl,
@@ -199,6 +200,10 @@ test("the service names the skill that stopped belonging to the session", async 
 
 test("the tool of Claude Code tells the agent that a skill cannot be taken out", async () => {
   const fixture = writeFixture()
+  writeFileSync(
+    join(fixture.configDir, "cmoniq-tools.json"),
+    JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }),
+  )
   const service = await startRizzstructionsService({ configDir: fixture.configDir, port: 0, announce: false })
   try {
     const first = await claudeCodeHook(

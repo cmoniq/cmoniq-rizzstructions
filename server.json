@@ -3,7 +3,7 @@
   "name": "io.github.cmoniq/rizzstructions",
   "title": "rizzstructions (Cmoniq)",
   "description": "Just-in-time agent instructions, playbooks, and craft domains",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "repository": {
     "url": "https://github.com/cmoniq/cmoniq-rizzstructions",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "npm",
       "identifier": "@cmoniq/cmoniq-rizzstructions",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "transport": {
         "type": "stdio"
       },

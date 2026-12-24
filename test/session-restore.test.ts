@@ -44,6 +44,7 @@ test("a session that starts again takes its state from the record of the session
     mkdirSync(join(dir, "targets", "board", "skills", "board-craft"), { recursive: true })
     mkdirSync(join(dir, "targets", "marvin", "skills", "talk-to-marvin"), { recursive: true })
     mkdirSync(join(dir, "domains", "web-design", "skills", "web-craft"), { recursive: true })
+    writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
     writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(join(dir, "domains", "web-design", "AGENTS.md"), "# Web design rules")
@@ -115,6 +116,7 @@ test("a session that starts again keeps the project handbook it had, even when t
       },
     }
     mkdirSync(join(dir, "targets", "board", "skills", "board-craft"), { recursive: true })
+    writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
     writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(

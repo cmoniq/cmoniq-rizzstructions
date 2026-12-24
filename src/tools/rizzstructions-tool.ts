@@ -4,9 +4,11 @@ import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoni
 import { toolBeforeOutcome } from "./focus-refusal.js"
 import { localDeliveries } from "./local-deliveries.js"
 import { outputForMatching } from "../core/matched-output.js"
+import { estimateTokens } from "../core/prompt.js"
 import { ASK_SUBJECT } from "../logging/events.js"
-import { createRizzstructionsLogger } from "../logging/logger.js"
+import { createRizzstructionsLogger, optionalLogger } from "../logging/logger.js"
 import { askServiceForMoments, publishServiceState } from "../service/client.js"
+import { isCmoniqToolEnabled } from "../service/cmoniq-tools.js"
 import { MISSING_SERVICE_DETAIL, renderMissingReports } from "../service/missing.js"
 import {
   isEventAnswer,
@@ -79,7 +81,7 @@ export interface RizzstructionsServiceState {
 }
 
 /** The fields of the outcome line of an ask of the service. */
-const ASK_FIELDS = ["session", "moments", "state", "deliveries", "missing"] as const
+const ASK_FIELDS = ["session", "moments", "state", "deliveries", "tokens", "missing"] as const
 
 /** Runs after default-order (`0`) state publishers (`project-handbooks`, `rattorney`). */
 export const RIZZSTRUCTIONS_TOOL_ORDER = 10
@@ -213,10 +215,10 @@ async function handleEvent(
   }
 
   const overrides = { configDir, ...facts }
-  const logger = options.logDir
+  const ownedLogger = options.logDir
     ? createRizzstructionsLogger({ logDir: options.logDir, console: false })
     : undefined
-  const call = logger?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
+  let call = ownedLogger?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
 
   // The service of the machine decides what is due. When it cannot be reached, the tool
   // falls back to the deterministic evaluation of the registry and tells that the
@@ -232,15 +234,18 @@ async function handleEvent(
       overrides,
       configDir,
     },
-    { env, logger },
+    { env, logger: ownedLogger },
   )
   const waitMs = Date.now() - startedAt
+  if (!call && options.logDir === undefined) {
+    call = optionalLogger()?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
+  }
 
   if (observeOnly) {
     if (event.kind === "compaction.after" && (state.injected.length > 0 || state.told.length > 0)) {
       writeSessionState(event.ide, event.sessionId, { ...state, injected: [], told: [] }, env)
     }
-    logger?.close(0)
+    ownedLogger?.close(0)
     return []
   }
 
@@ -268,13 +273,15 @@ async function handleEvent(
   const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
   // The live service owns append-only pacing and decay; alreadySpoken() applies only to stateless offline fallback.
   const candidates = reachable ? spoken : spoken.filter((delivery) => !alreadySpoken(delivery, state))
+  const includeContextMarks =
+    (toolContext?.supportsContextMarks ?? true) && isCmoniqToolEnabled("squirrelevant", env)
   const { fresh, context, omitted } = fitDeliveries(
     candidates,
     event.kind,
     renderMissingReports(reports),
     {
       ...deliveryBudget,
-      includeContextMarks: toolContext?.supportsContextMarks ?? true,
+      includeContextMarks,
     },
   )
   for (const delivery of fresh) {
@@ -316,12 +323,13 @@ async function handleEvent(
       moments: moments.join(","),
       state: reachable ? "reachable" : "unreachable",
       deliveries: fresh.length,
+      tokens: estimateTokens(context),
       missing: missingReasons.join(","),
     })
     if (reachable) call.end("answered")
     else call.end("fallback", { level: "WARN", message: `the service did not answer the session ${event.sessionId}` })
   }
-  logger?.close(0)
+  ownedLogger?.close(0)
 
   const actions: Action[] = []
   if (event.kind === "compaction.before") {

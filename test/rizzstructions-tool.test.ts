@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -134,9 +134,12 @@ function edit(path: string, promptId: string) {
 
 test("the conditional instruction of a prompt speaks as additional context and never decides a permission", async () => {
   const fixture = writeFixture()
+  const toolsFile = join(fixture.configDir, "cmoniq-tools.json")
+  writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }), "utf8")
+  const markedFixture: Fixture = { ...fixture, env: { ...fixture.env, CMONIQ_TOOLS_FILE: toolsFile } }
   try {
     const { output } = await hook(
-      fixture,
+      markedFixture,
       prompt("please edit the opencode rizzstructions plugin", "p1"),
     )
     assert.equal(output?.hookSpecificOutput?.hookEventName, "UserPromptSubmit")
@@ -354,6 +357,58 @@ test("rizzstructions runs after state-publishing tools on prompt events and sees
     assert.match(result.stdout, /Four-ears request reading/)
   } finally {
     await service.close()
+    fixture.cleanup()
+  }
+})
+
+test("gates context-section marks on squirrelevant being enabled and logs post-fitDeliveries tokens", async () => {
+  const fixture = writeFixture()
+  const toolsFile = join(fixture.configDir, "cmoniq-tools.json")
+  const logNoSq = join(fixture.configDir, "logs-no-sq")
+  const logWithSq = join(fixture.configDir, "logs-with-sq")
+  try {
+    // 1. Without squirrelevant registered -> no landmark prose emitted, ask log records post-fit tokens
+    writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { rattorney: { enabled: true } } }), "utf8")
+    const envNoSq = { ...fixture.env, CMONIQ_TOOLS_FILE: toolsFile }
+    const noSqRes = await runHook({
+      adapter: createClaudeCodeAdapter(),
+      tools: [createRizzstructionsTool({ configDir: fixture.configDir, env: envNoSq, logDir: logNoSq })],
+      payload: prompt("please edit the opencode rizzstructions plugin", "p-nosq"),
+    })
+    const noSqCtx = (JSON.parse(noSqRes.stdout.trim()) as HookOutput).hookSpecificOutput?.additionalContext ?? ""
+    assert.match(noSqCtx, /Harness reminder: run the validator\./)
+    assert.doesNotMatch(noSqCtx, /Informative note to all agents:/)
+
+    // 2. With squirrelevant enabled -> landmark prose preserved
+    writeFileSync(
+      toolsFile,
+      JSON.stringify({ version: 1, tools: { rattorney: { enabled: true }, squirrelevant: { enabled: true } } }),
+      "utf8",
+    )
+    const envWithSq = { ...fixture.env, CMONIQ_TOOLS_FILE: toolsFile }
+    const withSqRes = await runHook({
+      adapter: createClaudeCodeAdapter(),
+      tools: [createRizzstructionsTool({ configDir: fixture.configDir, env: envWithSq, logDir: logWithSq })],
+      payload: prompt("please edit the opencode rizzstructions plugin", "p-withsq"),
+    })
+    const withSqCtx = (JSON.parse(withSqRes.stdout.trim()) as HookOutput).hookSpecificOutput?.additionalContext ?? ""
+    assert.match(withSqCtx, /holds the rizzstructions\.instruction of validate-after-edit within your context/)
+    assert.ok(noSqCtx.length < withSqCtx.length, "stripped output must be smaller than marked output")
+
+    // 3. Both ask logs record post-fitDeliveries `tokens=<n>` and stripped tokens < marked tokens
+    const readAskTokens = (dir: string): number => {
+      const text = readdirSync(dir)
+        .filter((f) => f.endsWith(".log"))
+        .map((f) => readFileSync(join(dir, f), "utf8"))
+        .join("\n")
+      const match = /event=rizzstructions\.ask\.\w+[^\n]*\btokens=(\d+)/.exec(text)
+      assert.ok(match, `expected tokens=<n> in rizzstructions.ask log:\n${text}`)
+      return Number(match[1])
+    }
+    const noSqTok = readAskTokens(logNoSq)
+    const withSqTok = readAskTokens(logWithSq)
+    assert.ok(noSqTok > 0 && noSqTok < withSqTok, `expected ${noSqTok} < ${withSqTok}`)
+  } finally {
     fixture.cleanup()
   }
 })

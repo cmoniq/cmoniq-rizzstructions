@@ -147,6 +147,7 @@ test("the skills of the session are pushed into the context, never advertised", 
       targets: { board: { description: "The board.", rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)", skills: ["board-craft"], match: { hosts: ["192.0.2.10"] } } },
     }
     mkdirSync(join(dir, "targets", "board", "skills", "board-craft"), { recursive: true })
+    writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
     writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(
@@ -155,31 +156,33 @@ test("the skills of the session are pushed into the context, never advertised", 
     )
 
     const h = await startSessionHarness({ configDir: dir, modelEndpoint: quotapus.address })
-    const statusMap = h.status
-    const firstTurn = await h.say("s1", "check 192.0.2.10")
-    const firstText = firstTurn.map((entry) => entry.text).join(" ")
+    try {
+      const statusMap = h.status
+      const firstTurn = await h.say("s1", "check 192.0.2.10")
+      const firstText = firstTurn.map((entry) => entry.text).join(" ")
 
-    // The skill of the project handbook is pushed into the context of the agent: the full
-    // form of the skill, at the start of the skill.
-    assert.match(firstText, /holds the rizzstructions\.skill of skill:board-craft within your context/)
-    assert.match(firstText, /Body/)
-    // The full form stays in the transcript of the session, so that the agent keeps the
-    // instructions of the skill.
-    assert.match(said(h.transcript), /holds the rizzstructions\.skill of skill:board-craft within your context/)
+      // The skill of the project handbook is pushed into the context of the agent: the full
+      // form of the skill, at the start of the skill.
+      assert.match(firstText, /holds the rizzstructions\.skill of skill:board-craft within your context/)
+      assert.match(firstText, /Body/)
+      // The full form stays in the transcript of the session, so that the agent keeps the
+      // instructions of the skill.
+      assert.match(said(h.transcript), /holds the rizzstructions\.skill of skill:board-craft within your context/)
 
-    // Nothing asks the agent to load a skill: the skills are pushed, never pulled. The
-    // host above has no skill catalogue at all - the plugin does not need one.
-    assert.doesNotMatch(firstText, /must be loaded/)
-    const secondTurn = await h.say("s1", "check 192.0.2.10 again")
-    assert.doesNotMatch(secondTurn.map((entry) => entry.text).join(" "), /must be loaded/)
+      // Nothing asks the agent to load a skill: the skills are pushed, never pulled. The
+      // host above has no skill catalogue at all - the plugin does not need one.
+      assert.doesNotMatch(firstText, /must be loaded/)
+      const secondTurn = await h.say("s1", "check 192.0.2.10 again")
+      assert.doesNotMatch(secondTurn.map((entry) => entry.text).join(" "), /must be loaded/)
 
-    // The status names the project handbook, not the skills to load.
-    assert.equal(statusMap.get("s1").target.id, "board")
-    assert.equal(statusMap.get("s1").target.sessionSkills, undefined)
-    assert.equal(statusMap.get("s1").target.mandatorySkills, undefined)
-    assert.equal(statusMap.get("s1").target.loadedSkills, undefined)
-
-    await h.stop()
+      // The status names the project handbook, not the skills to load.
+      assert.equal(statusMap.get("s1").target.id, "board")
+      assert.equal(statusMap.get("s1").target.sessionSkills, undefined)
+      assert.equal(statusMap.get("s1").target.mandatorySkills, undefined)
+      assert.equal(statusMap.get("s1").target.loadedSkills, undefined)
+    } finally {
+      await h.stop()
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

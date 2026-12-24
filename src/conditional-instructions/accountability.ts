@@ -15,6 +15,7 @@ interface SessionTracker {
   recentActions: string[]
   toolsSinceHeartbeat: number
   heartbeatDue: boolean
+  lastMirrorTurn: number
 }
 
 const MAX_FULL_PATHS = 6
@@ -113,6 +114,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
         recentActions: [],
         toolsSinceHeartbeat: 0,
         heartbeatDue: false,
+        lastMirrorTurn: -1,
       }
       trackers.set(sessionID, t)
     }
@@ -240,15 +242,22 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
           : formatActiveRequestList(snap!).join(" | ") || "current request"
         const summaryFull = formatPathSummary(newlyTouched, MAX_FULL_PATHS)
         const summaryBrief = formatPathSummary(newlyTouched, MAX_BRIEF_PATHS)
-        const full = [
-          `Accountability check — newly modified file(s): ${summaryFull}.`,
-          `Compare directly against: ${scopeDesc}.`,
-          `If this edit was not requested (for example, fixing a bug when only a diagnosis was asked), stop editing, undo if needed, and report only what was asked.`,
-        ].join("\n")
+        const repeatedInTurn = t.lastMirrorTurn === ctx.turn
+        t.lastMirrorTurn = ctx.turn
+        const compactCheck = `Post-edit check — newly modified file(s): ${summaryBrief}. Confirm each matches the active request(s) above; undo if unrequested.`
+        const full = repeatedInTurn
+          ? compactCheck
+          : [
+              `Accountability check — newly modified file(s): ${summaryFull}.`,
+              `Compare directly against: ${scopeDesc}.`,
+              `If this edit was not requested (for example, fixing a bug when only a diagnosis was asked), stop editing, undo if needed, and report only what was asked.`,
+            ].join("\n")
         return {
           forms: {
             full,
-            brief: `Post-edit check for ${summaryBrief}: verify each edit matches ${scopeDesc}; undo unrequested changes.`,
+            brief: repeatedInTurn
+              ? compactCheck
+              : `Post-edit check for ${summaryBrief}: verify each edit matches ${scopeDesc}; undo unrequested changes.`,
             nudge: `Check ${newlyTouched.length} newly modified file(s) against active requests.`,
           },
           summary: `Post-edit check (${summaryBrief}).`,

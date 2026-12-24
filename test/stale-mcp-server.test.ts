@@ -23,7 +23,7 @@ function makeFixture(): { readonly configDir: string; readonly env: NodeJS.Proce
   const dir = mkdtempSync(join(tmpdir(), "rizz-stale-mcp-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(REGISTRY, null, 2))
   const toolsFile = join(dir, "cmoniq-tools.json")
-  writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: {} }))
+  writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
   return {
     configDir: dir,
     env: {

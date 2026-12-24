@@ -2,6 +2,22 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.10.0 - 2026-12-24
+
+### Added
+
+- Gate the standalone `focus_work` MCP tool offer on single-owner `focusWorkOwner` resolution so `focus_work` is only offered by `rizzstructions` when `rattorney` is absent or disabled, and resolve full profile catalogs in `focus` commands.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-ide-adapter` `^0.9.0`.
+
+### Fixed
+
+- Strip `squirrelevant` context-section landmark wrappers when `squirrelevant` is not enabled in the tools registry, compact repeated `post-edit-mirror` checks after the first newly modified file in a turn, and log actual post-budget delivered token counts.
+- Require both `reqcoon` registry enablement and the `reqcoonLookup` toggle before activating requirement-identification prompts.
+- Fix `rizzstructions onboard` generated `conditionalInstructions` examples to use canonical `tool.after` events and `trigger.when` objects, strictly validate canonical event names and trigger structure, and surface the exact bare session ID in request-reading prompts.
+
 ## 0.9.0 - 2026-12-24
 
 ### Added

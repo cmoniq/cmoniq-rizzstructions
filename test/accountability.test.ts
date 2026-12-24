@@ -343,3 +343,67 @@ test("compileServiceRules passes targets.json attention.heartbeatInterval into d
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("post-edit-mirror emits full check on first new file in a turn, compact brief on subsequent files, and full again next turn", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [
+    createResponseOpeningInstruction(),
+    ...createAccountabilityInstructions({ heartbeatInterval: 20 }),
+  ])
+
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+  const baseSnap: ContractOpeningSnapshot = {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: [
+      {
+        meaning: "Implement ref cleanup callback support across core diff and unmount",
+        expectedResult: "All 26 F2P and P2P Karma tests pass with clean mangle.json mapping",
+        higherGoal: "Match React 19 ref cleanup semantics without inflating Preact bundle size",
+        phase: "working",
+      },
+    ],
+    paths: [],
+    settled: [],
+  }
+
+  engine.setState("s-mirror-tier", "contract", baseSnap)
+  engine.noteUserPrompt("s-mirror-tier")
+  await engine.evaluate("s-mirror-tier", "prompt", {}, sink)
+  pushed.length = 0
+
+  // 1st newly modified file in turn 1 -> full accountability check
+  engine.setState("s-mirror-tier", "contract", { ...baseSnap, paths: ["src/diff/index.js"] })
+  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "src/diff/index.js" } }, sink)
+  assert.equal(pushed.length, 1)
+  const firstMirror = pushed[0]!
+  assert.match(firstMirror, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
+  assert.match(firstMirror, /Compare directly against:/)
+
+  // 2nd newly modified file in the SAME turn -> compact brief check (does not repeat full request wall)
+  pushed.length = 0
+  engine.setState("s-mirror-tier", "contract", { ...baseSnap, paths: ["src/diff/index.js", "src/diff/children.js"] })
+  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "src/diff/children.js" } }, sink)
+  assert.equal(pushed.length, 1)
+  const secondMirror = pushed[0]!
+  assert.match(secondMirror, /src\/diff\/children\.js/)
+  assert.doesNotMatch(secondMirror, /Compare directly against:/)
+  assert.doesNotMatch(secondMirror, /Match React 19 ref cleanup semantics/)
+  assert.ok(secondMirror.length < firstMirror.length / 2, `expected compact follow-up mirror, got ${secondMirror.length} vs ${firstMirror.length}`)
+
+  // 1st newly modified file in turn 2 -> full accountability check returns
+  pushed.length = 0
+  engine.noteUserPrompt("s-mirror-tier")
+  await engine.evaluate("s-mirror-tier", "prompt", {}, sink)
+  pushed.length = 0
+  engine.setState("s-mirror-tier", "contract", {
+    ...baseSnap,
+    paths: ["src/diff/index.js", "src/diff/children.js", "mangle.json"],
+  })
+  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "mangle.json" } }, sink)
+  assert.equal(pushed.length, 1)
+  assert.match(pushed[0]!, /Accountability check — newly modified file\(s\): mangle\.json/)
+  assert.match(pushed[0]!, /Compare directly against:/)
+})

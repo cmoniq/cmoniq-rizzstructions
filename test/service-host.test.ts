@@ -70,13 +70,22 @@ function writeFixture(): Fixture {
   const toolsFile = join(root, "cmoniq-tools.json")
   writeFileSync(
     toolsFile,
-    JSON.stringify({ version: 1, tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } } }),
+    JSON.stringify({
+      version: 1,
+      tools: {
+        rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+        squirrelevant: { enabled: true },
+      },
+    }),
   )
   return {
     configDir: root,
     stateDir: join(root, "state"),
     env: {
       ...process.env,
+      HOME: root,
+      XDG_STATE_HOME: join(root, "xdg-state"),
+      XDG_CONFIG_HOME: join(root, "xdg-config"),
       CMONIQ_TOOLS_FILE: toolsFile,
       RIZZSTRUCTIONS_STATE_DIR: join(root, "state"),
       RIZZSTRUCTIONS_CONFIG_DIR: root,

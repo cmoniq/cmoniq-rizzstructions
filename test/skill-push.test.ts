@@ -108,6 +108,7 @@ async function startHarness(registry: TargetRegistry = PUSH_REGISTRY): Promise<H
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, content)
   }
+  writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
 
   const hooks: Record<string, ((ev: any) => Promise<void> | void)[]> = {}
@@ -355,6 +356,7 @@ test("a skill that a scope names is given out once, not once per scope", async (
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, content)
   }
+  writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
 
   const catalogue = new FakeCatalogue()
