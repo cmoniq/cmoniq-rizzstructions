@@ -58,4 +58,18 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   // 4. Chat-only -> stays silent.
   assert.equal(renderRequestReading({ phase: "reading", isChatOnly: true }), undefined)
   assert.equal(renderRequestReading(undefined), undefined)
+
+  // 5. Bare session ID is surfaced directly in full, brief, and nudge forms (stripping <program>/ prefix).
+  const rawUuid = "988a74c9-3433-4c0a-b72c-91a6407aa1d6"
+  const withSession = instr.render?.({
+    sessionID: `claude-code/${rawUuid}`,
+    event: "prompt",
+    state: () => ({ phase: "reading", isChatOnly: false }) as never,
+  } as never)
+  assert.ok(withSession && typeof withSession === "object" && "forms" in withSession)
+  assert.match(withSession.forms.full ?? "", new RegExp(rawUuid))
+  assert.match(withSession.forms.full ?? "", /omit `prompt`/)
+  assert.doesNotMatch(withSession.forms.full ?? "", /claude-code\//)
+  assert.match(withSession.forms.brief ?? "", new RegExp(rawUuid))
+  assert.match(withSession.forms.nudge ?? "", new RegExp(rawUuid))
 })

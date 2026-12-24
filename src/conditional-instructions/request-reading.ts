@@ -8,20 +8,36 @@ export interface RequestReadingSnapshot {
   readonly isChatOnly: boolean
 }
 
+/** Extract the bare session id from a service session key (`<program>/<session>`) or bare id. */
+function bareSessionId(sessionKeyOrId: string | undefined): string | undefined {
+  const trimmed = sessionKeyOrId?.trim()
+  if (!trimmed) return undefined
+  const slash = trimmed.indexOf("/")
+  return slash >= 0 ? trimmed.slice(slash + 1).trim() || undefined : trimmed
+}
+
 /**
  * Render the four-ears request-reading instruction while the contract awaits a reading.
  *
  * Returns `undefined` outside `phase === "reading"` or for chat-only turns so the instruction
  * costs zero tokens once the reading is on record.
  */
-export function renderRequestReading(snapshot: RequestReadingSnapshot | undefined): string | undefined {
+export function renderRequestReading(
+  snapshot: RequestReadingSnapshot | undefined,
+  sessionId?: string,
+): string | undefined {
   if (!snapshot) return undefined
   if (snapshot.isChatOnly) return undefined
   if (snapshot.phase !== "reading") return undefined
 
+  const sid = bareSessionId(sessionId)
+  const recordLine = sid
+    ? `- Record with \`read_request\` using session \`${sid}\` (omit \`prompt\`; or \`rattorney request reading --session ${sid} --json '...'\`).`
+    : "- Record with `read_request` (or `rattorney request reading --session <id> --json '...'`)."
+
   return [
     "Four-ears request reading (before changing anything) — strict ear separation, NEVER copy the same info into multiple fields:",
-    "- Record with `read_request` (or `rattorney request reading --session <id> --json '...'`).",
+    recordLine,
     '- `facts` (optional): ONLY objective situation, repo/system state, decisions, or constraints — NEVER summarize what the user asks for ("Simon asks to..." belongs in `requested-action`; omit `facts` on bare commands).',
     '- `self-disclosure` (optional, human only): ONLY what the wording reveals about the speaker (values, standards, priorities, mental model) — NEVER re-list requested features as "User wants X".',
     '- `mood` (optional, human only): `[{"target","sentiment"}]` with a short attitude/feeling label (`"frustrated"`, `"emphatic"`, `"appreciative"`, `"skeptical"`) — NEVER `"neutral"` filler and NEVER action desires like `"wants X"` (refused).',
@@ -60,15 +76,17 @@ export function createRequestReadingInstruction(opts?: {
     until: "turn-end",
     when: (ctx) => Boolean(renderRequestReading(ctx.state<RequestReadingSnapshot>(namespace))),
     render: (ctx) => {
-      const text = renderRequestReading(ctx.state<RequestReadingSnapshot>(namespace))
+      const sid = bareSessionId(ctx.sessionID)
+      const text = renderRequestReading(ctx.state<RequestReadingSnapshot>(namespace), sid)
       if (!text) return undefined
+      const sessionHint = sid ? ` with session \`${sid}\` (omit \`prompt\`)` : ""
       return {
         forms: {
           full: text,
           brief:
-            'Record a four-ears reading (`read_request` / `rattorney request reading`) with ZERO cross-field copying: `facts` = objective state/decisions/constraints only (NEVER "user asks to...", omit on bare commands); `self-disclosure` = speaker values/priorities only (never a restated task list); `mood` = real attitude label (never "neutral"/"wants X"); `requests[]` = concrete `requested-action` + distinct verifiable `expected-result` + optional broader `higher-goal` / `ambiguity`; or `chat` for read-only turns.',
+            `Record a four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) with ZERO cross-field copying: \`facts\` = objective state/decisions/constraints only (NEVER "user asks to...", omit on bare commands); \`self-disclosure\` = speaker values/priorities only (never a restated task list); \`mood\` = real attitude label (never "neutral"/"wants X"); \`requests[]\` = concrete \`requested-action\` + distinct verifiable \`expected-result\` + optional broader \`higher-goal\` / \`ambiguity\`; or \`chat\` for read-only turns.`,
           nudge:
-            "Record a non-overlapping four-ears reading (`read_request` / `rattorney request reading`) before acting; keep each ear distinct and omit ungrounded optional fields.",
+            `Record a non-overlapping four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before acting; keep each ear distinct and omit ungrounded optional fields.`,
         },
         detail: "reading",
         summary: "Four-ears request reading cue (phase=reading).",

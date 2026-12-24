@@ -172,3 +172,84 @@ test("validateRegistryForSave validates attention.heartbeatInterval as a positiv
     assert.match(res.error, /heartbeatInterval/)
   }
 })
+
+test("validateRegistryForSave enforces canonical conditionalInstruction on events and trigger.when shape", () => {
+  const validForms = { full: "Run focused tests.", brief: "Run focused tests.", nudge: "Run tests." }
+
+  const badPostTool = validateRegistryForSave({
+    targets: {
+      preact: {
+        conditionalInstructions: [
+          {
+            id: "verify",
+            label: "Verify edits",
+            on: "post-tool",
+            trigger: { when: { tools: ["Edit"] }, followUpAction: "Run tests." },
+            forms: validForms,
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(badPostTool.ok, false)
+  assert.match(badPostTool.error, /post-tool/)
+  assert.match(badPostTool.error, /tool\.after/)
+
+  const badPreTool = validateRegistryForSave({
+    targets: {
+      preact: {
+        conditionalInstructions: [
+          {
+            id: "guard",
+            label: "Guard generated files",
+            on: ["pre-tool"],
+            trigger: { when: { tools: ["Edit"] }, followUpAction: "Edit src/ instead." },
+            forms: validForms,
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(badPreTool.ok, false)
+  assert.match(badPreTool.error, /pre-tool/)
+  assert.match(badPreTool.error, /tool\.before/)
+
+  const flatTrigger = validateRegistryForSave({
+    targets: {
+      preact: {
+        conditionalInstructions: [
+          {
+            id: "verify",
+            label: "Verify edits",
+            on: "tool.after",
+            trigger: { tools: ["Edit"], pathContains: ["src/"], followUpAction: "Run tests." } as unknown as {
+              when: Record<string, unknown>
+              followUpAction: string
+            },
+            forms: validForms,
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(flatTrigger.ok, false)
+  assert.match(flatTrigger.error, /trigger\.when/)
+
+  const canonical = validateRegistryForSave({
+    targets: {
+      preact: {
+        conditionalInstructions: [
+          {
+            id: "verify",
+            label: "Verify edits",
+            on: "tool.after",
+            trigger: { when: { tools: ["Edit"], pathContains: ["src/"] }, followUpAction: "Run tests." },
+            until: "turn-end",
+            forms: validForms,
+          },
+        ],
+      },
+    },
+  })
+  assert.equal(canonical.ok, true)
+})

@@ -113,11 +113,13 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
       {
         id: `${projectId}-post-edit-verify`,
         label: `Verify ${projectId} edits with focused tests`,
-        on: "post-tool",
+        on: "tool.after",
         priority: "high",
         trigger: {
-          tools: ["Edit", "Write"],
-          pathContains: [triggerPath],
+          when: {
+            tools: ["Edit", "Write"],
+            pathContains: [triggerPath],
+          },
           followUpAction: `Run focused verification (${primaryTestCmd}) and confirm it passes.`,
         },
         until: "turn-end",
@@ -189,7 +191,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "- Capture **Architecture Gotchas** (non-obvious invariants such as codegen, property-mangling maps like `mangle.json`, generated files, or runtime hooks) and the **Single-Test Loop** (exact command to run one test file or filter, plus runtime requirements) in `AGENTS.md` and the project skill.",
     "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
     "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
-    "- Every conditional instruction `trigger` requires a non-empty `followUpAction`.",
+    "- Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, `\"compaction\"`, `\"turn.ended\"`, or `\"idle\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
     "",
     "## 3. Exact Playbook Write Commands",
     "",

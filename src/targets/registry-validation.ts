@@ -10,15 +10,14 @@ import { validatePromptForms } from "../core/prompt.js"
 import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import { abilitiesOfRegistry } from "../service/focus.js"
 import type { TargetRegistry, TargetSpec } from "../targets/types.js"
+import {
+  VALID_PRIORITIES,
+  validateFormPlaybookPaths,
+  validateInstructions,
+  validateNoPlaybookPaths,
+} from "./validate-instructions.js"
 
 const VALID_COLOURS = new Set(["info", "error", "warning", "success", "accent", "base"])
-
-/** The priorities a prompt may carry: the names the attention budget knows. */
-const VALID_PRIORITIES = new Set(["critical", "high", "normal", "low"])
-
-/** Playbook-internal file paths that live in rizzstructions config, not the user's repository. */
-const PLAYBOOK_INTERNAL_PATH_PATTERN =
-  /(?:^|[\s`"'(])((?:targets|domains|general)\/[a-z0-9][a-z0-9._-]*\/(?:AGENTS|USE)\.md|(?:~|\$HOME)?\/?\.config\/rizzstructions\/[^\s`"')]+)/i
 
 /** Optional context for registry validation (used to resolve compiled rizzplay skills). */
 export interface RegistryValidationOptions {
@@ -246,38 +245,6 @@ function validateDomainNames(
 }
 
 /**
- * Check the conditional instructions of one scope.
- *
- * `idPrefix` names the project handbook the conditional instructions belong to: the project handbook id for the flat `instructions[]`, and
- * `<project handbook id>:<scope>` for the conditional instructions of a scope.
- */
-function validateInstructions(instructions: TargetSpec["conditionalInstructions"], idPrefix: string): string | undefined {
-  for (const instruction of instructions ?? []) {
-    if (!instruction.id?.trim() || !instruction.label?.trim()) {
-      return `Conditional instruction on target "${idPrefix}" requires both id and label.`
-    }
-    if (instruction.priority !== undefined && !VALID_PRIORITIES.has(instruction.priority)) {
-      return `Invalid priority "${instruction.priority}" on conditional instruction "${idPrefix}:${instruction.id}".`
-    }
-    if (instruction.cadence?.kind === "every-n" && !(Number(instruction.cadence.n) > 0)) {
-      return `The every-n cadence of conditional instruction "${idPrefix}:${instruction.id}" needs an interval above zero.`
-    }
-    if (instruction.trigger && !instruction.trigger.followUpAction?.trim()) {
-      return `The trigger of conditional instruction "${idPrefix}:${instruction.id}" requires a follow-up action.`
-    }
-    if (instruction.enabled !== false) {
-      const missing = validatePromptForms(instruction.forms)
-      if (missing.length > 0) {
-        return `Enabled conditional instruction "${idPrefix}:${instruction.id}" is missing required form(s): ${missing.join(", ")}.`
-      }
-      const pathError = validateFormPlaybookPaths(instruction.forms, `conditional instruction "${idPrefix}:${instruction.id}"`)
-      if (pathError) return pathError
-    }
-  }
-  return undefined
-}
-
-/**
  * Check the `develop` and `use` scopes of a target.
  *
  * A scope names the rules file, the skills, the conditional instructions and the MCP servers it carries; a
@@ -319,30 +286,6 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
     if (instructionError) return instructionError
   }
   return undefined
-}
-
-/** Reject playbook-internal paths inside prompt text so agents never search the repo for config files. */
-function validateNoPlaybookPaths(text: string | undefined, fieldLabel: string): string | undefined {
-  if (typeof text !== "string") return undefined
-  const match = PLAYBOOK_INTERNAL_PATH_PATTERN.exec(text)
-  if (!match) return undefined
-  return (
-    `${fieldLabel} must not reference playbook-internal path "${match[1]}"; ` +
-    "write self-contained imperatives instead (rizzstructions delivers handbook rules directly)."
-  )
-}
-
-/** Check full/brief/nudge forms of a reminder or conditional instruction for playbook-internal paths. */
-function validateFormPlaybookPaths(
-  forms: { readonly full?: string; readonly brief?: string; readonly nudge?: string } | undefined,
-  ownerLabel: string,
-): string | undefined {
-  if (!forms) return undefined
-  return (
-    validateNoPlaybookPaths(forms.full, `full form of ${ownerLabel}`) ??
-    validateNoPlaybookPaths(forms.brief, `brief form of ${ownerLabel}`) ??
-    validateNoPlaybookPaths(forms.nudge, `nudge form of ${ownerLabel}`)
-  )
 }
 
 /** Validate optional `attention` budget settings such as `heartbeatInterval`. */
