@@ -62,6 +62,8 @@ Every registry command shares the validation and write path of Studio UI and pri
 | `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--log <path>`, `--json` | Inspect recent delivery trace entries |
 | `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Live Context Mix) |
 
+From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`).
+
 ---
 
 ## Configuration Resolution
