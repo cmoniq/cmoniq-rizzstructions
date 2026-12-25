@@ -1,6 +1,7 @@
 import { readFocus } from "@cmoniq/cmoniq-ide-adapter"
 import { FOCUS_STATE_NAMESPACE, type FocusState } from "../core/focus.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
+import { hasProjectHandbook, hasUsageManual } from "../targets/registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 
 /**
@@ -72,9 +73,9 @@ export function abilitiesOfRegistry(
   if (!registry) return []
   const abilities: string[] = []
   for (const id of Object.keys(registry.domains ?? {})) abilities.push(`domain:${id}`)
-  for (const id of Object.keys(registry.targets ?? {})) {
-    abilities.push(`target:${id}`)
-    abilities.push(`use:${id}`)
+  for (const [id, spec] of Object.entries(registry.targets ?? {})) {
+    if (hasProjectHandbook(spec)) abilities.push(`target:${id}`)
+    if (hasUsageManual(spec)) abilities.push(`use:${id}`)
   }
   for (const reminder of registry.general?.reminders ?? []) abilities.push(`reminder:${reminder.id}`)
   for (const id of registry.general?.alwaysSkills ?? []) abilities.push(`skill:${id}`)

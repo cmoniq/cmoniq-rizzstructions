@@ -344,3 +344,20 @@ export function normalizeTargetScopes(spec: TargetSpec): NormalizedTargetScopes 
 
   return { develop: normalizedDevelop, use: normalizedUse }
 }
+
+/** Whether a scope has something to deliver: a rule, a skill, a conditional instruction or an MCP server. */
+function deliversSomething(scope: NormalizedTargetScope | undefined): boolean {
+  if (!scope) return false
+  const { rules, skills, conditionalInstructions, mcpServers } = scope
+  return Boolean(rules) || skills.length + conditionalInstructions.length + mcpServers.length > 0
+}
+
+/** Whether a project has a handbook to deliver. */
+export function hasProjectHandbook(spec: TargetSpec): boolean {
+  return deliversSomething(normalizeTargetScopes(spec).develop)
+}
+
+/** Whether a project has a usage manual to deliver. */
+export function hasUsageManual(spec: TargetSpec): boolean {
+  return deliversSomething(normalizeTargetScopes(spec).use)
+}

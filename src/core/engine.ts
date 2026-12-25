@@ -19,7 +19,6 @@ import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
 import {
   PROMPT_PRIORITY_WEIGHTS,
-  PromptFormValidationError,
   eventList,
   matchesEnvFilter,
   promptFormLengths,
@@ -309,6 +308,10 @@ export class RizzstructionsEngine {
           }
         }
       } catch (err) {
+        // A text that cannot be built is left out and named in the trace; the other prompts still
+        // speak (SRQ-RIZ-037, SRQ-RIZ-044). A prompt that never spoke has no window yet, so its
+        // first word is the full form once its text is there.
+        if (led.fires === 0) led.active = false
         this.recordTrace({
           at: now,
           sessionID,
@@ -318,7 +321,6 @@ export class RizzstructionsEngine {
           action: "error",
           reason: err instanceof Error ? err.message : String(err),
         })
-        if (err instanceof PromptFormValidationError) throw err
       }
     }
 

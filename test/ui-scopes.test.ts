@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import vm from "node:vm"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
-import { SCOPED_REGISTRY } from "./ui-registry-double.js"
+import { SCOPED_REGISTRY, skillEntriesOf } from "./ui-registry-double.js"
 
 test("the studio saves a target with both scopes atomically and keeps the CSRF gate", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-scopes-"))
@@ -32,6 +32,7 @@ test("the studio saves a target with both scopes atomically and keeps the CSRF g
     // A save with the token writes both scopes and leaves no temporary file behind.
     const edited: TargetRegistry = {
       ...SCOPED_REGISTRY,
+      skills: { ...SCOPED_REGISTRY.skills, ...skillEntriesOf("new-skill", "moved-skill") },
       targets: {
         ...SCOPED_REGISTRY.targets,
         marvin: {

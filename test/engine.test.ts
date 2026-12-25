@@ -371,7 +371,8 @@ test("SRQ-RIZ-044: missing forms or unknown form requests fail loudly with no si
     PromptFormValidationError,
   )
 
-  // A dynamic render() returning incomplete forms throws loudly on evaluation too.
+  // A dynamic render() returning incomplete forms is refused on evaluation too: the trace names the
+  // prompt and the form it lacks, nothing of it is delivered, and the other prompts still speak.
   engine.register({
     id: "incomplete-dynamic",
     owner: "test",
@@ -379,12 +380,12 @@ test("SRQ-RIZ-044: missing forms or unknown form requests fail loudly with no si
     on: "prompt",
     render: () => ({ forms: { full: "only full", brief: "only brief" } as any }),
   })
-  const { sink } = transcriptSink()
-  await assert.rejects(
-    () => engine.evaluate("s1", "prompt", {}, sink),
-    (err: unknown) =>
-      err instanceof PromptFormValidationError &&
-      /incomplete-dynamic/.test(err.message) &&
-      /nudge/.test(err.message),
-  )
+  engine.register({ id: "complete", owner: "test", label: "complete", on: "prompt", forms: { full: "F", brief: "B", nudge: "N" } })
+  const { sink, texts } = transcriptSink()
+  const delivered = await engine.evaluate("s1", "prompt", {}, sink)
+  assert.deepEqual(delivered.map(({ ruleId }) => ruleId), ["complete"])
+  assert.deepEqual(texts, ["F"])
+  const refusal = engine.getTrace("s1").find(({ ruleId }) => ruleId === "incomplete-dynamic")
+  assert.equal(refusal?.action, "error")
+  assert.match(refusal?.reason ?? "", /"incomplete-dynamic" is missing required form\(s\): nudge/)
 })

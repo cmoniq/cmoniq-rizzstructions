@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
+import { skillEntriesOf } from "./ui-registry-double.js"
 
 /**
  * The view-only mode of the studio.
@@ -15,6 +16,7 @@ import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.j
  */
 
 const REGISTRY: TargetRegistry = {
+  skills: skillEntriesOf("follow-simons-conventions"),
   general: {
     alwaysSkills: ["follow-simons-conventions"],
     reminders: [{ id: "precise", title: "PRECISE CHANGES", enabled: true, forms: { full: "Long precise rule.", brief: "Long precise rule.", nudge: "Short precise." } }],

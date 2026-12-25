@@ -5,6 +5,7 @@ import { normalizeAttentionBudget } from "../skills/registry.js"
 import {
   resolveSessionSkills,
   triggeredGeneralSkills,
+  type RefusedSkill,
   type SessionSkillContext,
   type SessionSkillStep,
 } from "../skills/session.js"
@@ -27,6 +28,8 @@ import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./
 export interface ServiceSkills {
   /** The skills that belong to the session. */
   readonly skills: readonly SessionSkill[]
+  /** The skills the session has to go without, because their text is incomplete. */
+  readonly refused: readonly RefusedSkill[]
   /** The budget the forms of the skills are paced by. */
   readonly budget: ReturnType<typeof normalizeAttentionBudget>
   /** The work of the moment, as the triggers of the skills answer to it. */
@@ -89,7 +92,7 @@ export function resolveServiceSkills(
 ): ServiceSkills {
   const budget = normalizeAttentionBudget(registry?.attention)
   const work = workOfFacts(request.overrides)
-  if (!registry) return { skills: [], budget, work, joined: [...joined] }
+  if (!registry) return { skills: [], refused: [], budget, work, joined: [...joined] }
 
   for (const id of triggeredGeneralSkills(registry, work)) joined.add(id)
 
@@ -115,8 +118,8 @@ export function resolveServiceSkills(
     joined: [...joined],
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
-  const { skills } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected), budget, context)
-  return { skills, budget, work, joined: [...joined] }
+  const { skills, refused } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected), budget, context)
+  return { skills, refused, budget, work, joined: [...joined] }
 }
 
 /** Format the withdrawals and deliveries produced by one skill scheduler step. */

@@ -8,6 +8,7 @@ import {
   type ScheduledSkillDelivery,
   type SkillScheduleState,
 } from "./scheduler.js"
+import { PromptFormValidationError } from "../core/prompt.js"
 import { declaredScopes } from "./declared-scopes.js"
 import type { AttentionBudget, SessionSkill, SkillScope } from "./types.js"
 import { matchesSkillTrigger, type SkillWork } from "./triggers.js"
@@ -21,9 +22,18 @@ export interface SessionSkillScope {
   readonly scope: SkillScope
 }
 
+/** A skill that belongs to a session and lacks one of its three forms. */
+export interface RefusedSkill {
+  readonly id: string
+  /** Which forms the skill lacks. */
+  readonly cause: string
+}
+
 /** The skills of a session, with the scopes that brought them in. */
 export interface SessionSkills {
   readonly skills: readonly SessionSkill[]
+  /** The skills the session has to go without, because their text is incomplete. */
+  readonly refused: readonly RefusedSkill[]
   readonly scopes: readonly SessionSkillScope[]
 }
 
@@ -162,7 +172,8 @@ export function readSessionSkillBody(
 /**
  * The skills of a session, with the texts the scheduler paces.
  *
- * A skill whose body cannot be found is left out: there is nothing to inject.
+ * A skill whose body cannot be found is left out: there is nothing to inject. A skill that lacks
+ * its brief or its nudge is refused by name, and the other skills stay (SRQ-RIZ-044).
  */
 export function resolveSessionSkills(
   configDir: string,
@@ -174,12 +185,18 @@ export function resolveSessionSkills(
   const settings = normalizeAttentionBudget(registry.attention)
   const wanted = sessionSkillScopes(registry, scopes, context)
   const skills: SessionSkill[] = []
+  const refused: RefusedSkill[] = []
   for (const entry of wanted) {
     const body = readSessionSkillBody(configDir, entry.id, entry.scope)
     if (!body) continue
-    skills.push(resolveSessionSkill(entry.id, registry.skills?.[entry.id], body, budget ?? settings))
+    try {
+      skills.push(resolveSessionSkill(entry.id, registry.skills?.[entry.id], body, budget ?? settings))
+    } catch (error) {
+      if (!(error instanceof PromptFormValidationError)) throw error
+      refused.push({ id: entry.id, cause: error.message })
+    }
   }
-  return { skills, scopes: wanted }
+  return { skills, refused, scopes: wanted }
 }
 
 /** One step of the scheduler of a session, with the skills that left. */

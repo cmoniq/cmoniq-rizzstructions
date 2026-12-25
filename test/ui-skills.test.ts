@@ -272,6 +272,32 @@ test("the registry of the skills is checked before it is saved", () => {
   assert.equal(broken({ "a-skill": { priority: "high", brief: "b", nudge: "n", triggers: [{ tools: ["edit"] }] } }), undefined)
 })
 
+test("SRQ-RIZ-044: a registry whose scope names a skill without an entry is refused, whatever the scope", () => {
+  const skills = ["a-skill"]
+  for (const [place, registry] of [
+    ["the general layer", { general: { alwaysSkills: skills } }],
+    ["the general layer", { general: { skills } }],
+    ['the develop scope of the project handbook "shop"', { targets: { shop: { skills } } }],
+    ['the develop scope of the project handbook "shop"', { targets: { shop: { scopes: { develop: { skills } } } } }],
+    ['the use scope of the project handbook "shop"', { targets: { shop: { scopes: { use: { skills } } } } }],
+    ['the domain "testing"', { domains: { testing: { skills } } }],
+  ] as const) {
+    const refused = validateRegistryForSave(registry)
+    const error = refused.ok ? "" : refused.error
+    assert.ok(error.includes('"a-skill"') && error.includes(place), `the refusal names the skill and ${place}: ${error}`)
+    assert.match(error, /brief.*nudge/, "the refusal names the forms that are missing")
+    const complete = { ...registry, skills: { "a-skill": { brief: "b", nudge: "n" } } }
+    assert.equal(validateRegistryForSave(complete).ok, true, `${place} with the entry`)
+    // A skill of a compiled rizzplay has its three forms in the deck.
+    assert.equal(validateRegistryForSave(registry, { rizzplaySkills: skills }).ok, true, `${place} with a skill of a rizzplay`)
+  }
+  // The names of the skills are a list: anything else is refused before the names are read.
+  for (const broken of [{ general: { alwaysSkills: {} } }, { general: { skills: "a-skill" } }, { targets: { shop: { skills: {} } } }]) {
+    const refused = validateRegistryForSave(broken)
+    assert.match(refused.ok ? "" : refused.error, /must be an array/, JSON.stringify(broken))
+  }
+})
+
 test("the page carries the tab of the skills and the code that manages them", async () => {
   const dir = makeConfigDir()
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })

@@ -102,7 +102,8 @@ function checkPlaybook(configDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
       name: "playbook",
       ok: false,
       detail: `the targets.json in ${configDir} is not a valid registry: ${validation.error}`,
-      remediation: `rizzstructions init --yes --dir ${configDir} --force`,
+      // A gap is repaired by hand: a forced init would replace the whole playbook by the starter one.
+      remediation: `rizzstructions validate --config ${configDir}`,
     }
   }
   return { name: "playbook", ok: true, detail: `the playbook of ${configDir} is valid` }

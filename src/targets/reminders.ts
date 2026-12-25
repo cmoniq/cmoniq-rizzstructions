@@ -1,5 +1,5 @@
 import { focusAllowsScope } from "../core/focus.js"
-import { resolvePromptForms, type PromptPriority } from "../core/prompt.js"
+import { formsOrRefusal, resolvePromptForms, type PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import type { GeneralReminderSpec, TargetRegistry } from "./types.js"
 
@@ -12,8 +12,8 @@ export const REMINDER_PRIORITY: PromptPriority = "high"
 /**
  * The reminders of the registry that hold in every session.
  *
- * Every enabled reminder is returned so missing forms fail loudly during compilation
- * instead of being dropped silently.
+ * Every enabled reminder is returned, the incomplete ones too: the engine refuses them by name
+ * instead of nobody hearing of the gap.
  */
 export function activeGeneralReminders(registry: TargetRegistry): GeneralReminderSpec[] {
   return (registry.general?.reminders ?? []).filter((reminder) => reminder.enabled !== false)
@@ -38,23 +38,23 @@ export function compileGeneralReminderPrompts(
   opts?: { owner?: string; priority?: PromptPriority },
 ): ConditionalInstruction[] {
   const owner = opts?.owner ?? REMINDER_OWNER
-  return activeGeneralReminders(registry).map((reminder) => {
-    const forms = resolvePromptForms(reminder.forms, `reminder:${reminder.id}`)
-    return {
-      id: `reminder:${reminder.id}`,
-      owner,
-      scope: "general",
-      label: reminder.title,
-      purpose: "An instruction that holds in every session.",
-      on: ["prompt", "tool.after", "compaction"],
-      forms: {
+  return activeGeneralReminders(registry).map((reminder) => ({
+    id: `reminder:${reminder.id}`,
+    owner,
+    scope: "general",
+    label: reminder.title,
+    purpose: "An instruction that holds in every session.",
+    on: ["prompt", "tool.after", "compaction"],
+    ...formsOrRefusal(() => {
+      const forms = resolvePromptForms(reminder.forms, `reminder:${reminder.id}`)
+      return {
         full: formatReminder(reminder.title, forms.full),
         brief: formatReminder(reminder.title, forms.brief),
         nudge: formatReminder(reminder.title, forms.nudge),
-      },
-      when: (ctx) => focusAllowsScope(ctx, `reminder:${reminder.id}`),
-      priority: reminder.priority ?? opts?.priority ?? REMINDER_PRIORITY,
-      cadence: { kind: "budgeted" },
-    }
-  })
+      }
+    }),
+    when: (ctx) => focusAllowsScope(ctx, `reminder:${reminder.id}`),
+    priority: reminder.priority ?? opts?.priority ?? REMINDER_PRIORITY,
+    cadence: { kind: "budgeted" },
+  }))
 }

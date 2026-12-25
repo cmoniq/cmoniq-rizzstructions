@@ -239,6 +239,28 @@ test("doctor reports every check of the installation with the way out of a missi
   }
 })
 
+test("doctor names a gap of the playbook and never advises to replace the playbook for it", () => {
+  const box = sandbox()
+  try {
+    const init = run(box, ["init", "--yes", "--ide", "none", "--json"])
+    const { playbookDir } = JSON.parse(init.stdout) as { playbookDir: string }
+    const path = join(playbookDir, "targets.json")
+    const registry = JSON.parse(readFileSync(path, "utf8")) as { general?: Record<string, unknown> }
+    registry.general = { ...registry.general, skills: ["a-skill-without-an-entry"] }
+    writeFileSync(path, JSON.stringify(registry), "utf8")
+
+    const answer = run(box, ["doctor", "--json"])
+    const { checks } = JSON.parse(answer.stdout) as { checks: { name: string; ok: boolean; detail: string; remediation?: string }[] }
+    const playbook = checks.find((check) => check.name === "playbook")
+    assert.equal(playbook?.ok, false)
+    assert.match(playbook?.detail ?? "", /a-skill-without-an-entry/)
+    assert.match(playbook?.remediation ?? "", /^rizzstructions validate/)
+    assert.doesNotMatch(playbook?.remediation ?? "", /--force/)
+  } finally {
+    box.cleanup()
+  }
+})
+
 test("doctor prints every check once without duplicating results on stderr", () => {
   const box = sandbox()
   try {

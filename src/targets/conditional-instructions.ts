@@ -1,4 +1,5 @@
 import {
+  formsOrRefusal,
   matchesEnvFilter,
   resolvePromptForms,
   selectPromptForm,
@@ -26,13 +27,13 @@ export function promptText(spec: TargetInstructionSpec, form: PromptFormKind): s
   return `${text}\n\n**Follow-up action:** ${action}`
 }
 
-/** The forms of a conditional instruction of the registry. */
-function promptForms(spec: TargetInstructionSpec) {
-  return {
+/** The text of a conditional instruction of the registry: its three forms, or the refusal of an incomplete one. */
+function textOf(spec: TargetInstructionSpec) {
+  return formsOrRefusal(() => ({
     full: promptText(spec, "full"),
     brief: promptText(spec, "brief"),
     nudge: promptText(spec, "nudge"),
-  }
+  }))
 }
 
 /** The snapshot a general conditional instruction is matched against when no project handbook is worked on. */
@@ -74,7 +75,7 @@ export function compileTargetInstructions(
       purpose: instructionSpec.purpose ?? "General conditional instruction.",
       surface: instructionSpec.surface ?? "sidebar",
       on: instructionSpec.on,
-      forms: promptForms(instructionSpec),
+      ...textOf(instructionSpec),
       priority: instructionSpec.priority ?? DEFAULT_INSTRUCTION_PRIORITY,
       cadence: instructionSpec.cadence ?? { kind: "budgeted" },
       trigger: instructionSpec.trigger,
@@ -104,7 +105,7 @@ export function compileTargetInstructions(
         purpose: instructionSpec.purpose ?? `Conditional instruction of the project handbook ${targetId}.`,
         surface: instructionSpec.surface ?? "sidebar",
         on: instructionSpec.on,
-        forms: promptForms(instructionSpec),
+        ...textOf(instructionSpec),
         priority: instructionSpec.priority ?? DEFAULT_INSTRUCTION_PRIORITY,
         cadence: instructionSpec.cadence ?? { kind: "budgeted" },
         trigger: instructionSpec.trigger,
@@ -125,7 +126,7 @@ export function compileTargetInstructions(
         purpose: instructionSpec.purpose ?? `Conditional instruction of the usage manual of ${targetId}.`,
         surface: instructionSpec.surface ?? "sidebar",
         on: instructionSpec.on,
-        forms: promptForms(instructionSpec),
+        ...textOf(instructionSpec),
         priority: instructionSpec.priority ?? DEFAULT_INSTRUCTION_PRIORITY,
         cadence: instructionSpec.cadence ?? { kind: "budgeted" },
         trigger: instructionSpec.trigger,
@@ -148,7 +149,7 @@ export function compileTargetInstructions(
         purpose: instructionSpec.purpose ?? `Conditional instruction of the craft domain ${domainId}.`,
         surface: instructionSpec.surface ?? "sidebar",
         on: instructionSpec.on,
-        forms: promptForms(instructionSpec),
+        ...textOf(instructionSpec),
         priority: instructionSpec.priority ?? DEFAULT_INSTRUCTION_PRIORITY,
         cadence: instructionSpec.cadence ?? { kind: "budgeted" },
         trigger: instructionSpec.trigger,

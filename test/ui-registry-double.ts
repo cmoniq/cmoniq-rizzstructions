@@ -7,7 +7,13 @@
 
 import type { TargetRegistry } from "../src/index.js"
 
+/** The entries of skills with a brief and a nudge: a scope may only name a skill that has one. */
+export function skillEntriesOf(...ids: readonly string[]): NonNullable<TargetRegistry["skills"]> {
+  return Object.fromEntries(ids.map((id) => [id, { brief: `Follow ${id}.`, nudge: `${id}.` }]))
+}
+
 export const BASE_REGISTRY: TargetRegistry = {
+  skills: skillEntriesOf("follow-simons-conventions"),
   general: {
     alwaysSkills: ["follow-simons-conventions"],
     reminders: [
@@ -25,6 +31,7 @@ export const BASE_REGISTRY: TargetRegistry = {
 }
 
 export const SCOPED_REGISTRY: TargetRegistry = {
+  skills: skillEntriesOf("follow-simons-conventions", "marvin-requirements", "communicate-with-marvin", "use-rattorney", "legacy-skill"),
   general: { alwaysSkills: ["follow-simons-conventions"] },
   targets: {
     marvin: {
@@ -70,6 +77,7 @@ export const SCOPED_REGISTRY: TargetRegistry = {
 
 /** A registry that carries a domain and a project handbook that brings it along. Proves TST-RIZ-002, TST-RIZ-008, TST-RIZ-024, TST-RIZ-025 — the system requirements whose proof this suite carries. */
 export const DOMAIN_REGISTRY: TargetRegistry = {
+  skills: skillEntriesOf("follow-simons-conventions", "design-craft"),
   general: { alwaysSkills: ["follow-simons-conventions"] },
   domains: {
     "web-design": {

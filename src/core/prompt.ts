@@ -179,6 +179,27 @@ export function resolvePromptForms(
 }
 
 /**
+ * The forms of a prompt of the registry, or a refusal that waits until the prompt is due.
+ *
+ * One incomplete text must not keep the complete ones from the sessions, so it does not stop the
+ * compilation of the registry: the prompt keeps its place, and the engine refuses it in the
+ * sessions it belongs to (SRQ-RIZ-037, SRQ-RIZ-044).
+ */
+export function formsOrRefusal(
+  build: () => PromptForms,
+): { readonly forms: PromptForms } | { readonly render: () => never } {
+  try {
+    return { forms: build() }
+  } catch (refusal) {
+    return {
+      render: () => {
+        throw refusal
+      },
+    }
+  }
+}
+
+/**
  * Select a single form from a prompt's validated forms, throwing loudly on unknown form names.
  *
  * Guards against silent undefined lookups or misspelled form names at call sites.

@@ -177,7 +177,8 @@ export interface ServiceDelivery {
  * The reasons are the errors where they happen: the service was not reachable, a publisher
  * reported a failure as the state of its namespace, the program cannot carry the delivery out,
  * the program cannot take an instruction back (the transcript of Claude Code keeps what was
- * said), or the machine has no model to ask (the identification of the work stayed open).
+ * said), the machine has no model to ask (the identification of the work stayed open), or the
+ * text of the instruction was refused because it lacks a form or cannot be built.
  * A missing instruction is never found by comparing the deliveries with a list.
  */
 export type MissingReason =
@@ -187,6 +188,7 @@ export type MissingReason =
   | "transcript-unavailable"
   | "not-removable"
   | "model-unavailable"
+  | "text-refused"
 
 /** One instruction that did not reach the agent, and why. */
 export interface ServiceMissing {

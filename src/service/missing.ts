@@ -1,3 +1,5 @@
+import type { TraceEntry } from "../core/types.js"
+import type { RefusedSkill } from "../skills/session.js"
 import type { ServiceMissing } from "./protocol.js"
 
 /**
@@ -10,6 +12,41 @@ export const MISSING_SERVICE_DETAIL =
   "The rizzstructions service of this machine is not reachable. The conditional instructions of the registry " +
   "were used; the instructions that depend on the state of the session (the request contract, the project handbook) " +
   "are missing until the service answers."
+
+/** A refused text costs a session this one instruction: the report names the gap and the way out. */
+function refusedText(id: string, owner: string, cause: string): ServiceMissing & { readonly id: string } {
+  const detail =
+    `REFUSED: the instruction "${id}" is left out of this session; every other instruction arrives.\n` +
+    `  The cause was: ${cause}\n` +
+    "  The way out: rizzstructions validate"
+  return { id, owner, reason: "text-refused", detail }
+}
+
+/**
+ * The instructions of one event that did not reach the agent (SRQ-RIZ-037).
+ *
+ * The same gap shows in every event that needs the instruction, and a session hears of it once:
+ * `reported` holds the ids it was told about.
+ */
+export function undeliveredInstructions(
+  trace: readonly TraceEntry[],
+  refusedSkills: readonly RefusedSkill[],
+  reported: Set<string>,
+): ServiceMissing[] {
+  const undelivered = refusedSkills.map(({ id, cause }) => refusedText(`skill:${id}`, "skills", cause))
+  for (const { action, reason = "", ruleId: id, owner } of trace) {
+    if (action === "error") undelivered.push(refusedText(id, owner, reason))
+    if (action === "skipped" && reason === "transcript-unavailable") {
+      const detail = `the program cannot carry the instruction "${id}" into the transcript of the session`
+      undelivered.push({ id, owner, reason: "transcript-unavailable", detail })
+    }
+  }
+  return undelivered.filter(({ id }) => {
+    const isNew = !reported.has(id)
+    reported.add(id)
+    return isNew
+  })
+}
 
 /** The text of the missing instructions: what the agent does not get, and why. */
 export function renderMissingReports(missing: readonly ServiceMissing[]): string {

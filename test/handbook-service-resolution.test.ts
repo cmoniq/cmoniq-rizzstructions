@@ -508,6 +508,26 @@ test("the first focus takes out the project that no changed file selected, and t
     assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["sample-workbench"], out: [] })
   }))
 
+test("the project stays when the focus changes, until a file of another project changes", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-next-focus")
+    const focusOn = (ability: string, change?: { at: string; paths: string[] }) =>
+      session.contract({ ...focusedContract(change), focus: { abilities: [ability] } })
+    const boardChange = { at: at(1), paths: [join(fx.nestedBoardDir, "docker-compose.yml")] }
+    await focusOn("domain:testing", boardChange)
+    assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["board"])
+
+    // The next focus starts without a change of its own, whether the contract still names the last one or none.
+    for (const lastChange of [boardChange, undefined]) {
+      await focusOn("domain:writing", lastChange)
+      assert.deepEqual(await session.at("prompt", { prompt: WORDS_OF_MARVIN }), { in: [], out: [] })
+      assert.deepEqual(await session.names({ tool: "bash", command: "ls" }), ["board"])
+    }
+
+    await focusOn("domain:writing", { at: at(2), paths: [join(fx.nestedBoardDir, "docs", "outside.md"), join(fx.workbenchDir, "README.md")] })
+    assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["sample-workbench"], out: ["board"] })
+  }))
+
 test("a program that has not heard of the last change cannot bring the earlier project back", () =>
   withWorkspace(async (fx) => {
     for (const contractOf of [focusedContract, (change: { at: string; paths: string[] }) => ({ ...focusedContract(change), focus: undefined })]) {

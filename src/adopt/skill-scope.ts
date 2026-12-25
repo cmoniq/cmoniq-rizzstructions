@@ -166,11 +166,35 @@ export function registryWithSkill(
           scopes: { ...spec?.scopes, develop: { ...develop, skills: [...(develop.skills ?? []), id] } },
         }
       : { ...spec, skills: [...(spec?.skills ?? []), id] }
-    return { ...registry, targets: { ...registry.targets, [owner]: target } }
+    return { ...registry, skills, targets: { ...registry.targets, [owner]: target } }
   }
   return {
     ...registry,
     skills,
     general: { ...registry.general, skills: [...(registry.general?.skills ?? []), id] },
+  }
+}
+
+/** The registry without the skill: neither an entry nor a scope names it any more. */
+export function registryWithoutSkill(registry: TargetRegistry, id: string): TargetRegistry {
+  const others = (named: readonly string[]): string[] => named.filter((skill) => skill !== id)
+  const without = <T extends { readonly skills?: readonly string[] }>(owner: T): T =>
+    owner.skills ? { ...owner, skills: others(owner.skills) } : owner
+  const inEach = <T>(owners: Readonly<Record<string, T>>, change: (owner: T) => T): Record<string, T> =>
+    Object.fromEntries(Object.entries(owners).map(([name, owner]) => [name, change(owner)]))
+
+  const { general, targets, domains, skills } = registry
+  const { alwaysSkills } = general ?? {}
+  return {
+    ...registry,
+    ...(general && { general: { ...without(general), ...(alwaysSkills && { alwaysSkills: others(alwaysSkills) }) } }),
+    ...(targets && {
+      targets: inEach(targets, (target) => ({
+        ...without(target),
+        ...(target.scopes && { scopes: inEach({ ...target.scopes }, without) }),
+      })),
+    }),
+    ...(domains && { domains: inEach(domains, without) }),
+    ...(skills && { skills: Object.fromEntries(Object.entries(skills).filter(([known]) => known !== id)) }),
   }
 }

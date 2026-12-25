@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
 
@@ -206,6 +206,41 @@ test("the command line writes the body of a skill and the entry of the registry"
   assert.equal(removed.status, 0, removed.stderr)
   assert.equal(onDisk(dir).skills?.["my-skill"], undefined)
   assert.equal(existsSync(body), false, "the body of the skill stays")
+})
+
+test("removing a skill takes it out of every scope, so that the playbook stays valid", () => {
+  const skills = ["my-skill", "other-skill"]
+  const entry = { brief: "b", nudge: "n" }
+  const dir = configDir({
+    general: { alwaysSkills: skills, skills },
+    targets: { board: { skills }, shop: { scopes: { develop: { skills }, use: { skills } } } },
+    domains: { testing: { skills } },
+    skills: { "my-skill": entry, "other-skill": entry },
+  })
+  const removed = run(["skill", "remove", "my-skill", "--config", dir])
+  assert.equal(removed.status, 0, removed.stderr)
+
+  const left = ["other-skill"]
+  assert.deepEqual(onDisk(dir), {
+    general: { alwaysSkills: left, skills: left },
+    targets: { board: { skills: left }, shop: { scopes: { develop: { skills: left }, use: { skills: left } } } },
+    domains: { testing: { skills: left } },
+    skills: { "other-skill": entry },
+  })
+  assert.equal(run(["validate", "--config", dir]).status, 0)
+})
+
+test("a skill that cannot be removed keeps its body", () => {
+  const dir = configDir({ skills: { "my-skill": { brief: "b", nudge: "n" } }, focusProfiles: { mine: ["skill:my-skill"] } })
+  const body = join(dir, "general", "skills", "my-skill", "SKILL.md")
+  mkdirSync(dirname(body), { recursive: true })
+  writeFileSync(body, "---\nname: my-skill\ndescription: mine\n---\nThe body.\n", "utf8")
+
+  const refused = run(["skill", "remove", "my-skill", "--config", dir])
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /focus profile "mine"/)
+  assert.ok(existsSync(body), "the body went although the skill stays")
+  assert.ok(onDisk(dir).skills?.["my-skill"])
 })
 
 test("the command line validates the registry of a config dir and a file", () => {

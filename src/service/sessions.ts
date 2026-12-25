@@ -30,6 +30,7 @@ import { SessionHandbookResolver } from "./handbook-resolution.js"
 import { identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
 import { identifiedSnapshot, mergeScopeHandbooks, refreshScopeDomains } from "./scope.js"
 import { RuleCache } from "./rule-cache.js"
+import { undeliveredInstructions } from "./missing.js"
 import { publishedFailures } from "./published-failures.js"
 import { registryDeliveries } from "./registry-deliveries.js"
 import { openEventOutcomes } from "./event-outcome.js"
@@ -313,17 +314,7 @@ export class ServiceSessions {
 
     const trace = engine.getTrace(key)
     const fresh = trace.length >= before ? trace.slice(before) : trace
-    for (const entry of fresh) {
-      if (entry.action !== "skipped" || entry.reason !== "transcript-unavailable") continue
-      if (reported.has(entry.ruleId)) continue
-      reported.add(entry.ruleId)
-      missing.push({
-        id: entry.ruleId,
-        owner: entry.owner,
-        reason: "transcript-unavailable",
-        detail: `the program cannot carry the instruction "${entry.ruleId}" into the transcript of the session`,
-      })
-    }
+    missing.push(...undeliveredInstructions(fresh, resolved.refused, reported))
 
     const deleted = effectiveRequest.moments.includes("session-deleted")
     const shouldStepSkills = effectiveRequest.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment)) || deleted

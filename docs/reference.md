@@ -38,11 +38,11 @@ Every registry command shares the validation and write path of Studio UI and pri
 
 | Command | Flags | Description |
 | :--- | :--- | :--- |
-| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json` and referenced rule/skill files |
+| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json`: its shape, and that every text has its three forms - also every skill that a handbook, a usage manual, a craft domain or the general layer names |
 | `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model and print exact playbook write and verification commands |
 | `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
 | `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
-| `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies |
+| `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies (`remove` also takes the skill out of every scope that names it) |
 | `rizzstructions targets list\|test\|describe\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage project handbooks and dry-run routing (`test`) |
 | `rizzstructions adopt <path-to-SKILL.md>` | `--domain <id>`, `--target <id>`, `--brief <text>`, `--nudge <text>`, `--priority low\|normal\|high\|critical`, `--trigger <json>`, `--remove-native`, `--json` | Import a native `SKILL.md` into the playbook |
 | `rizzstructions adopt <tool>` | `--json` | Delegate a Cmoniq tool's skills to `rizzstructions` via its compiled `rizzplay` |
@@ -83,6 +83,8 @@ Every reminder, rule file, skill, and conditional instruction shares three forms
 - **`brief`** — compact mid-session reminder and lean post-compaction recovery.
 - **`nudge`** — single-line hint when attention budget is tight.
 
+A text that lacks one of its forms is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete.
+
 Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
 - **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`), downward cascade charging so stronger forms reset weaker form accounts, and configurable drift-heartbeat cadence (`attention.heartbeatInterval`, default `12` tool calls).
 - **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
@@ -94,13 +96,15 @@ Triggered prompts stay dormant until their `trigger` matches (carrying a `follow
 ## 3-Layer Target Identification & Scopes
 
 1. **Layer 0 (Explicit Pin):** `target <name>` or `develop <name>` in a user prompt (`confidence: 1.0`).
-2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing changed files (edited, or written by a shell command), explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads. A changed file is matched by its repository and its path alone. While a session has a focus, only its changed files count.
+2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing changed files (edited, or written by a shell command), explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads. A changed file is matched by its repository and its path alone. While a session has a focus, only its changed files count, and the project stays when the focus changes.
 3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is undecided and the session has no focus; always fails open to deterministic layers on error.
 
 Each target supports two scopes plus cross-cutting craft domains:
 - **`develop`:** At most one active project handbook being worked on.
-- **`use`:** Zero or more usage manuals loaded alongside `develop` only when explicitly requested (`use <id>`) or matched by `scopes.use.match`.
+- **`use`:** Zero or more usage manuals loaded alongside `develop` only when explicitly requested (`use <id>`), named by the focus (`use:<id>`) or matched by `scopes.use.match`.
 - **`domains`:** Cross-project craft domains (0..N active per session) and named `focusProfiles` validated against registered abilities and compiled `rizzplay` skills.
+
+A focus can name a scope of a project only when the scope has something to deliver - rules, a skill, a conditional instruction or an MCP server: `target:<id>` stands for the `develop` scope, `use:<id>` for the `use` scope.
 
 ---
 

@@ -11,6 +11,8 @@ import {
 import type { TargetRegistry } from "../src/targets/types.js"
 import { validateRegistryForSave } from "../src/targets/registry-validation.js"
 import { publishAbilityCatalog } from "../src/service/ability-catalog.js"
+import { abilitiesOfRegistry } from "../src/service/focus.js"
+import { skillEntriesOf } from "./ui-registry-double.js"
 
 /** The state directory of a test that must not touch the state of the machine. */
 function stateDir(): string {
@@ -57,7 +59,7 @@ test("rizzstructions publishes the abilities of the registry", () => {
   } as NodeJS.ProcessEnv
   const registry = {
     domains: { "general-development": { skills: ["skill-in-domain"] } },
-    targets: { portal: {} },
+    targets: { portal: { rules: "targets/portal/AGENTS.md" } },
     general: { alwaysSkills: ["skill-always"], skills: ["skill-general"], reminders: [{ id: "reminder-one" }] },
     skills: { "skill-flat": {} },
   } as unknown as TargetRegistry
@@ -73,7 +75,47 @@ test("rizzstructions publishes the abilities of the registry", () => {
   assert.ok(abilities?.includes("skill:skill-flat"))
   assert.ok(abilities?.includes("reminder:reminder-one"))
   assert.ok(abilities?.includes("target:portal"))
-  assert.ok(abilities?.includes("use:portal"))
+  assert.equal(abilities?.includes("use:portal"), false, "the portal has no usage manual")
+})
+
+test("the catalog offers the name of a project only when the project has a handbook to deliver", () => {
+  const withHandbook = {
+    "by-rules": { scopes: { develop: { rules: "targets/by-rules/AGENTS.md" } } },
+    "by-skill": { scopes: { develop: { skills: ["release-shop"] } } },
+    "by-instruction": { scopes: { develop: { conditionalInstructions: [{ id: "after-edit" }] } } },
+    "by-server": { scopes: { develop: { mcpServers: [{ name: "shop-db" }] } } },
+    "without-scopes": { rules: "targets/without-scopes/AGENTS.md" },
+  }
+  const withoutHandbook = {
+    "usage-manual": { scopes: { use: { rules: "targets/usage-manual/USE.md", skills: ["ask-shop"] } } },
+    "match-hints": { scopes: { develop: { skills: [], match: { keywords: ["log format"] } } } },
+    empty: {},
+  }
+  const registry = { targets: { ...withHandbook, ...withoutHandbook } } as unknown as TargetRegistry
+  assert.deepEqual(
+    abilitiesOfRegistry(registry).filter((ability) => ability.startsWith("target:")),
+    Object.keys(withHandbook).map((id) => `target:${id}`),
+  )
+})
+
+test("SRQ-RIZ-076: the catalog offers the usage manual of a project only when the manual has something to deliver", () => {
+  const withManual = {
+    "by-rules": { scopes: { use: { rules: "targets/by-rules/USE.md" } } },
+    "by-skill": { scopes: { use: { skills: ["ask-shop"] } } },
+    "by-instruction": { scopes: { use: { conditionalInstructions: [{ id: "before-call" }] } } },
+    "by-server": { scopes: { use: { mcpServers: [{ name: "shop-db" }] } } },
+  }
+  const withoutManual = {
+    "handbook-only": { scopes: { develop: { rules: "targets/handbook-only/AGENTS.md", skills: ["release-shop"] } } },
+    "without-scopes": { rules: "targets/without-scopes/AGENTS.md", skills: ["release-shop"], mcpServers: [{ name: "shop-db" }] },
+    "match-hints": { scopes: { use: { name: "read the log", skills: [], match: { keywords: ["log format"] } } } },
+    empty: {},
+  }
+  const registry = { targets: { ...withManual, ...withoutManual } } as unknown as TargetRegistry
+  assert.deepEqual(
+    abilitiesOfRegistry(registry).filter((ability) => ability.startsWith("use:")),
+    Object.keys(withManual).map((id) => `use:${id}`),
+  )
 })
 
 test("rizzstructions publishes compiled rizzplay skills and valid focusProfiles in the ability catalog", () => {
@@ -133,9 +175,7 @@ test("validateRegistryForSave accepts valid focusProfiles referencing registry a
         },
       ],
     },
-    skills: {
-      "req-authoring-and-audit": { brief: "b", nudge: "n" },
-    },
+    skills: skillEntriesOf("req-authoring-and-audit", "implement-features"),
     focusProfiles: {
       "audit-srq": ["skill:req-house-style", "skill:req-authoring-and-audit"],
       implement: ["domain:general-development", "reminder:simplicity-first", "skill:implement-features"],
@@ -149,6 +189,7 @@ test("validateRegistryForSave accepts valid focusProfiles referencing registry a
 test("validateRegistryForSave refuses empty focusProfiles and unknown abilities", () => {
   const base = {
     domains: { "general-development": { skills: ["implement-features"] } },
+    skills: skillEntriesOf("implement-features"),
   }
 
   const emptyProfile = validateRegistryForSave(

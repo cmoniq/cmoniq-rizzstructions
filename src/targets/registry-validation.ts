@@ -9,6 +9,8 @@
 import { validatePromptForms } from "../core/prompt.js"
 import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import { abilitiesOfRegistry } from "../service/focus.js"
+import { declaredScopes } from "../skills/declared-scopes.js"
+import type { SkillScope } from "../skills/types.js"
 import type { TargetRegistry, TargetSpec } from "../targets/types.js"
 import {
   VALID_PRIORITIES,
@@ -57,6 +59,11 @@ export function validateRegistryForSave(
     const generalInstructionError = validateInstructions(reg.general.conditionalInstructions, "general")
     if (generalInstructionError) return { ok: false, error: generalInstructionError }
   }
+  for (const list of ["alwaysSkills", "skills"] as const) {
+    if (reg.general?.[list] !== undefined && !Array.isArray(reg.general[list])) {
+      return { ok: false, error: `general.${list} must be an array.` }
+    }
+  }
   if (reg.targets) {
     if (typeof reg.targets !== "object" || Array.isArray(reg.targets)) {
       return { ok: false, error: "targets must be an object map." }
@@ -71,6 +78,9 @@ export function validateRegistryForSave(
       if (spec.rules !== undefined) {
         const ruleFormError = validateRuleForms(spec.rulesBrief, spec.rulesNudge, `target "${id}"`)
         if (ruleFormError) return { ok: false, error: ruleFormError }
+      }
+      if (spec.skills !== undefined && !Array.isArray(spec.skills)) {
+        return { ok: false, error: `The skills of the project handbook "${id}" must be an array.` }
       }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
@@ -109,9 +119,16 @@ export function validateRegistryForSave(
   if (attentionError) return { ok: false, error: attentionError }
   const skillError = validateSkillEntries(reg.skills)
   if (skillError) return { ok: false, error: skillError }
+  const namedSkillError = validateNamedSkills(reg, options)
+  if (namedSkillError) return { ok: false, error: namedSkillError }
   const focusProfileError = validateFocusProfiles(reg, options)
   if (focusProfileError) return { ok: false, error: focusProfileError }
   return { ok: true, registry: reg }
+}
+
+/** The ids of the skills that the compiled rizzplays bring along. */
+function rizzplaySkillsOf(options: RegistryValidationOptions | undefined): readonly string[] {
+  return options?.rizzplaySkills ?? rizzplaySkillIds(options?.env ?? process.env)
 }
 
 /**
@@ -129,8 +146,7 @@ function validateFocusProfiles(
   if (!profiles || typeof profiles !== "object" || Array.isArray(profiles)) {
     return "focusProfiles must be an object map."
   }
-  const rizzplaySkills = options?.rizzplaySkills ?? rizzplaySkillIds(options?.env ?? process.env)
-  const validAbilities = new Set(abilitiesOfRegistry(registry, rizzplaySkills))
+  const validAbilities = new Set(abilitiesOfRegistry(registry, rizzplaySkillsOf(options)))
   for (const [name, list] of Object.entries(profiles)) {
     if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
       return `Invalid focus profile id "${name}".`
@@ -192,6 +208,32 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     }
   }
   return undefined
+}
+
+/**
+ * Check that every skill a scope names has the entry that holds its brief and its nudge.
+ *
+ * Without the entry the skill has its full form alone, and every session of the scope has to go
+ * without it (SRQ-RIZ-044). A skill of a compiled rizzplay brings its three forms along.
+ */
+function validateNamedSkills(
+  registry: TargetRegistry,
+  options: RegistryValidationOptions | undefined,
+): string | undefined {
+  const withoutEntry = [...declaredScopes(registry)].filter(([id]) => !registry.skills?.[id])
+  if (withoutEntry.length === 0) return undefined
+  const ofRizzplays = new Set(rizzplaySkillsOf(options))
+  const gap = withoutEntry.find(([id]) => !ofRizzplays.has(id))
+  if (!gap) return undefined
+  const [id, [scope]] = gap
+  return `The skill "${id}" of ${nameOfScope(scope)} has no entry in skills: its brief and its nudge are missing.`
+}
+
+/** The scope as the refusals of the registry name it. */
+function nameOfScope(scope: SkillScope): string {
+  if (scope.kind === "general") return "the general layer"
+  if (scope.kind === "domain") return `the domain "${scope.owner}"`
+  return `the ${scope.role ?? "develop"} scope of the project handbook "${scope.owner}"`
 }
 
 /** Check one trigger of a skill: the conditions under which the full skill is needed now. */

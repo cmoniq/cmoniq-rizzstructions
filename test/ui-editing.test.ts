@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
+import { skillEntriesOf } from "./ui-registry-double.js"
 
 /**
  * The registry of the studio: a reminder, a project handbook and a domain that the developer
@@ -14,6 +15,7 @@ import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.j
  * writes the registry as a whole. These tests compare that the removal reaches the file.
  */
 const REGISTRY: TargetRegistry = {
+  skills: skillEntriesOf("follow-simons-conventions"),
   general: {
     alwaysSkills: ["follow-simons-conventions"],
     reminders: [

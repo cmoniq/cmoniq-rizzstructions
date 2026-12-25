@@ -100,6 +100,9 @@ test("the command takes the skill into the domain and into the project handbook 
   assert.equal(target.status, 0, target.stderr)
   assert.equal(JSON.parse(target.stdout).scope, "target:board")
   assert.deepEqual(onDisk(box.configDir).targets?.board?.skills, ["target-skill"])
+  // Without the entry the skill would lack its brief and its nudge, and no session could load it.
+  assert.equal(onDisk(box.configDir).skills?.["target-skill"]?.brief, "The craft of target-skill.")
+  assert.equal(onDisk(box.configDir).skills?.["target-skill"]?.nudge, "The craft of target-skill.")
   assert.ok(existsSync(join(box.configDir, "targets", "board", "skills", "target-skill", "SKILL.md")))
 })
 

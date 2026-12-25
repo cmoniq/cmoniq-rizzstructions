@@ -11,6 +11,7 @@ import { defaultConfigDir } from "../config-dir.js"
 import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import type { SkillRegistryEntry } from "../skills/types.js"
+import { registryWithoutSkill } from "../adopt/skill-scope.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { allSkillFilePaths } from "../skills/registry.js"
 import { listStudioSkills, writeStudioSkillFiles } from "../ui/skills.js"
@@ -93,7 +94,12 @@ function setSkill(configDir: string, id: string | undefined, args: readonly stri
   return 0
 }
 
-/** Take a skill out of the registry and delete its body file. */
+/**
+ * Take a skill out of the registry and delete its body file.
+ *
+ * The body goes last: a registry that still needs the skill refuses the removal, and the skill
+ * must not lose its body then.
+ */
 function removeSkill(configDir: string, id: string | undefined, asJson: boolean): number {
   if (!id) return refuseMissingId("rizzstructions skill remove")
   const governed = refuseGovernedId(id, asJson)
@@ -115,17 +121,13 @@ function removeSkill(configDir: string, id: string | undefined, asJson: boolean)
     )
     return 1
   }
+  const saved = saveRegistry(configDir, registryWithoutSkill(registry, id))
+  if (!saved.ok) return 1
   const removed: string[] = []
   for (const file of allSkillFilePaths(configDir, id)) {
     rmSync(file, { force: true })
     removed.push(file)
   }
-  const next: TargetRegistry = {
-    ...registry,
-    skills: Object.fromEntries(Object.entries(skills).filter(([key]) => key !== id)),
-  }
-  const saved = saveRegistry(configDir, next)
-  if (!saved.ok) return 1
   if (asJson) {
     printJson({ command: "skill remove", id, removed, path: saved.path })
     return 0
