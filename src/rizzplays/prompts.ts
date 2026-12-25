@@ -42,11 +42,19 @@ function hasForms(forms: PromptForms): boolean {
  *
  * The `when` of the deck is not read: the rizzplay was compiled against it, and a prompt whose
  * condition does not hold is not in the rizzplay at all.
+ *
+ * The conditions of the trigger are alternatives: the window of the prompt opens when one of
+ * them answers to the work - a close of rattorney through its tool and the same close through
+ * its command line are two ways of one work.
  */
 function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): ConditionalInstruction | undefined {
   if (!hasForms(prompt.forms)) return undefined
   const trigger: PromptTrigger | undefined = prompt.trigger
-    ? { when: prompt.trigger.when, followUpAction: prompt.trigger.followUpAction }
+    ? {
+        when: prompt.trigger.when,
+        ...(prompt.trigger.any !== undefined ? { any: prompt.trigger.any } : {}),
+        followUpAction: prompt.trigger.followUpAction,
+      }
     : undefined
   return {
     id: promptId(tool, kind, prompt.id),

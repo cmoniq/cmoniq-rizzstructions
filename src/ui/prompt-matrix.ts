@@ -53,6 +53,15 @@ function conditionText(when) {
   return parts.length ? parts.join(" · ") : "always";
 }
 
+/** The conditions of a window, in words: the first one and the ones beside it. */
+function triggerConditionsText(trigger) {
+  if (!trigger) return "always";
+  return [trigger.when, ...(trigger.any || [])]
+    .map((condition) => conditionText(condition))
+    .filter((text) => text.length > 0)
+    .join(" or ");
+}
+
 /** The moment the window of a prompt closes, in words. */
 function untilText(row) {
   if (!row.until) return "scope end";
@@ -82,7 +91,7 @@ function renderPromptMatrix() {
     const action = (row.trigger && row.trigger.followUpAction) || "";
     html += '<tr style="vertical-align:top;border-top:1px solid var(--border);">'
       + "<td>" + esc(row.scope) + '<br /><span class="muted">' + esc(row.id || "") + "</span></td>"
-      + "<td>" + esc(conditionText(row.trigger && row.trigger.when)) + "</td>"
+      + "<td>" + esc(triggerConditionsText(row.trigger)) + "</td>"
       + "<td>" + esc(action) + "</td>"
       + "<td>" + esc(untilText(row)) + "</td>"
       + "<td>" + esc(promptText(row)) + "</td>"

@@ -10,7 +10,7 @@
  * The module lives apart from the page because the page has a budget of lines and the
  * read-only variant of a tab is a rendering of its own.
  */
-import type { PromptCondition, PromptForms } from "../core/prompt.js"
+import type { PromptCondition, PromptForms, PromptTrigger } from "../core/prompt.js"
 import type {
   DomainSpec,
   GeneralReminderSpec,
@@ -96,6 +96,15 @@ function conditionText(when: PromptCondition | undefined): string {
   return parts.join(" · ")
 }
 
+/** The conditions of a window, in words: the first one and the ones beside it. */
+function triggerConditionsText(trigger: PromptTrigger | undefined): string {
+  if (!trigger) return ""
+  return [trigger.when, ...(trigger.any ?? [])]
+    .map((condition) => conditionText(condition))
+    .filter((text) => text.length > 0)
+    .join(" or ")
+}
+
 /** The moment the window of a prompt closes, in words. */
 function untilText(until: TargetInstructionSpec["until"]): string {
   if (!until) return ""
@@ -160,7 +169,7 @@ function instructionCard(spec: TargetInstructionSpec): string {
     listRow("Speaks on", on) +
     textRow("Priority", spec.priority) +
     textRow("Cadence", cadence) +
-    textRow("When", conditionText(spec.trigger?.when)) +
+    textRow("When", triggerConditionsText(spec.trigger)) +
     textRow("Then", spec.trigger?.followUpAction) +
     textRow("Until", untilText(spec.until)) +
     listRow("Environments", spec.env) +

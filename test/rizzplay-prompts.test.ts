@@ -2,7 +2,10 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import type { Rizzplay } from "@cmoniq/cmoniq-rizzler"
+import { matchesPromptTrigger, type PromptFacts } from "../src/index.js"
 import type { ConditionalInstruction } from "../src/core/types.js"
+import { compileRizzplayPrompts } from "../src/rizzplays/prompts.js"
 import { compileServiceRules } from "../src/service/rules.js"
 import { machine, pushEntry, writeDeck, writeRegistry } from "./rizzplays-test-machine.js"
 
@@ -141,4 +144,81 @@ test("a rizzplay that cannot be compiled adds nothing and does not throw", async
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+/** A rizzplay whose instruction answers to a close of the tool and to the same close on the shell. */
+function rizzplayWithAlternatives(): Rizzplay {
+  return {
+    schemaVersion: 1,
+    tool: "demo",
+    version: "1.0.0",
+    sourceRizzdeck: "rizzdeck/rizzdeck.json",
+    inputHash: "0".repeat(64),
+    readOnly: true,
+    skills: [],
+    reminders: [],
+    conditionalInstructions: [
+      {
+        id: "closed-task",
+        title: "The closed task",
+        on: ["tool.after"],
+        priority: "high",
+        trigger: {
+          when: { tools: ["mcp__demo__close_task"], outputMatches: "Complete delivery" },
+          any: [{ commandMatches: "demo[ \\t]+task[ \\t]+close", outputMatches: "Complete delivery" }],
+          followUpAction: "Confirm the delivery, then close the task.",
+        },
+        until: "step-end",
+        forms: { full: "The close was refused.", brief: "The close was refused.", nudge: "Confirm it." },
+      },
+    ],
+  }
+}
+
+/** The facts of a moment in which a tool did the given work. */
+function factsOfWork(work: Partial<PromptFacts>): PromptFacts {
+  return { env: [], ...work }
+}
+
+test("the alternatives of the trigger of a rizzplay reach the prompt of the session", () => {
+  const [prompt] = compileRizzplayPrompts(rizzplayWithAlternatives(), "demo")
+
+  assert.ok(prompt !== undefined, "the prompt of the instruction is missing")
+  assert.deepEqual(prompt.trigger?.when, { tools: ["mcp__demo__close_task"], outputMatches: "Complete delivery" })
+  assert.deepEqual(prompt.trigger?.any, [
+    { commandMatches: "demo[ \\t]+task[ \\t]+close", outputMatches: "Complete delivery" },
+  ])
+})
+
+test("the window of a prompt opens on every alternative of its trigger and on nothing else", () => {
+  const [prompt] = compileRizzplayPrompts(rizzplayWithAlternatives(), "demo")
+  const trigger = prompt?.trigger
+  assert.ok(trigger !== undefined, "the prompt of the instruction has no trigger")
+
+  // The close through the tool of the machine.
+  assert.equal(
+    matchesPromptTrigger(trigger, factsOfWork({ tool: "mcp__demo__close_task", output: "REFUSED: Complete delivery" })),
+    true,
+  )
+  // The same close through the command line.
+  assert.equal(
+    matchesPromptTrigger(
+      trigger,
+      factsOfWork({ tool: "bash", command: "demo task close t-1", output: "REFUSED: Complete delivery" }),
+    ),
+    true,
+  )
+  // Another tool that prints the same sentence answers to neither of them.
+  assert.equal(
+    matchesPromptTrigger(
+      trigger,
+      factsOfWork({ tool: "bash", command: "grep -r 'Complete delivery' .", output: "REFUSED: Complete delivery" }),
+    ),
+    false,
+  )
+  // The close of the tool that was not refused opens nothing.
+  assert.equal(
+    matchesPromptTrigger(trigger, factsOfWork({ tool: "mcp__demo__close_task", output: "Task t-1 closed." })),
+    false,
+  )
 })
