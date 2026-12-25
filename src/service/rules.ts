@@ -6,6 +6,7 @@ import { createOfflineModeInstruction } from "../conditional-instructions/offlin
 import { createRequestReadingInstruction } from "../conditional-instructions/request-reading.js"
 import { createRequirementIdentificationInstruction } from "../conditional-instructions/requirement-identification.js"
 import { createResponseOpeningInstruction } from "../conditional-instructions/response-opening.js"
+import { createQuotaAdviceInstruction } from "../conditional-instructions/quota-advice.js"
 import { createStaleMcpServerInstruction } from "../conditional-instructions/stale-mcp-server.js"
 import { normalizeAttentionBudget } from "../core/budget.js"
 import type { ConditionalInstruction } from "../core/types.js"
@@ -16,7 +17,7 @@ import { compileGeneralReminderPrompts } from "../targets/reminders.js"
 import { compileRulePrompts } from "../targets/rules.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { chainReport, findReqcoonWorkspace } from "./chain-report.js"
-import { isCmoniqToolEnabled } from "./cmoniq-tools.js"
+import { isCmoniqToolEnabled, readCmoniqToolEntry } from "./cmoniq-tools.js"
 import { readToolConfig } from "./tool-config.js"
 
 /**
@@ -72,6 +73,10 @@ export async function compileServiceRules(
     createCompactionPreservationInstruction({ owner: "rizzstructions" }),
     createStaleMcpServerInstruction({ owner: "rizzstructions" }),
   ])
+
+  if (readCmoniqToolEntry("quotapus", env)?.enabled !== false) {
+    add("quotapus", [createQuotaAdviceInstruction({ owner: "quotapus" })])
+  }
 
   if (isCmoniqToolEnabled("rattorney", env)) {
     // The instructions of rattorney follow the toggles of rattorney: a session whose requests

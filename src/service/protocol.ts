@@ -288,6 +288,7 @@ export interface HookFactOverrides {
   /** What the command printed; the empty text when it printed nothing. */
   readonly output?: string
   readonly prompt?: string
+  readonly model?: string
   readonly repo?: string
   readonly cwd?: string
   /** The arguments of the call that can be an address: words without a blank, from a call that runs no command and writes no file. */

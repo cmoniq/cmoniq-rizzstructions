@@ -153,7 +153,11 @@ async function handleEvent(
       const key = turnKeyOf(event.promptId, event.prompt)
       if (key !== state.turnKey) state = newTurn(state, key, event.prompt)
       if (event.cwd) state = { ...state, cwd: event.cwd }
-      facts = { ...(state.cwd ? { cwd: state.cwd } : {}), prompt: event.prompt }
+      facts = {
+        ...(state.cwd ? { cwd: state.cwd } : {}),
+        prompt: event.prompt,
+        ...(event.model ? { model: event.model } : {}),
+      }
       moments = ["prompt"]
       break
     }

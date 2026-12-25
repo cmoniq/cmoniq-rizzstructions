@@ -23,6 +23,7 @@ import {
   type StatePublication,
 } from "./protocol.js"
 import { SessionIdeMcpState } from "./session-ide-mcp-state.js"
+import { SessionQuotaAdviceState } from "./session-quota-advice-state.js"
 import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } from "./skills.js"
 import { instructionPayload, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
@@ -92,6 +93,8 @@ export class ServiceSessions {
   private readonly targets = new Map<string, readonly string[]>()
   /** Session-to-IDE PID links and machine-wide stale MCP server state. */
   private readonly ideMcp = new SessionIdeMcpState()
+  /** Machine-wide quota-advice snapshots pushed by quotapus and per-session dedup state. */
+  private readonly quotaAdvice = new SessionQuotaAdviceState()
   /** Service-side per-session handbook resolution (active paths, hosts, task project, and LLM tie-breaker). */
   private readonly handbooks: SessionHandbookResolver
 
@@ -167,9 +170,10 @@ export class ServiceSessions {
     this.notifications.set(key, queued)
   }
 
-  /** Publish machine-wide state (such as stale MCP servers observed by wotter) without creating a fake session. */
+  /** Publish machine-wide state (such as stale MCP servers or quota advice) without creating a fake session. */
   publishMachineState(publication: MachineStatePublication): void {
     this.ideMcp.publishMachineState(publication)
+    this.quotaAdvice.publishMachineState(publication)
   }
 
   /** Read the latest machine-wide state published under a namespace. */
@@ -293,6 +297,7 @@ export class ServiceSessions {
     if (scope && scope !== published) engine.setState(key, "target", scope)
 
     this.ideMcp.syncForEvaluation(engine, key, request.idePid)
+    this.quotaAdvice.syncForEvaluation(engine, key, request.program, facts.model)
 
     for (const moment of effectiveRequest.moments) {
       if (moment === "prompt") engine.noteUserPrompt(key)
@@ -324,6 +329,7 @@ export class ServiceSessions {
 
     const withdrawals: ServiceWithdrawal[] = [...due.withdrawals]
     deliveries.push(...due.deliveries)
+    this.quotaAdvice.noteDelivered(key, due.deliveries)
 
     const trace = engine.getTrace(key)
     const fresh = trace.length >= before ? trace.slice(before) : trace
@@ -375,6 +381,7 @@ export class ServiceSessions {
       this.recentPaths.delete(key)
       this.reported.delete(key)
       this.ideMcp.deleteSession(key)
+      this.quotaAdvice.deleteSession(key)
       engine.clearSession(key)
     }
 
