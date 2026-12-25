@@ -31,6 +31,10 @@ export interface TargetMatchHints {
   readonly hosts?: readonly string[]
   /** Domain keywords (2+ matches or combined with other signals wins deterministically). */
   readonly keywords?: readonly string[]
+  /** Only in a `use` scope: the programs of the project, by the name a shell calls (e.g. "wrangler"). */
+  readonly commands?: readonly string[]
+  /** Only in a `use` scope: MCP servers of the project that another place registers; the own `mcpServers` count anyway. */
+  readonly mcpServers?: readonly string[]
 }
 
 /** The activation window of a conditional instruction of the registry. */

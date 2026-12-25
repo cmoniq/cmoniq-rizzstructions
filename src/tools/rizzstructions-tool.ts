@@ -2,6 +2,7 @@ import { deliveryKey, fitDeliveries, fitTerraforms } from "./delivery-budget.js"
 import { createHash } from "node:crypto"
 import { currentContext } from "@cmoniq/cmoniq-logging"
 import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
+import { factsOfCall } from "./call-facts.js"
 import { toolBeforeOutcome } from "./focus-refusal.js"
 import { localDeliveries } from "./local-deliveries.js"
 import { stripContextMarks } from "../core/context-marks.js"
@@ -166,9 +167,7 @@ async function handleEvent(
     case "tool.after": {
       if (!observeOnly && event.promptId && event.promptId !== state.turnKey) state = newTurn(state, event.promptId, "")
       facts = {
-        ...(event.tool ? { tool: event.tool } : {}),
-        ...(event.path ? { path: event.path } : {}),
-        ...(event.command ? { command: event.command } : {}),
+        ...factsOfCall(event),
         // The output of the command is what the trigger of a prompt can look at: only its tail
         // is carried (the cap is named in `core/matched-output.ts`).
         output: outputForMatching(event.result),

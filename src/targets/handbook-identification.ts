@@ -6,8 +6,8 @@
  * handbook set (loading MCP servers, publishing status/state, and announcing switches).
  */
 
+import { isShellTool, isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import { askServiceForIdentification } from "../service/client.js"
-import { isShellTool, isWritingTool } from "../service/handbook-resolution.js"
 import { LLM_AUTO_LOAD_CONFIDENCE, LLM_TENTATIVE_CONFIDENCE } from "../classifier/llm-classifier.js"
 import { handbookPlainNames, handbooksOf, sameHandbooks } from "./join.js"
 import { readGitRemoteHint } from "./helpers.js"

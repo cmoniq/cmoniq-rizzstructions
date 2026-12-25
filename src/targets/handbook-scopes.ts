@@ -8,8 +8,10 @@
  */
 
 import { matchUseScopes } from "../classifier/identify.js"
+import { fetchServiceState } from "../service/client.js"
 import { overlaysToRemove, recentWorkOf } from "./work.js"
 import { normalizeTargetScopes } from "./registry.js"
+import { MANUALS_STATE_NAMESPACE } from "./session-scopes.js"
 import type { McpServerSpec } from "./types.js"
 import type { HandbookContext } from "./handbook-context.js"
 import type { HandbookStatus } from "./handbook-status.js"
@@ -53,9 +55,14 @@ export function createHandbookScopes(ctx: HandbookContext, status: HandbookStatu
      *
      * The work that is at hand decides both: an overlay that the work speaks of joins, and
      * an overlay that a match put on falls away when the work moves on (SRQ-RIZ-016).
+     *
+     * In a session with a focus no word decides: the service names the overlays that the tool
+     * calls of the session selected and the ones that the focus names (SRQ-RIZ-003).
      */
     const applyMatchedUseScopes = async (sessionID: string) => {
       const current = sessions.state(sessionID)
+      const manuals = await fetchServiceState(ctx.program, sessionID, MANUALS_STATE_NAMESPACE, ctx.service)
+      if (Array.isArray(manuals)) return await wearManuals(sessionID, manuals)
       if (useSignalsByTarget.size === 0) return
 
       const work = recentWorkOf(current, options.cwd)
@@ -83,12 +90,25 @@ export function createHandbookScopes(ctx: HandbookContext, status: HandbookStatu
         logger.info("the work matches a project handbook", { event: "rizzstructions.use.matched", session_id: sessionID, target: match.id, score: match.score, reasons: match.reasons.join(",") })
       }
 
-      if (!changed) return
+      if (changed) await publishUseScopes(sessionID)
+    }
+
+    /** The overlays that the service named take the place of the ones the session has. */
+    const wearManuals = async (sessionID: string, manuals: readonly string[]) => {
+      const current = sessions.state(sessionID)
+      if (manuals.length === current.useTargets.size && manuals.every((id) => current.useTargets.has(id))) return
+      current.useTargets = new Set(manuals)
+      logger.info("the service named the usage manuals", { event: "rizzstructions.use.selected", session_id: sessionID, use: manuals.join("|") })
+      await publishUseScopes(sessionID)
+    }
+
+    /** Load the overlays of the session and show them. */
+    const publishUseScopes = async (sessionID: string) => {
+      const current = sessions.state(sessionID)
       await loadUseScopes(sessionID)
       await status.publishTargetState(sessionID, current)
       status.publishTargetStatus(sessionID, current)
     }
-
 
   return { loadUseScopes, applyMatchedUseScopes }
 }

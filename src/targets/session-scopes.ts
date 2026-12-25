@@ -16,6 +16,9 @@ export interface SessionScopeIds {
   readonly domains: readonly string[]
 }
 
+/** The state namespace of the usage manuals that a session with a focus has. */
+export const MANUALS_STATE_NAMESPACE = "manuals"
+
 /** The scopes the work of a session selected. */
 export function selectedScopes(snapshot: TargetSessionSnapshot | undefined): SessionScopeIds {
   return {
@@ -33,18 +36,30 @@ function together(selected: readonly string[], named: readonly string[]): readon
 /**
  * The scopes that belong to a session (SRQ-RIZ-003).
  *
- * Which project is worked on is a fact, so the work selects the project handbooks and the usage
- * manuals, and the focus may name further ones. What kind of work it is, is a judgement, and the
- * agent makes it: with a focus, the craft domains are the ones it names, whatever the work
- * matched. A session without a focus wears what the work selected.
+ * Which project is worked on and which ones are used are facts, so the work selects the project
+ * handbooks, the tool calls select the usage manuals, and the focus may name further ones. What
+ * kind of work it is, is a judgement, and the agent makes it: with a focus, the craft domains are
+ * the ones it names, whatever the work matched. A session without a focus wears what the work
+ * selected, its words included.
+ *
+ * @param calledManuals The usage manuals that the tool calls of the session selected.
  */
-export function scopesUnderFocus(focus: FocusState | undefined, selected: SessionScopeIds): SessionScopeIds {
+export function scopesUnderFocus(
+  focus: FocusState | undefined,
+  selected: SessionScopeIds,
+  calledManuals: readonly string[],
+): SessionScopeIds {
   if (!focus) return selected
   return {
     handbooks: together(selected.handbooks, namedIds(focus, "target")),
-    useTargets: together(selected.useTargets, namedIds(focus, "use")),
+    useTargets: manualsUnderFocus(focus, calledManuals),
     domains: namedIds(focus, "domain"),
   }
+}
+
+/** The usage manuals of a session with a focus: the ones its tool calls selected and the ones the focus names. */
+export function manualsUnderFocus(focus: FocusState, calledManuals: readonly string[]): readonly string[] {
+  return together(calledManuals, namedIds(focus, "use"))
 }
 
 /** The scopes that belong to the session of a prompt. */
@@ -52,5 +67,6 @@ export function scopesOfSession(ctx: FocusContext): SessionScopeIds {
   return scopesUnderFocus(
     ctx.state<FocusState>(FOCUS_STATE_NAMESPACE),
     selectedScopes(ctx.state<TargetSessionSnapshot>("target")),
+    ctx.state<readonly string[]>(MANUALS_STATE_NAMESPACE) ?? [],
   )
 }

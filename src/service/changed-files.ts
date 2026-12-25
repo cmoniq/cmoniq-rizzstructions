@@ -81,6 +81,11 @@ function realPlaceOf(path: string, cwd: string | undefined): RealPlace | undefin
   return { path: join(real, ...gone) + end, folder: isFolder ? real : dirname(real) }
 }
 
+/** The path of a file behind its links; the path as it is written when nobody knows its folder. */
+export function realPathOf(path: string, cwd: string | undefined): string {
+  return realPlaceOf(path, cwd)?.path ?? path
+}
+
 /** Whether a folder lies in a git repository, however deep. */
 function liesInRepository(folder: string): boolean {
   for (let current = folder; ; current = dirname(current)) {

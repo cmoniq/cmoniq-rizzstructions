@@ -290,4 +290,6 @@ export interface HookFactOverrides {
   readonly prompt?: string
   readonly repo?: string
   readonly cwd?: string
+  /** The arguments of the call that can be an address: words without a blank, from a call that runs no command and writes no file. */
+  readonly addresses?: readonly string[]
 }

@@ -101,6 +101,15 @@ export const STUDIO_CLIENT_SCOPE_CARD = `function renderScopeSection(t, kind) {
           <label>Layer 1 Match — Keywords (comma-separated)</label>
           <input type="text" class="s-keywords" data-scope="\${kind}" data-field="keywords" value="\${esc(listToCsv(match.keywords))}" />
         </div>
+        \${isDevelop ? "" : \`
+        <div>
+          <label>Tool-call Match — Commands (comma-separated)</label>
+          <input type="text" class="s-commands" data-scope="use" data-field="commands" value="\${esc(listToCsv(match.commands))}" />
+        </div>
+        <div>
+          <label>Tool-call Match — MCP servers (comma-separated)</label>
+          <input type="text" class="s-mcp-servers" data-scope="use" data-field="mcpServers" value="\${esc(listToCsv(match.mcpServers))}" />
+        </div>\`}
       </div>
       <div class="row" style="margin:12px 0 0;">
         <strong>Conditional Instructions (\${instructions.length})</strong>

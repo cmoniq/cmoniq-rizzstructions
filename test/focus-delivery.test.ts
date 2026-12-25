@@ -51,7 +51,7 @@ const REGISTRY: TargetRegistry = {
     },
     billing: {
       description: "The billing service that the shop uses.",
-      scopes: { use: { ...rulesOf("targets/billing"), skills: ["use-billing"] } },
+      scopes: { use: { ...rulesOf("targets/billing"), skills: ["use-billing"], match: { commands: ["billctl"] } } },
     },
   },
   domains: {
@@ -96,7 +96,7 @@ const PROMPT = "Add the invoice page."
 /** A prompt that no scope and no trigger of the playbook answers to. */
 const UNMATCHED_PROMPT = "Please have a look at this."
 
-/** Every scope of the playbook is selected, so that only the focus can keep one out. */
+/** The work and its words selected every scope of the playbook, so that only the focus can keep one out. */
 const EVERY_SCOPE: TargetSessionSnapshot = {
   handbooks: ["shop"],
   derived: true,
@@ -161,6 +161,11 @@ class FocusedSession {
     await this.post("/state", { namespace: "target", value: selected })
   }
 
+  /** The program tells the service about a call before it runs: the call uses the billing service. */
+  async useBilling(): Promise<void> {
+    await this.post("/identify", { workText: "", tool: "bash", command: "billctl list" })
+  }
+
   /** The focus reaches the service with the contract, the way rattorney publishes it. */
   async focusOn(...abilities: string[]): Promise<void> {
     await this.post("/state", { namespace: "contract", value: { focus: { abilities } } })
@@ -210,6 +215,7 @@ async function withSession(
 
 test("one delivery carries what the focus names, the project handbook and the usage manual, and nothing else", () =>
   withSession(EVERY_SCOPE, async (session) => {
+    await session.useBilling()
     await session.focusOn("domain:web-design", "skill:plan-work", "reminder:stay-calm")
     assert.deepEqual(broughtIn(await session.at("prompt", { prompt: PROMPT })), [
       "reminder:stay-calm",
@@ -225,6 +231,7 @@ test("one delivery carries what the focus names, the project handbook and the us
 
 test("a new focus withdraws what it does not name and keeps the handbook and the manual", () =>
   withSession(EVERY_SCOPE, async (session) => {
+    await session.useBilling()
     await session.at("prompt", { prompt: PROMPT })
     await session.focusOn("domain:testing")
     assert.deepEqual(takenOut(await session.unmatchedCall()), [
@@ -236,8 +243,18 @@ test("a new focus withdraws what it does not name and keeps the handbook and the
     ])
   }))
 
+test("a focus takes out a usage manual that only the words had selected", () =>
+  withSession(EVERY_SCOPE, async (session) => {
+    const manual = ["rule:use:billing", "skill:use-billing"]
+    const ofManual = (ids: string[]): string[] => ids.filter((id) => manual.includes(id))
+    assert.deepEqual(ofManual(broughtIn(await session.at("prompt", { prompt: PROMPT }))), manual)
+    await session.focusOn("domain:testing")
+    assert.deepEqual(ofManual(takenOut(await session.unmatchedCall())), manual)
+  }))
+
 test("a focus that names nothing keeps the handbook and the manual", () =>
   withSession(EVERY_SCOPE, async (session) => {
+    await session.useBilling()
     await session.at("prompt", { prompt: PROMPT })
     await session.focusOn()
     assert.deepEqual(takenOut(await session.unmatchedCall()), [
@@ -348,6 +365,7 @@ test("a project handbook the work returns to comes back in full", () =>
 
 test("the directive of a compaction names the scopes the focus brings in, not the ones it leaves out", () =>
   withSession(EVERY_SCOPE, async (session) => {
+    await session.useBilling()
     await session.focusOn("domain:testing")
     const text = (await session.at("compaction-before", {})).deliveries.map((delivery) => delivery.text).join("\n")
     assert.match(text, /the active scopes: shop, billing, domain:testing\n/)

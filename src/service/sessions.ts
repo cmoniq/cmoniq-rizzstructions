@@ -1,6 +1,6 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
-import { currentFocus, publishFocus } from "./focus.js"
+import { currentFocus, publishFocus, publishManuals } from "./focus.js"
 import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
 import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
 import { stepSessionSkills } from "../skills/session.js"
@@ -78,6 +78,8 @@ export class ServiceSessions {
   private readonly skillStates = new Map<string, SkillScheduleState>()
   /** The skills of the general layer that joined a session by their trigger. */
   private readonly joinedSkills = new Map<string, Set<string>>()
+  /** The usage manuals that the tool calls of every session selected. */
+  private readonly calledManuals = new Map<string, Set<string>>()
   /** The environment of the machine the service runs on. */
   private readonly machineEnv: readonly string[]
   /** The rules of the service, compiled once per directory and set of channels. */
@@ -98,11 +100,9 @@ export class ServiceSessions {
     // or a scope may belong to one machine only.
     this.machineEnv = detectMachineEnv()
     this.ruleCache = new RuleCache(this.machineEnv, options.env)
-    loadPersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills)
-    this.handbooks = new SessionHandbookResolver({
-      configDir: this.options.configDir,
-      ...(this.options.model ? { model: this.options.model } : {}),
-    })
+    loadPersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills, this.calledManuals)
+    const { configDir, model } = this.options
+    this.handbooks = new SessionHandbookResolver({ configDir, ...(model ? { model } : {}) }, this.calledManuals)
   }
 
   /** The engine of a session — the state and the ledgers of the session live there. */
@@ -180,7 +180,18 @@ export class ServiceSessions {
   /** Resolve the project handbook(s) for a prompt or tool call of a session. */
   async identify(request: ServiceIdentificationRequest): Promise<IdentificationOutcome> {
     const contract = this.stateOf(request, "contract")
-    return await this.handbooks.identify(request, { contract, focused: currentFocus(request.session, contract) !== undefined })
+    const focus = currentFocus(request.session, contract)
+    const outcome = await this.handbooks.identify(request, { contract, focused: focus !== undefined })
+    publishManuals(this.engine(request), sessionKey(request), focus, this.manualsCalledIn(sessionKey(request)))
+    return outcome
+  }
+
+  /** The usage manuals that the tool calls of a session selected. */
+  private manualsCalledIn(key: string): readonly string[] { return [...(this.calledManuals.get(key) ?? [])] }
+
+  /** Keep what a restart of the service must not lose. */
+  private persist(): void {
+    savePersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills, this.calledManuals)
   }
 
   /**
@@ -250,6 +261,8 @@ export class ServiceSessions {
     const published = this.stateOf(request, "target") as TargetSessionSnapshot | undefined
     const focus = publishFocus(engine, key, request.session, contractState)
     const observed = this.handbooks.observeEvent(request, registry, published, { contract: contractState, focused: focus !== undefined })
+    const calledManuals = this.manualsCalledIn(key)
+    publishManuals(engine, key, focus, calledManuals)
     const merged = observed ? mergeScopeHandbooks(registry, published, request, observed) : undefined
     const currentPublished = merged ?? published
     if (merged) engine.setState(key, "target", merged)
@@ -288,7 +301,7 @@ export class ServiceSessions {
 
     const joined = this.joinedSkills.get(key) ?? new Set<string>()
     this.joinedSkills.set(key, joined)
-    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths, focus)
+    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths, focus, calledManuals)
     const { budget, work } = resolved
     engine.setBudget(budget)
 
@@ -303,7 +316,7 @@ export class ServiceSessions {
       if (isCompaction || isStep) {
         const current = this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE
         this.skillStates.set(key, observeSkillStep(current, { step: isStep && !isCompaction, compacted: isCompaction }))
-        savePersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills)
+        this.persist()
       }
       outcomes.end({ engine, key, groups: due.groups, extra: [], identified })
       return { ok: true, deliveries: [], missing: [], withdrawals: [], deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
@@ -344,7 +357,7 @@ export class ServiceSessions {
         engine,
         key,
         request: effectiveRequest,
-        scopes: scopesUnderFocus(focus, selectedScopes(scope)),
+        scopes: scopesUnderFocus(focus, selectedScopes(scope), calledManuals),
         groups: due.groups,
         skillDeliveries: [...skillDeliveries, ...queued],
         skillReasons,
@@ -365,7 +378,7 @@ export class ServiceSessions {
       engine.clearSession(key)
     }
 
-    savePersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills)
+    this.persist()
 
     return { ok: true, deliveries: sortDeliveries(deliveries), missing, withdrawals, deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
   }

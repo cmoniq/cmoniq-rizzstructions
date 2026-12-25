@@ -78,8 +78,8 @@ export function rememberRecentPath(
  *
  * The scopes come from the state the program published (SRQ-RIZ-040): the service uses
  * what the program knows about the session, not a second derivation of its own. A program
- * that published nothing falls back to the deterministic resolution. The focus of the session
- * adds the scopes and the skills it names (SRQ-RIZ-003).
+ * that published nothing falls back to the deterministic resolution. With a focus, the tool calls
+ * select the usage manuals, and the focus adds the scopes and the skills it names (SRQ-RIZ-003).
  */
 export function resolveServiceSkills(
   request: ServiceEventRequest,
@@ -89,6 +89,7 @@ export function resolveServiceSkills(
   joined: Set<string>,
   recentPaths: readonly string[] = [],
   focus?: FocusState,
+  calledManuals: readonly string[] = [],
 ): ServiceSkills {
   const budget = normalizeAttentionBudget(registry?.attention)
   const work = workOfFacts(request.overrides)
@@ -118,7 +119,7 @@ export function resolveServiceSkills(
     joined: [...joined],
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
-  const { skills, refused } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected), budget, context)
+  const { skills, refused } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected, calledManuals), budget, context)
   return { skills, refused, budget, work, joined: [...joined] }
 }
 

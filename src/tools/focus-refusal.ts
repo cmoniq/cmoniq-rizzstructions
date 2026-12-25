@@ -1,6 +1,7 @@
 import type { Action, Event } from "@cmoniq/cmoniq-ide-adapter"
 import { refusalOfWriteWithoutFocus } from "../core/focus-gate.js"
 import type { HookFactOverrides, ServiceMoment } from "../service/protocol.js"
+import { factsOfCall } from "./call-facts.js"
 
 /** What the tool knows of the session before a tool call. */
 export interface SessionState {
@@ -41,12 +42,7 @@ export function toolBeforeOutcome(
   )
   if (refusal) return { refusal, facts: {}, moments: [] }
   return {
-    facts: {
-      ...(before.tool ? { tool: before.tool } : {}),
-      ...(before.path ? { path: before.path } : {}),
-      ...(before.command ? { command: before.command } : {}),
-      ...(state.cwd ? { cwd: state.cwd } : {}),
-    },
+    facts: { ...factsOfCall(before), ...(state.cwd ? { cwd: state.cwd } : {}) },
     moments: ["pre-tool"],
   }
 }

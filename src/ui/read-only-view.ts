@@ -113,6 +113,8 @@ function matchText(match: TargetMatchHints | undefined): string {
   if (match.paths?.length) parts.push("paths: " + match.paths.join(", "))
   if (match.hosts?.length) parts.push("hosts: " + match.hosts.join(", "))
   if (match.keywords?.length) parts.push("keywords: " + match.keywords.join(", "))
+  if (match.commands?.length) parts.push("commands: " + match.commands.join(", "))
+  if (match.mcpServers?.length) parts.push("MCP servers: " + match.mcpServers.join(", "))
   return parts.join(" · ")
 }
 

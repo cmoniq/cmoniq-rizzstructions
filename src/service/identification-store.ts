@@ -1,3 +1,4 @@
+import { isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import { readTargetRegistry } from "../targets/registry.js"
 import { handbookWorkOf } from "../targets/work.js"
 import { sessionKey, type ServiceEventRequest, type ServiceIdentificationRequest } from "./protocol.js"
@@ -7,25 +8,10 @@ import type { ModelAccess } from "./model-access.js"
 /** Maximum entries kept in a session's rolling digest (prompts + written paths). */
 const MAX_DIGEST_ENTRIES = 24
 
-/** Tool names that write or edit files (read-only tools are excluded from handbook scope). */
-const WRITE_TOOL_NAMES = new Set([
-  "write",
-  "edit",
-  "patch",
-  "apply_patch",
-  "write_file",
-  "edit_file",
-  "write_to_file",
-  "replace_file_content",
-  "multi_replace_file_content",
-  "notebookedit",
-])
-
 /** Normalize a writing tool name to the `write` / `edit` prefix expected by `handbookWorkOf`. */
 function writingPrefixOf(tool: string | undefined): "write" | "edit" | undefined {
-  const name = tool?.trim().toLowerCase()
-  if (!name || !WRITE_TOOL_NAMES.has(name)) return undefined
-  return name.includes("write") ? "write" : "edit"
+  if (!tool || !isWritingTool(tool)) return undefined
+  return tool.toLowerCase().includes("write") ? "write" : "edit"
 }
 
 /**

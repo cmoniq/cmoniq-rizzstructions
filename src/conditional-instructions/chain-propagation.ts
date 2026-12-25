@@ -1,3 +1,4 @@
+import { isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import type { PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import {
@@ -53,18 +54,6 @@ export interface ChainPropagationInstruction {
 
 /** Tools whose payload carries the path of a file the agent read. */
 const READ_TOOLS = new Set(["read", "read_file"])
-
-/** Tools whose payload carries the path of a file the agent changed. */
-const EDIT_TOOLS = new Set([
-  "edit",
-  "edit_file",
-  "write",
-  "write_file",
-  "patch",
-  "apply_patch",
-  "multiedit",
-  "multi_edit",
-])
 
 /** Whether the chain instruction is rendered for a read or an edit. */
 export type ChainTouchMode = "read" | "edit"
@@ -206,10 +195,10 @@ export function buildChainPropagationInstruction(
 
 /** The touched file path and mode (`read` or `edit`) carried by a `tool.after` payload. */
 function touchedFileOf(payload: Record<string, unknown>): { readonly mode: ChainTouchMode; readonly path: string } | undefined {
-  const tool = typeof payload.tool === "string" ? payload.tool.trim().toLowerCase() : ""
-  const mode: ChainTouchMode | undefined = EDIT_TOOLS.has(tool)
+  const tool = typeof payload.tool === "string" ? payload.tool : ""
+  const mode: ChainTouchMode | undefined = isWritingTool(tool)
     ? "edit"
-    : READ_TOOLS.has(tool)
+    : READ_TOOLS.has(tool.trim().toLowerCase())
       ? "read"
       : undefined
   if (!mode) return undefined

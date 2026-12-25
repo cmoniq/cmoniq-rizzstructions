@@ -5,13 +5,15 @@ import type { SkillScheduleState } from "../skills/scheduler.js"
 interface PersistedSkillData {
   readonly skillStates: Record<string, SkillScheduleState>
   readonly joinedSkills: Record<string, string[]>
+  readonly calledManuals: Record<string, string[]>
 }
 
-/** Restore persisted skill accounts and joined general skills after a service restart. */
+/** Restore skill accounts, joined general skills and the usage manuals that tool calls selected after a service restart. */
 export function loadPersistedSkillState(
   file: string | undefined,
   skillStates: Map<string, SkillScheduleState>,
   joinedSkills: Map<string, Set<string>>,
+  calledManuals: Map<string, Set<string>>,
 ): void {
   if (!file || !existsSync(file)) return
   try {
@@ -23,30 +25,40 @@ export function loadPersistedSkillState(
         }
       }
     }
-    if (parsed.joinedSkills && typeof parsed.joinedSkills === "object") {
-      for (const [key, ids] of Object.entries(parsed.joinedSkills)) {
-        if (Array.isArray(ids)) {
-          joinedSkills.set(key, new Set(ids.filter((id): id is string => typeof id === "string")))
-        }
-      }
-    }
+    restoreIds(parsed.joinedSkills, joinedSkills)
+    restoreIds(parsed.calledManuals, calledManuals)
   } catch {
     // Corrupt or unreadable state file must never prevent the service from starting.
   }
 }
 
-/** Atomically persist skill accounts and joined general skills so restarts never re-burst full skills. */
+/** Restore the ids that every session holds. */
+function restoreIds(persisted: unknown, sessions: Map<string, Set<string>>): void {
+  if (!persisted || typeof persisted !== "object") return
+  for (const [key, ids] of Object.entries(persisted)) {
+    if (Array.isArray(ids)) sessions.set(key, new Set(ids.filter((id): id is string => typeof id === "string")))
+  }
+}
+
+/**
+ * Atomically persist skill accounts, joined general skills and the usage manuals that tool calls selected, so
+ * that a restart never re-bursts full skills and takes no usage manual out of a session.
+ */
 export function savePersistedSkillState(
   file: string | undefined,
   skillStates: ReadonlyMap<string, SkillScheduleState>,
   joinedSkills: ReadonlyMap<string, ReadonlySet<string>>,
+  calledManuals: ReadonlyMap<string, ReadonlySet<string>>,
 ): void {
   if (!file) return
   try {
     mkdirSync(dirname(file), { recursive: true })
+    const listed = (sessions: ReadonlyMap<string, ReadonlySet<string>>) =>
+      Object.fromEntries([...sessions].map(([key, ids]) => [key, [...ids]]))
     const payload: PersistedSkillData = {
       skillStates: Object.fromEntries(skillStates),
-      joinedSkills: Object.fromEntries([...joinedSkills.entries()].map(([key, ids]) => [key, [...ids]])),
+      joinedSkills: listed(joinedSkills),
+      calledManuals: listed(calledManuals),
     }
     const tmp = `${file}.${process.pid}.tmp`
     writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8")

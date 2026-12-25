@@ -49,7 +49,7 @@ WITHOUT rizzstructions — static AGENTS.md either stays tiny or bloats every tu
   all project rules + all skills pasted upfront -> context burned on irrelevant instructions
 
 WITH rizzstructions — deterministic routing + attention-budgeted pacing:
-  1. match       Layer 0 explicit pin -> Layer 1 repo/path/host/keyword signals (<1 ms, zero LLM)
+  1. match       Layer 0 focus -> Layer 1 repo/path/host/keyword signals (<1 ms, zero LLM)
   2. window      opens conditional instructions on trigger, closes cleanly at turn-end or until-condition
   3. pace        delivers full on activation/compaction, then brief or nudge inside the attention budget
   4. govern      compiles sibling rizzplays & selectively adopts native skills without touching IDE settings

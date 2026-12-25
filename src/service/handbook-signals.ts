@@ -8,39 +8,6 @@ import type {
   TargetSpec,
 } from "../targets/types.js"
 
-/** Tool names that write or edit files (read-only tools never switch project handbooks). */
-export const WRITING_TOOL_NAMES = new Set([
-  "write",
-  "edit",
-  "patch",
-  "apply_patch",
-  "write_file",
-  "edit_file",
-  "write_to_file",
-  "replace_file_content",
-  "multi_replace_file_content",
-  "notebookedit",
-])
-
-/** Tool names that execute shell commands (matched only against explicit host signals). */
-export const SHELL_TOOL_NAMES = new Set([
-  "bash",
-  "shell",
-  "run_command",
-  "execute_command",
-  "terminal",
-])
-
-export function isWritingTool(tool: string | undefined): boolean {
-  const name = tool?.trim().toLowerCase()
-  return Boolean(name && WRITING_TOOL_NAMES.has(name))
-}
-
-export function isShellTool(tool: string | undefined): boolean {
-  const name = tool?.trim().toLowerCase()
-  return Boolean(name && SHELL_TOOL_NAMES.has(name))
-}
-
 /** Read the nearest enclosing git repository identity (root depth, basename, and remote URL). */
 function nearestGitRepo(startDir: string): { readonly hint: string; readonly depth: number } | undefined {
   let cur = startDir

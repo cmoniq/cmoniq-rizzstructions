@@ -2,6 +2,7 @@ import { readFocus } from "@cmoniq/cmoniq-ide-adapter"
 import { FOCUS_STATE_NAMESPACE, type FocusState } from "../core/focus.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import { hasProjectHandbook, hasUsageManual } from "../targets/registry.js"
+import { MANUALS_STATE_NAMESPACE, manualsUnderFocus } from "../targets/session-scopes.js"
 import type { TargetRegistry } from "../targets/types.js"
 
 /**
@@ -58,6 +59,21 @@ export function publishFocus(
   const focus = currentFocus(sessionId, contract, env)
   engine.setState(key, FOCUS_STATE_NAMESPACE, focus)
   return focus
+}
+
+/**
+ * The usage manuals of a session with a focus, published in the state of the engine.
+ *
+ * The prompts of the engine and the badge of the program read them there. A session without a
+ * focus publishes none: the words of the work select its usage manuals.
+ */
+export function publishManuals(
+  engine: RizzstructionsEngine,
+  key: string,
+  focus: FocusState | undefined,
+  calledManuals: readonly string[],
+): void {
+  engine.setState(key, MANUALS_STATE_NAMESPACE, focus && manualsUnderFocus(focus, calledManuals))
 }
 
 /**

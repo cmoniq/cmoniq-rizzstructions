@@ -65,6 +65,11 @@ const REGISTRY: TargetRegistry = {
   },
 }
 
+/** A usage manual that tool calls select. */
+const MANUAL: TargetRegistry = {
+  targets: { mail: { scopes: { use: { match: { commands: ["mailctl"], mcpServers: ["mail-server"] } } } } },
+}
+
 const SKILL: StudioSkill = {
   id: "follow-simons-conventions",
   scope: { kind: "general" },
@@ -107,6 +112,10 @@ test("the read-only tabs show the rules as text", () => {
   assert.match(tabs.domains, /The grove of the board\./)
   assert.match(tabs.skills, /The conventions of Simon\./)
   assert.match(tabs.skills, /Long form of the skill\./)
+})
+
+test("the read-only tabs show what selects a usage manual", () => {
+  assert.match(renderReadOnlyTabs(MANUAL, []).targets, /commands: mailctl · MCP servers: mail-server/)
 })
 
 test("the forms of a prompt fold away", () => {

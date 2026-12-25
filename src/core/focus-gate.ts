@@ -38,6 +38,7 @@ export function refusalOfWriteWithoutFocus(
   return {
     kind: "refuse",
     reason:
-      "This session has no focus: call `focus_work` with the abilities the work needs before it writes a file.",
+      "This session has no focus, and the call writes a file or runs a program that may write one: " +
+      "call `focus_work` with the abilities the work needs, then repeat the call.",
   }
 }

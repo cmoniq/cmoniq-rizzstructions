@@ -11,7 +11,7 @@ import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import { abilitiesOfRegistry } from "../service/focus.js"
 import { declaredScopes } from "../skills/declared-scopes.js"
 import type { SkillScope } from "../skills/types.js"
-import type { TargetRegistry, TargetSpec } from "../targets/types.js"
+import type { TargetMatchHints, TargetRegistry, TargetSpec } from "../targets/types.js"
 import {
   VALID_PRIORITIES,
   validateFormPlaybookPaths,
@@ -84,7 +84,7 @@ export function validateRegistryForSave(
       }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
-      const scopeError = validateScopes(spec, id)
+      const scopeError = validateScopes(spec, id) ?? validateCallHints(spec.match, `the project handbook "${id}"`)
       if (scopeError) return { ok: false, error: scopeError }
       const domainError = validateDomainNames(spec.domains, id, reg.domains)
       if (domainError) return { ok: false, error: domainError }
@@ -111,6 +111,8 @@ export function validateRegistryForSave(
       if (spec.match !== undefined && (!spec.match || typeof spec.match !== "object" || Array.isArray(spec.match))) {
         return { ok: false, error: `The match of the domain "${id}" must be an object.` }
       }
+      const hintError = validateCallHints(spec.match, `the domain "${id}"`)
+      if (hintError) return { ok: false, error: hintError }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
     }
@@ -324,8 +326,28 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
     if (scope.match !== undefined && (!scope.match || typeof scope.match !== "object" || Array.isArray(scope.match))) {
       return `The match of the ${kind} scope of the project handbook "${id}" must be an object.`
     }
+    const hintError = validateCallHints(scope.match, `the ${kind} scope of the project handbook "${id}"`, kind === "use")
+    if (hintError) return hintError
     const instructionError = validateInstructions(scope.conditionalInstructions, `${id}:${kind}`)
     if (instructionError) return instructionError
+  }
+  return undefined
+}
+
+/** Check the hints that only a tool call answers to: a usage manual names them, and it names them in lists. */
+function validateCallHints(match: TargetMatchHints | undefined, place: string, ofManual = false): string | undefined {
+  for (const hint of ["commands", "mcpServers"] as const) {
+    const names: unknown = match?.[hint]
+    if (names === undefined) continue
+    if (!ofManual) {
+      return (
+        `Only the use scope of a project may name commands or mcpServers in its match, because tool calls select usage manuals. ` +
+        `The match of ${place} names ${hint}. The way out: move them to scopes.use.match.`
+      )
+    }
+    if (!Array.isArray(names) || names.some((name) => typeof name !== "string" || !name.trim())) {
+      return `The ${hint} in the match of ${place} must be a list of names, for example "${hint}": ["name"].`
+    }
   }
   return undefined
 }

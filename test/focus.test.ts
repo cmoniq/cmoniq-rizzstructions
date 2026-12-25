@@ -74,17 +74,17 @@ test("the rules of a handbook and of a tool are not governed by the focus", () =
   assert.equal(focusAllowsPrompt(prompt("rule:tool:rattorney", "tool:rattorney"), focus), true)
 })
 
-/** The scopes the work of a session selected. */
+/** The scopes the work of a session selected; words selected the usage manual. */
 const SELECTED = { handbooks: ["shop"], useTargets: ["billing"], domains: ["web-design"] }
 
-test("a focus decides the craft domains and adds handbooks and manuals to the selected ones", () => {
+test("a focus decides the craft domains and adds handbooks to the selected ones and manuals to the called ones", () => {
   const focus = { abilities: ["domain:testing", "target:shop", "target:board", "use:mail", "skill:plan-work"] }
-  assert.deepEqual(scopesUnderFocus(focus, SELECTED), {
+  assert.deepEqual(scopesUnderFocus(focus, SELECTED, ["search"]), {
     handbooks: ["shop", "board"],
-    useTargets: ["billing", "mail"],
+    useTargets: ["search", "mail"],
     domains: ["testing"],
   })
-  assert.deepEqual(scopesUnderFocus(undefined, SELECTED), SELECTED)
+  assert.deepEqual(scopesUnderFocus(undefined, SELECTED, ["search"]), SELECTED)
 })
 
 test("a terraform names the rizz that left", () => {
@@ -101,6 +101,27 @@ test("the call of a tool that writes a file is a write", () => {
   assert.equal(callWritesFile("bash", "git commit -m x"), true)
   assert.equal(callWritesFile("bash", "git status"), false)
   assert.equal(callWritesFile("read", undefined), false)
+  for (const tool of ["Write", "MultiEdit", "NotebookEdit", "apply_patch", "write_to_file", "replace_file_content"]) {
+    assert.equal(callWritesFile(tool, undefined), true, tool)
+  }
+})
+
+test("a command is a write by what the shell runs, not by the words in it", () => {
+  const writes = ["echo done>status.txt", 'echo "say \\"hi\\"" ; rm x', "echo $(touch x)", "python3 change.py", "cat <<'E' > a.md\nx\nE"]
+  const reads = ["sed -n 1,5p a.md", "cat a.md | sed 's/a/b/'", 'grep -rn "rm -rf" docs', "ls > /dev/null 2>&1", "for f in a b; do cat $f; done"]
+  assert.deepEqual(writes.filter((command) => !callWritesFile("bash", command)), [], "expected writes")
+  assert.deepEqual(reads.filter((command) => callWritesFile("bash", command)), [], "expected reads")
+})
+
+test("the command that names the focus is never refused, and a write beside the command is", () => {
+  const env = testEnv()
+  const isRefused = (command: string) => refusalOfWriteWithoutFocus({ session: "ses-7", tool: "bash", command }, env) !== undefined
+  const focus = "rizzstructions focus --session ses-7 --abilities domain:general-development"
+  assert.equal(isRefused(focus), false)
+  assert.equal(isRefused(`cd /repo && ${focus} 2>&1 | tail -3`), false)
+  assert.equal(isRefused(`${focus}; rm x`), true)
+  assert.equal(isRefused(`${focus} > notes.md`), true)
+  assert.equal(isRefused("rizzstructions init --yes"), true)
 })
 
 test("a write without a focus is refused", () => {
@@ -121,10 +142,12 @@ test("a call that reads is never refused", () => {
   assert.equal(refusalOfWriteWithoutFocus({ session: "ses-3", tool: "read" }, env), undefined)
 })
 
-test("rattorney holds the gate when it is registered and enabled", () => {
+test("rattorney holds the gate when it is registered and enabled, and no other way", () => {
   const env = testEnv()
   writeToolsRegistry(env, { rattorney: { enabled: true } })
   assert.equal(refusalOfWriteWithoutFocus({ session: "ses-4", tool: "write" }, env), undefined)
+  writeToolsRegistry(env, { rattorney: { enabled: false } })
+  assert.match(refusalOfWriteWithoutFocus({ session: "ses-4", tool: "write" }, env)?.reason ?? "", /focus_work/)
 })
 
 test("the focus travels with the contract, the store serves the setup without rattorney", () => {
@@ -166,7 +189,11 @@ test("explicitly unloaded focus withdraws craft domains, reminders, and skills i
   assert.equal(focusAllowsScope(unloadedCtx, "domain:general-development"), false)
   assert.equal(focusAllowsScope(unloadedCtx, "reminder:simplicity-first"), false)
 
-  assert.deepEqual(scopesUnderFocus(unloadedFromFlag, SELECTED), { ...SELECTED, domains: [] })
+  assert.deepEqual(scopesUnderFocus(unloadedFromFlag, SELECTED, ["search"]), {
+    handbooks: ["shop"],
+    useTargets: ["search"],
+    domains: [],
+  })
 
   // publishFocus keeps explicitly unloaded contract state instead of falling back to the store.
   const env = testEnv()

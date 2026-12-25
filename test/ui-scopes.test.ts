@@ -11,6 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import vm from "node:vm"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
+import { STUDIO_CLIENT_SCOPE_CARD, STUDIO_CLIENT_SCOPE_VALUES } from "../src/ui/studio-client-scopes.js"
 import { SCOPED_REGISTRY, skillEntriesOf } from "./ui-registry-double.js"
 
 test("the studio saves a target with both scopes atomically and keeps the CSRF gate", async () => {
@@ -137,4 +138,19 @@ test("the studio HTML carries the deep link and the two scope editors", async ()
     await ui.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("the studio edits the commands and the MCP servers of a usage manual, and offers a project handbook neither", () => {
+  const match = { commands: ["billctl", "bill"], mcpServers: ["billing-server"] }
+  const card = (kind: string): string =>
+    vm.runInNewContext(`${STUDIO_CLIENT_SCOPE_VALUES}${STUDIO_CLIENT_SCOPE_CARD}renderScopeSection(target, ${JSON.stringify(kind)})`, {
+      target: { scopes: { develop: {}, use: { match } } },
+      selectedTarget: "billing",
+      esc: String,
+      listToCsv: (list: string[] = []) => list.join(", "),
+      renderInstructionCard: () => "",
+    }) as string
+  assert.match(card("use"), /data-scope="use" data-field="commands" value="billctl, bill"/)
+  assert.match(card("use"), /data-scope="use" data-field="mcpServers" value="billing-server"/)
+  assert.doesNotMatch(card("develop"), /data-field="(commands|mcpServers)"/)
 })

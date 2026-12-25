@@ -95,16 +95,51 @@ Triggered prompts stay dormant until their `trigger` matches (carrying a `follow
 
 ## 3-Layer Target Identification & Scopes
 
-1. **Layer 0 (Explicit Pin):** `target <name>` or `develop <name>` in a user prompt (`confidence: 1.0`).
+1. **Layer 0 (Focus):** the project handbooks that the focus of the session names (`target:<id>`) join, whatever the other layers say.
 2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing changed files (edited, or written by a shell command), explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads. A changed file is matched by its repository and its path alone. While a session has a focus, only its changed files count, and the project stays when the focus changes.
 3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is undecided and the session has no focus; always fails open to deterministic layers on error.
 
 Each target supports two scopes plus cross-cutting craft domains:
 - **`develop`:** At most one active project handbook being worked on.
-- **`use`:** Zero or more usage manuals loaded alongside `develop` only when explicitly requested (`use <id>`), named by the focus (`use:<id>`) or matched by `scopes.use.match`.
+- **`use`:** Zero or more usage manuals loaded alongside `develop`: the ones that the focus names (`use:<id>`) and the ones that `scopes.use.match` selects.
 - **`domains`:** Cross-project craft domains (0..N active per session) and named `focusProfiles` validated against registered abilities and compiled `rizzplay` skills.
 
 A focus can name a scope of a project only when the scope has something to deliver - rules, a skill, a conditional instruction or an MCP server: `target:<id>` stands for the `develop` scope, `use:<id>` for the `use` scope.
+
+### What selects a usage manual
+
+While a session has a focus, its tool calls select the usage manuals (`SRQ-RIZ-003`). No word of a message does.
+
+| Hint in `scopes.use.match` | Selected by a tool call that |
+|---|---|
+| `commands` | runs one of these programs - also behind `npx` and the like, in a substitution, or in a script for `bash` or `ssh` |
+| `mcpServers` | calls a tool of one of these MCP servers; the servers in `scopes.use.mcpServers` count without being named |
+| `hosts` | names one of these hosts as an address, in a command or in another argument (`https://host/page`, `user@host:file`, `docker exec host`) |
+| `paths` | changes a file whose path contains one of these |
+
+```json
+"cloudflare": {
+  "scopes": {
+    "use": {
+      "skills": ["use-cloudflare"],
+      "match": {
+        "commands": ["wrangler"],
+        "mcpServers": ["cloudflare"],
+        "hosts": ["api.cloudflare.com"],
+        "paths": ["wrangler.toml"],
+        "keywords": ["durable object"]
+      }
+    }
+  }
+}
+```
+
+- **It stays:** a selected manual belongs to the session until the session ends, also when the focus changes.
+- **The first call runs without it:** the manual arrives with the call that selects it.
+- **What does not count:** a host in a text that is only written, printed or searched for, and a program or a host in a script for another language (`python3 - <<EOF`).
+- **Without a focus**, the words and the paths of the work decide: `keywords`, `hosts` and `paths`.
+
+Only the `use` scope may hold `commands` and `mcpServers`; `rizzstructions validate` refuses them elsewhere.
 
 ---
 

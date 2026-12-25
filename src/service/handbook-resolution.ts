@@ -1,3 +1,4 @@
+import { isShellTool, isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import { scoreDeterministicTargets } from "../classifier/identify.js"
 import { handbooksOf, sameHandbooks } from "../targets/join.js"
 import { extractAllTargetSignals, readTargetRegistry } from "../targets/registry.js"
@@ -7,12 +8,18 @@ import type {
   TargetRegistry,
   TargetSessionSnapshot,
 } from "../targets/types.js"
-import { NO_PROJECT_YET, changedFilesOf, projectOfFiles, publishedChangeOf, type CallPlace } from "./changed-files.js"
+import { manualsUsedBy } from "./called-manuals.js"
+import {
+  NO_PROJECT_YET,
+  changedFilesOf,
+  projectOfFiles,
+  publishedChangeOf,
+  realPathOf,
+  type CallPlace,
+} from "./changed-files.js"
 import {
   firstNonCwdPath,
   hostOnlyWinner,
-  isShellTool,
-  isWritingTool,
   nearestGitRepoHint,
   resolveTaskProject,
 } from "./handbook-signals.js"
@@ -21,19 +28,14 @@ import { IdentificationStore } from "./identification-store.js"
 import { sessionKey, type ServiceEventRequest, type ServiceIdentificationRequest } from "./protocol.js"
 import type { ModelAccess } from "./model-access.js"
 
-export {
-  SHELL_TOOL_NAMES,
-  WRITING_TOOL_NAMES,
-  effectiveRepoForPath,
-  isShellTool,
-  isWritingTool,
-} from "./handbook-signals.js"
+export { effectiveRepoForPath } from "./handbook-signals.js"
 
-/** A call of a tool, as far as it says something about the project. */
+/** A call of a tool, as far as it says something about the projects it works on and uses. */
 interface ObservedCall {
   readonly tool: string
   readonly path?: string
   readonly command?: string
+  readonly addresses?: readonly string[]
 }
 
 /** What the service knows about a session besides the question it is asked. */
@@ -81,7 +83,11 @@ export class SessionHandbookResolver {
   private readonly works = new Map<string, SessionWork>()
   private readonly store: IdentificationStore
 
-  constructor(private readonly options: { readonly configDir: string; readonly model?: ModelAccess }) {
+  /** @param calledManuals The usage manuals that the calls of every session selected; the caller keeps them across a restart. */
+  constructor(
+    private readonly options: { readonly configDir: string; readonly model?: ModelAccess },
+    private readonly calledManuals: Map<string, Set<string>> = new Map(),
+  ) {
     this.store = new IdentificationStore(options)
   }
 
@@ -104,6 +110,7 @@ export class SessionHandbookResolver {
 
   clearSession(key: string): void {
     this.works.delete(key)
+    this.calledManuals.delete(key)
     this.store.clear(key)
   }
 
@@ -127,7 +134,8 @@ export class SessionHandbookResolver {
     const call: ObservedCall | undefined = request.tool
       ? { tool: request.tool, path: request.path ?? firstNonCwdPath(request.paths, request.cwd), command: request.command }
       : undefined
-    this.noteChange(work, session.contract, place, signals, call)
+    const changed = this.noteChange(work, session.contract, place, signals, call)
+    this.noteManuals(key, registry, place, changed, call)
     if (session.focused) return this.resolveUnderFocus(work, session.contract, place, signals)
     if (call) return this.resolveToolCall(work, call, signals)
 
@@ -171,9 +179,10 @@ export class SessionHandbookResolver {
     const place: CallPlace = { cwd: facts.cwd, repo: facts.repo }
     const call: ObservedCall | undefined =
       facts.tool && (request.moments.includes("pre-tool") || request.moments.includes("post-tool"))
-        ? { tool: facts.tool, path: facts.path, command: facts.command }
+        ? { tool: facts.tool, path: facts.path, command: facts.command, addresses: facts.addresses }
         : undefined
-    this.noteChange(work, session.contract, place, signals, call)
+    const changed = this.noteChange(work, session.contract, place, signals, call)
+    this.noteManuals(key, registry, place, changed, call)
 
     if (session.focused) {
       const outcome = this.resolveUnderFocus(work, session.contract, place, signals)
@@ -231,6 +240,8 @@ export class SessionHandbookResolver {
    * An edit names its file itself and is always news. The files of a shell command are known when
    * the contract names a change that is newer than the last one that was looked at. A change
    * whose files belong to no project leaves the project as it is.
+   *
+   * @returns The files that changed since the last question.
    */
   private noteChange(
     work: SessionWork,
@@ -238,16 +249,27 @@ export class SessionHandbookResolver {
     place: CallPlace,
     signals: Map<string, ExtractedTargetSignals>,
     call?: ObservedCall,
-  ): void {
+  ): readonly string[] {
     const edited = call && isWritingTool(call.tool) ? call.path?.trim() : undefined
     const published = publishedChangeOf(contract)
     const files = edited ? [edited] : published && published.at > work.changeSeenAt ? published.paths : []
-    if (files.length === 0) return
+    if (files.length === 0) return files
     work.changeSeenAt = Math.max(work.changeSeenAt, published?.at ?? 0, edited ? Date.now() : 0)
     const project = projectOfFiles(files, place, signals)
-    if (!project) return
-    work.changed = project
-    work.byCall = project
+    if (project) work.changed = work.byCall = project
+    return files
+  }
+
+  /** Remember the usage manuals that a call selects: they belong to the session from then on. */
+  private noteManuals(
+    key: string,
+    registry: TargetRegistry,
+    place: CallPlace,
+    changed: readonly string[],
+    call: ObservedCall | undefined,
+  ): void {
+    const used = manualsUsedBy({ ...call, changed: changed.map((path) => realPathOf(path, place.cwd)) }, registry)
+    if (used.length > 0) this.calledManuals.set(key, new Set([...(this.calledManuals.get(key) ?? []), ...used]))
   }
 
   /**
