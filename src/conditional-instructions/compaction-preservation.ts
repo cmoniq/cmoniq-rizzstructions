@@ -75,7 +75,6 @@ export function preservationDirective(scopes: string, requests: string): string 
     `- the active scopes: ${scopes}`,
     `- the active requests: ${requests}`,
     '- the landmarks of the context and the open section anchors that carry them ("Informative note to all agents: ...")',
-    "- the `squirrelevant recall <id>` pointers, with their ids",
   ].join("\n")
 }
 
@@ -109,7 +108,7 @@ export function createCompactionPreservationInstruction(
       )
       return {
         forms: { full: text, brief: text, nudge: text },
-        summary: "keep the landmarks, the anchors and the recall pointers of the context",
+        summary: "keep the active scopes, requests, landmarks and open anchors of the context",
       }
     },
   }

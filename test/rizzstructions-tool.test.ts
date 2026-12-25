@@ -216,7 +216,8 @@ test("a compaction tells the summarizer what to keep, even when the service did 
     })
     // The PreCompact hook of Claude Code carries the instruction of the compaction as its text.
     assert.match(result.stdout, /about to be compacted/)
-    assert.match(result.stdout, /squirrelevant recall <id>/)
+    assert.match(result.stdout, /Informative note to all agents/)
+    assert.doesNotMatch(result.stdout, /squirrelevant recall <id>/)
   } finally {
     fixture.cleanup()
   }

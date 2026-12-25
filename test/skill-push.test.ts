@@ -304,7 +304,7 @@ test("a compaction tells the summarizer what has to survive it", async () => {
     assert.match(text, /the active scopes: (?!none)/)
     assert.match(text, /the active requests: /)
     assert.match(text, /Informative note to all agents/)
-    assert.match(text, /squirrelevant recall <id>/)
+    assert.doesNotMatch(text, /squirrelevant recall <id>/)
   } finally { await cleanup(h) }
 })
 
