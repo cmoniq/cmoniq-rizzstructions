@@ -11,7 +11,7 @@
 Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, 3-layer target identification, scopes, `rizzplay` governance, focus profiles, and Studio UI for `@cmoniq/cmoniq-rizzstructions`.
 
 <!-- generated: public-kit.reference-jump -->
-> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model, Cadences & Activation Windows](#prompt-model-cadences--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Delivery Across IDEs](#delivery-across-ides)
+> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model, Cadences & Activation Windows](#prompt-model-cadences--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Live State Service API (POST /state)](#live-state-service-api-post-state) · [Delivery Across IDEs](#delivery-across-ides)
 <!-- /generated -->
 
 ---
@@ -140,6 +140,23 @@ While a session has a focus, its tool calls select the usage manuals (`SRQ-RIZ-0
 - **Without a focus**, the words and the paths of the work decide: `keywords`, `hosts` and `paths`.
 
 Only the `use` scope may hold `commands` and `mcpServers`; `rizzstructions validate` refuses them elsewhere.
+
+---
+
+## Live State Service API (`POST /state`)
+
+`rizzstructions serve` binds exclusively to loopback (`127.0.0.1`) and announces `{ "url", "pid" }` in `$XDG_STATE_HOME/rizzstructions/service.json` (fallback `~/.local/state/rizzstructions/service.json`, overridable via `$RIZZSTRUCTIONS_SERVICE_URL`). Sibling tools publish structured state fail-open and never embed IDE-specific prompt glue:
+
+| Route | Purpose |
+| :--- | :--- |
+| `POST /state` | Publish per-session state (`{ program, session, namespace, value, notify? }`, `SRQ-RIZ-040`) or machine-wide state (`{ program, scope: "machine", namespace, value }`) |
+| `GET /state` | Inspect stored state (`?program=<p>&session=<s>&namespace=<ns>` or `?scope=machine&namespace=<ns>`) |
+| `POST /event` | Evaluate active rules and conditional instructions for hook moments (`prompt`, `pre-tool`, `post-tool`, `compaction`, `compaction-before`, `session-created`, `session-deleted`) |
+| `POST /identify` | Run 3-layer target identification for a session work item |
+| `GET /moments` | Stream recent session moments for a program |
+| `GET /healthz` | Return `{ ok: true, pid, startedAt, sessions }` |
+
+Built-in state-driven rules include `rattorney`'s session contract and task focus (`namespace: "contract"`, `"work-focus"`) and `quotapus`'s dismissible low-noise subscription-switch nudge (`scope: "machine"`, `namespace: "quota-advice"`, `SRQ-RIZ-079`). Full wire specification: `https://cmoniq.eu/docs/interoperability/live-state-and-nudges/`.
 
 ---
 

@@ -34,7 +34,7 @@
 
 <!-- generated: public-kit.readme-glance -->
 - **Why** — Right rule at the right moment · 3-form pacing (`full` / `brief` / `nudge`) · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
-- **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound → [gains](#better-with-cmoniq)
+- **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound · <img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" /> quotapus → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-rizzstructions` then `rizzstructions packs` → [Get Started](#get-started)
 - **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions onboard [dir]` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
 <!-- /generated -->
@@ -108,6 +108,20 @@ tracehound install-skill
 ```
 
 → [github.com/cmoniq/cmoniq-tracehound](https://github.com/cmoniq/cmoniq-tracehound)
+
+</details>
+
+<details>
+<summary><img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ quotapus</strong> — Deliver dismissible in-chat subscription-switch nudges from quotapus's live quota advice and route optional target identification through quotapus's local gateway.</summary>
+
+quotapus pushes ranked subscription pools and active dismissals to rizzstructions' machine-wide state (POST /state, namespace: quota-advice) so rizzstructions emits low-noise switch nudges across OpenCode, Claude Code, Codex, and Antigravity, while rizzstructions optionally routes ambiguous target identification through quotapus's loopback gateway.
+
+```bash
+npm install -g @cmoniq/cmoniq-quotapus
+quotapus init --yes
+```
+
+→ [github.com/cmoniq/cmoniq-quotapus](https://github.com/cmoniq/cmoniq-quotapus)
 
 </details>
 
