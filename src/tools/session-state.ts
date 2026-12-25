@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { hostStateDir } from "../config-dir.js"
+import type { ServiceDelivery } from "../service/protocol.js"
 
 /** The state of a session of an agentic IDE. */
 export interface SessionState {
@@ -16,6 +17,8 @@ export interface SessionState {
   counts: Record<string, number>
   /** The reports the session already told: they speak once per session. */
   told: string[]
+  /** The terraforms that no message had room for yet: they go along with a later one. */
+  waiting: Pick<ServiceDelivery, "id" | "text">[]
 }
 
 /**
@@ -29,7 +32,7 @@ function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): stri
 }
 
 function emptyState(): SessionState {
-  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [] }
+  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [] }
 }
 
 /** The state of a session — an empty one when nothing is known about it. */
@@ -46,6 +49,9 @@ export function readSessionState(ide: string, sessionId: string, env: NodeJS.Pro
       counts: parsed.counts && typeof parsed.counts === "object" ? parsed.counts : {},
       told: Array.isArray(parsed.told)
         ? parsed.told.filter((id): id is string => typeof id === "string")
+        : [],
+      waiting: Array.isArray(parsed.waiting)
+        ? parsed.waiting.filter((entry) => typeof entry?.id === "string" && typeof entry?.text === "string")
         : [],
     }
   } catch {

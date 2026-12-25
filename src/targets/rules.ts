@@ -3,9 +3,8 @@ import { join } from "node:path"
 import { matchesEnvFilter, resolvePromptForms, type PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import { normalizeDomain, normalizeTargetScopes } from "./registry.js"
-import type { TargetRegistry, TargetSessionSnapshot } from "./types.js"
-import { handbookActive } from "./join.js"
-import { focusAllowsScope } from "../core/focus.js"
+import { scopesOfSession } from "./session-scopes.js"
+import type { TargetRegistry } from "./types.js"
 
 /** The owner of the prompts of the rules. */
 const RULE_OWNER = "project-handbooks"
@@ -89,7 +88,7 @@ export function compileRulePrompts(
         cadence: { kind: "budgeted" },
         until: "scope-end",
         render: () => renderRuleForms(configDir, develop, scopes.develop.rulesBrief, scopes.develop.rulesNudge, ruleId),
-        when: (ctx) => handbookActive(ctx.state<TargetSessionSnapshot>("target"), targetId),
+        when: (ctx) => scopesOfSession(ctx).handbooks.includes(targetId),
       })
     }
     const use = matchesEnvFilter(scopes.use?.env ?? spec.env, machineEnv) ? scopes.use?.rules : undefined
@@ -106,8 +105,7 @@ export function compileRulePrompts(
         cadence: { kind: "budgeted" },
         until: "scope-end",
         render: () => renderRuleForms(configDir, use, scopes.use?.rulesBrief, scopes.use?.rulesNudge, ruleId),
-        when: (ctx) =>
-          Boolean(ctx.state<TargetSessionSnapshot>("target")?.useTargets?.some((entry) => entry.id === targetId)),
+        when: (ctx) => scopesOfSession(ctx).useTargets.includes(targetId),
       })
     }
   }
@@ -128,9 +126,7 @@ export function compileRulePrompts(
       cadence: { kind: "budgeted" },
       until: "scope-end",
       render: () => renderRuleForms(configDir, domain.rules!, domain.rulesBrief, domain.rulesNudge, ruleId),
-      when: (ctx) =>
-        focusAllowsScope(ctx, `domain:${domainId}`) &&
-        Boolean(ctx.state<TargetSessionSnapshot>("target")?.activeDomains?.some((entry) => entry.id === domainId)),
+      when: (ctx) => scopesOfSession(ctx).domains.includes(domainId),
     })
   }
 

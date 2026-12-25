@@ -1,4 +1,5 @@
-import type { ConditionalInstruction } from "../core/types.js"
+import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
+import { scopesOfSession } from "../targets/session-scopes.js"
 import type { TargetSessionSnapshot } from "../targets/types.js"
 import {
   CONTRACT_STATE_NAMESPACE,
@@ -34,22 +35,25 @@ export interface CompactionPreservationOptions {
  * A scope is a project handbook, a usage manual of one of them or a craft domain: the three
  * overlays the rules of the session belong to.
  */
-function scopeNames(scope: TargetSessionSnapshot | undefined): string[] {
-  if (!scope) return []
-  const names: string[] = [...scope.handbooks]
-  for (const use of scope.useTargets ?? []) names.push(use.name ? `${use.id}:${use.name}` : use.id)
-  for (const domain of scope.activeDomains ?? []) names.push(`domain:${domain.id}`)
-  return names
+function scopeNames(ctx: InstructionContext): string[] {
+  const { handbooks, useTargets, domains } = scopesOfSession(ctx)
+  const manuals = ctx.state<TargetSessionSnapshot>("target")?.useTargets ?? []
+  const manualName = (id: string): string => {
+    const name = manuals.find((use) => use.id === id)?.name
+    return name ? `${id}:${name}` : id
+  }
+  return [...handbooks, ...useTargets.map(manualName), ...domains.map((id) => `domain:${id}`)]
 }
 
 /**
  * The requests of the session that are still in flight, named the way the contract names them.
  *
  * The contract names a request by what it asks for — that is the name the agent knows it by,
- * and the name that survives the summary.
+ * and the name that survives the summary. A session that has a focus and no recorded message
+ * publishes a contract with the focus alone.
  */
-function requestNames(contract: ContractOpeningSnapshot | undefined): string[] {
-  if (!contract) return []
+function requestNames(contract: Partial<ContractOpeningSnapshot> | undefined): string[] {
+  if (!contract?.requests) return []
   const active = contract.activeRequests ?? []
   if (active.length > 0) return active.map((request) => `${request.meaning} (${request.phase})`)
   return contract.requests
@@ -97,7 +101,7 @@ export function createCompactionPreservationInstruction(
     priority: "critical",
     when: () => true,
     render: (ctx) => {
-      const scopes = scopeNames(ctx.state<TargetSessionSnapshot>("target"))
+      const scopes = scopeNames(ctx)
       const requests = requestNames(ctx.state<ContractOpeningSnapshot>(namespace))
       const text = preservationDirective(
         scopes.length > 0 ? scopes.join(", ") : "none",

@@ -148,6 +148,11 @@ export function createHandbookIdentification(ctx: HandbookContext, deps: Handboo
       return undefined
     }
 
+    if (next.length === 0) {
+      await loadSet(sessionID, [])
+      return undefined
+    }
+
     if (wasDerived && hadHandbooks) {
       status.publishWatcherState(sessionID, current, "the prompt of the developer", {
         phrase: identification.phrase,
@@ -199,6 +204,10 @@ export function createHandbookIdentification(ctx: HandbookContext, deps: Handboo
     const hadHandbooks = current.handbooks.length > 0
     current.derived = true
     current.unmatched = false
+    if (next.length === 0) {
+      await loadSet(sessionID, [])
+      return undefined
+    }
     status.publishWatcherState(sessionID, current, `tool ${call.tool}`, {
       phrase: identification.phrase,
       suggested: next,

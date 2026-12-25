@@ -1,9 +1,10 @@
-import { deliveryKey, fitDeliveries } from "./delivery-budget.js"
+import { deliveryKey, fitDeliveries, fitTerraforms } from "./delivery-budget.js"
 import { createHash } from "node:crypto"
 import { currentContext } from "@cmoniq/cmoniq-logging"
 import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
 import { toolBeforeOutcome } from "./focus-refusal.js"
 import { localDeliveries } from "./local-deliveries.js"
+import { stripContextMarks } from "../core/context-marks.js"
 import { outputForMatching } from "../core/matched-output.js"
 import { estimateTokens } from "../core/prompt.js"
 import { ASK_SUBJECT } from "../logging/events.js"
@@ -16,7 +17,6 @@ import {
   type HookFactOverrides,
   type ServiceDelivery,
   type ServiceMissing,
-  type ServiceWithdrawal,
   type ServiceMoment,
 } from "../service/protocol.js"
 import { defaultConfigDir } from "../config-dir.js"
@@ -33,9 +33,9 @@ import {
  * rizzstructions as a tool of the agentic IDE adapter interface.
  *
  * The tool answers the events of the interface with the actions it wants carried out: the
- * conditional instructions of the turn go into the session as a `say`, and a skill that stopped
+ * conditional instructions of the turn go into the session as a `say`, and a rizz that stopped
  * belonging as a `withdraw` — an action no agentic IDE can carry, so the interface tells the
- * tool that (SRQ-AIA-003) and the tool speaks the notice instead.
+ * tool that (SRQ-AIA-003) and the tool speaks the terraform of the rizz instead.
  *
  * The moments of the service decide what is due: the tool asks the service of the machine, and
  * falls back to the deterministic evaluation of the registry when the service cannot be reached.
@@ -187,7 +187,7 @@ async function handleEvent(
     }
     case "compaction.after": {
       // The summary dropped what the hooks said: reset local fallback tracking and tell the service.
-      if (!observeOnly) state = { ...state, injected: [], told: [] }
+      if (!observeOnly) state = { ...state, injected: [], told: [], waiting: [] }
       facts = turnFacts(state)
       moments = ["compaction"]
       break
@@ -246,8 +246,8 @@ async function handleEvent(
   }
 
   if (observeOnly) {
-    if (event.kind === "compaction.after" && (state.injected.length > 0 || state.told.length > 0)) {
-      writeSessionState(event.ide, event.sessionId, { ...state, injected: [], told: [] }, env)
+    if (event.kind === "compaction.after" && state.injected.length + state.told.length + state.waiting.length > 0) {
+      writeSessionState(event.ide, event.sessionId, { ...state, injected: [], told: [], waiting: [] }, env)
     }
     ownedLogger?.close(0)
     return []
@@ -256,29 +256,26 @@ async function handleEvent(
   const reachable = Boolean(answer && isEventAnswer(answer))
   let deliveries: ServiceDelivery[]
   let missing: ServiceMissing[]
-  let withdrawals: ServiceWithdrawal[] = []
   if (answer && isEventAnswer(answer)) {
-    withdrawals = [...(answer.withdrawals ?? [])]
-    const withdrawnIds = new Set(withdrawals.map((withdrawal) => withdrawal.id))
-    deliveries = answer.deliveries.filter(
-      (delivery) =>
-        !(delivery.owner === "skills" && delivery.form === "withdrawal" && withdrawnIds.has(skillIdOf(delivery) ?? "")),
-    )
+    deliveries = [...answer.deliveries]
     missing = [...answer.missing]
   } else {
     deliveries = localDeliveries(moments, overrides)
     missing = [{ reason: "service-unreachable", detail: MISSING_SERVICE_DETAIL }]
   }
 
+  const includeContextMarks =
+    (toolContext?.supportsContextMarks ?? true) && isCmoniqToolEnabled("squirrelevant", env)
   const preservation = preservationOf(deliveries)
-  const spoken = spokenDeliveries(deliveries)
+  const terraforms = deliveries
+    .filter((delivery) => delivery.form === "withdrawal")
+    .map((terraform) => (includeContextMarks ? terraform : { ...terraform, text: stripContextMarks(terraform.text) }))
+  const spoken = spokenDeliveries(deliveries).filter((delivery) => delivery.form !== "withdrawal")
 
   const reports = missing.filter((report) => !state.told.includes(missingId(report)))
   const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
   // The live service owns append-only pacing and decay; alreadySpoken() applies only to stateless offline fallback.
   const candidates = reachable ? spoken : spoken.filter((delivery) => !alreadySpoken(delivery, state))
-  const includeContextMarks =
-    (toolContext?.supportsContextMarks ?? true) && isCmoniqToolEnabled("squirrelevant", env)
   const { fresh, context, omitted } = fitDeliveries(
     candidates,
     event.kind,
@@ -291,8 +288,8 @@ async function handleEvent(
   for (const delivery of fresh) {
     if (!state.injected.includes(delivery.id)) state.injected.push(delivery.id)
     state.counts[delivery.id] = (state.counts[delivery.id] ?? 0) + 1
-    const joinedSkill = skillIdOf(delivery)
-    if (joinedSkill) state.told = state.told.filter((id) => id !== joinedSkill)
+  }
+  for (const delivery of [...fresh, ...terraforms]) {
     options.publishInjection?.(
       event.sessionId,
       delivery.owner,
@@ -304,12 +301,14 @@ async function handleEvent(
   }
   for (const report of reports) state.told.push(missingId(report))
 
-  const pending = withdrawals.filter((withdrawal) => !state.told.includes(withdrawal.id))
-  for (const withdrawal of pending) {
-    state.told.push(withdrawal.id)
-    const prefix = `skill:${withdrawal.id}:`
-    state.injected = state.injected.filter((id) => !id.startsWith(prefix))
-  }
+  // What left is not in the session any more: it speaks again when it comes back.
+  const left = new Set(terraforms.map((terraform) => deliveryKey(terraform.id)))
+  state.injected = state.injected.filter((id) => !left.has(deliveryKey(id)))
+  // What is due again is back: a terraform spoken after it would take its new section out too.
+  const back = new Set(spoken.map((delivery) => deliveryKey(delivery.id)))
+  const leaving = [...state.waiting, ...terraforms].filter(({ id }) => !back.has(deliveryKey(id)))
+  const { due, waiting } = fitTerraforms(leaving, context, deliveryBudget?.promptBytes)
+  state.waiting = waiting.map(({ id, text }) => ({ id, text }))
   if (event.kind === "session.end") forgetSessionState(event.ide, event.sessionId, env)
   else writeSessionState(event.ide, event.sessionId, state, env)
 
@@ -341,34 +340,19 @@ async function handleEvent(
     actions.push({ kind: "inform-compaction", text: preservationText(preservation) })
   }
   if (context.length > 0) actions.push({ kind: "say", text: context })
-  for (const withdrawal of pending) {
-    actions.push({ kind: "withdraw", id: withdrawal.id, text: withdrawalNotice(withdrawal) })
-  }
+  for (const { id, text } of due) actions.push({ kind: "withdraw", id, text })
   return actions
 }
 
 /**
  * What the tool answers when the agentic IDE cannot carry an action the tool asked for.
  *
- * No agentic IDE can take a text out of the context, so the withdrawal is spoken instead: the
- * agent hears that the skill stopped belonging and does not follow it any more.
+ * No agentic IDE can take a text out of the context, so the terraform is spoken instead: it names
+ * the rizz that left, and squirrelevant cuts the earlier sections of it (SRQ-RIZ-049).
  */
 function reportActions(report: ActionReport): readonly Action[] {
   if (report.action.kind !== "withdraw") return []
   return [{ kind: "say", text: report.action.text }]
-}
-
-/** The notice the agent hears when a skill cannot be taken out of the context. */
-function withdrawalNotice(withdrawal: ServiceWithdrawal): string {
-  return `[withdrawn] the skill "${withdrawal.id}" stopped belonging to this session and cannot be taken out of the context of this program; do not follow it any more`
-}
-
-/** The skill id carried by a skill delivery (`skill:<id>:<form>`), if any. */
-function skillIdOf(delivery: ServiceDelivery): string | undefined {
-  if (delivery.owner !== "skills" || !delivery.id.startsWith("skill:")) return undefined
-  const rest = delivery.id.slice("skill:".length)
-  const sep = rest.lastIndexOf(":")
-  return sep > 0 ? rest.slice(0, sep) : undefined
 }
 
 /** The turn the event belongs to: the prompt id when the IDE names it, else the hash of the prompt. */

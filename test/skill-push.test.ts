@@ -221,9 +221,8 @@ test("a domain that leaves the session takes its skill with it", async () => {
     assert.equal(first.join("\n").includes("The body of web-craft"), true)
 
     const second = await say(h, "s1", "now check the database schema")
-    // The transcript keeps what was said: the agent is told that the skill left.
-    assert.match(second.join("\n"), /web-craft/)
-    assert.match(second.join("\n"), /withdrawn/)
+    // The transcript keeps what was said: the terraform names the skill that left.
+    assert.match(second.join("\n"), /\[terraform\] "skill:web-craft"/)
   } finally { await cleanup(h) }
 })
 
@@ -234,10 +233,9 @@ test("the skill of the project handbook stays while a domain leaves", async () =
     assert.match(first.join("\n"), /The body of noble-dev/)
     assert.match(first.join("\n"), /The body of web-craft/)
     const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
-    assert.match(secondText, /web-craft/)
-    assert.match(secondText, /withdrawn/)
+    assert.match(secondText, /\[terraform\] "skill:web-craft"/)
     assert.doesNotMatch(secondText, /The body of web-craft/)
-    assert.doesNotMatch(secondText, /"noble-dev" stopped belonging/)
+    assert.doesNotMatch(secondText, /\[terraform\] "skill:noble-dev"/)
   } finally { await cleanup(h) }
 })
 
@@ -248,9 +246,9 @@ test("switching the project handbook takes the skills of the old one out", async
     assert.match(first.join("\n"), /The body of noble-dev/)
     const second = await say(h, "s1", "now work on personal-hermes-stack/SOUL.md")
     const third = await say(h, "s1", "and now the deployment of it")
-    assert.match(second.join("\n"), /withdrawn/)
+    assert.match(second.join("\n"), /\[terraform\] "skill:noble-dev"/)
     assert.match(second.join("\n"), /The body of marvin-dev/)
-    assert.doesNotMatch(third.join("\n"), /"marvin-dev" stopped belonging/)
+    assert.doesNotMatch(third.join("\n"), /\[terraform\] "skill:marvin-dev"/)
     assert.doesNotMatch(third.join("\n"), /The body of noble-dev/)
   } finally { await cleanup(h) }
 })
@@ -261,9 +259,8 @@ test("an overlay that leaves takes its skill with it", async () => {
     const first = await say(h, "s1", "work on noble-rot/engine.ts and ping marvin")
     assert.match(first.join("\n"), /The body of talk-to-marvin/)
     const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
-    assert.match(secondText, /withdrawn/)
-    assert.match(secondText, /talk-to-marvin/)
-    assert.doesNotMatch(secondText, /"noble-dev" stopped belonging/)
+    assert.match(secondText, /\[terraform\] "skill:talk-to-marvin"/)
+    assert.doesNotMatch(secondText, /\[terraform\] "skill:noble-dev"/)
   } finally { await cleanup(h) }
 })
 
@@ -272,7 +269,7 @@ test("a session that is deleted gives its skills back", async () => {
   try {
     await say(h, "s1", "fix the web design and css layout")
     const actions = await h.tool.handle({ kind: "session.end", ide: "opencode", sessionId: "s1", reason: "deleted" })
-    assert.match(actions.map((action) => ("text" in action ? action.text : "")).join("\n"), /withdrawn/)
+    assert.match(actions.map((action) => ("text" in action ? action.text : "")).join("\n"), /\[terraform\] "skill:web-craft"/)
   } finally { await cleanup(h) }
 })
 

@@ -118,6 +118,8 @@ export interface PromptFacts {
   readonly output?: string
   readonly prompt?: string
   readonly contractPhase?: string
+  /** The abilities the focus of the session names. */
+  readonly abilities?: readonly string[]
   readonly env: readonly string[]
 }
 

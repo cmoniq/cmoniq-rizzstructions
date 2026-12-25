@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { fitDeliveries, deliveryKey } from "../src/tools/delivery-budget.js"
+import { fitDeliveries, fitTerraforms, deliveryKey } from "../src/tools/delivery-budget.js"
 import { contextSectionText } from "../src/core/context-sections.js"
 import { parseContextSections, endAnchorText } from "../src/core/context-marks.js"
 import type { ServiceDelivery } from "../src/service/protocol.js"
@@ -55,4 +55,19 @@ test("stripContextMarks mode removes squirrelevant landmark anchors before measu
   assert.doesNotMatch(withoutMarks.context, /Informative note to all agents:/)
   assert.match(withoutMarks.context, /SKILL: compact\nKeep it concise\./)
   assert.ok(Buffer.byteLength(withoutMarks.context) < Buffer.byteLength(withMarks.context))
+})
+
+test("a message with terraforms stays within the limit of a prompt, and the others wait in order", () => {
+  const terraforms = Array.from({ length: 22 }, (_, index) => ({ id: `skill:${index}`, text: "t".repeat(540) }))
+  const { due, waiting } = fitTerraforms(terraforms, "i".repeat(1800))
+
+  assert.equal(due.length, 7)
+  assert.deepEqual([...due, ...waiting], terraforms)
+  assert.deepEqual(fitTerraforms([], "i".repeat(1800)), { due: [], waiting: [] })
+})
+
+test("one terraform goes along with a message that is full already", () => {
+  const terraforms = [{ text: "t".repeat(540) }, { text: "t".repeat(540) }]
+  assert.equal(fitTerraforms(terraforms, "i".repeat(5600)).due.length, 1)
+  assert.equal(fitTerraforms(terraforms, "", 100).due.length, 1)
 })

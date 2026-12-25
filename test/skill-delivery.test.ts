@@ -18,8 +18,8 @@ import {
  *
  * The service is the one that decides which skills belong to a session and which forms of them
  * are due; the adapters of the programs write what comes back in the shape of their host. A
- * skill that stops belonging is named in the answer of the service: the program takes it out of
- * the context (OpenCode) or says that it cannot (Claude Code, Antigravity).
+ * skill that stops belonging is named in the answer of the service: no program can take it out of
+ * its transcript, so the terraform that names the skill is spoken there.
  */
 const REGISTRY: TargetRegistry = {
   general: {
@@ -198,42 +198,87 @@ test("the service names the skill that stopped belonging to the session", async 
   }
 })
 
-test("the tool of Claude Code tells the agent that a skill cannot be taken out", async () => {
+/** The rizzes whose terraform a text holds, as context sections that squirrelevant recognises. */
+function terraformOrigins(text: string): string[] {
+  const sections = text.matchAll(/holds the rizzstructions\.terraform of (\S+) within your context/g)
+  return [...sections].map((section) => section[1] ?? "").sort()
+}
+
+/** A session of Claude Code on a service of its own: set its focus, send a prompt and read the message of the hook. */
+async function withClaudeCodeSession(
+  attention: TargetRegistry["attention"],
+  work: (focusOn: (...abilities: string[]) => Promise<unknown>, contextOf: (prompt: string) => Promise<string>) => Promise<void>,
+): Promise<void> {
   const fixture = writeFixture()
+  writeFileSync(join(fixture.configDir, "targets.json"), JSON.stringify({ ...REGISTRY, attention }))
   writeFileSync(
     join(fixture.configDir, "cmoniq-tools.json"),
     JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }),
   )
   const service = await startRizzstructionsService({ configDir: fixture.configDir, port: 0, announce: false })
   try {
-    const first = await claudeCodeHook(
-      fixture,
-      { hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "fix the web design and css layout of the landing page" },
-      service.url,
+    await work(
+      (...abilities) =>
+        fetch(`${service.url}/state`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ program: "claude-code", session: "s1", namespace: "contract", value: { focus: { abilities } } }),
+        }),
+      async (prompt) => {
+        const payload = { hook_event_name: "UserPromptSubmit", session_id: "s1", prompt }
+        return (await claudeCodeHook(fixture, payload, service.url)).output?.hookSpecificOutput?.additionalContext ?? ""
+      },
     )
-    // The form of the skill of the domain reaches the agent.
-    assert.match(
-      first.output?.hookSpecificOutput?.additionalContext ?? "",
-      /holds the rizzstructions.skill of skill:web-craft within your context/,
-    )
-    assert.doesNotMatch(first.output?.hookSpecificOutput?.additionalContext ?? "", /not-removable/)
-
-    const second = await claudeCodeHook(
-      fixture,
-      { hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "now check the schema of the database" },
-      service.url,
-    )
-    const context = second.output?.hookSpecificOutput?.additionalContext ?? ""
-    // The agent hears that the skill left and that it cannot be taken out (SRQ-RIZ-041): no
-    // agentic IDE can take a text out of the context, so the tool asks for a withdrawal the
-    // interface reports back to it, and the tool speaks the notice instead.
-    assert.match(context, /cannot be taken out of the context/)
-    assert.match(context, /web-craft/)
   } finally {
     await service.close()
     fixture.cleanup()
   }
-})
+}
+
+/** A byte limit that holds no instruction and no second terraform. */
+const TIGHT_LIMIT = { promptBytes: 100 }
+
+test("every rizz that leaves with the focus speaks one terraform in Claude Code", () =>
+  withClaudeCodeSession({}, async (focusOn, contextOf) => {
+    await focusOn("domain:web-design")
+    assert.deepEqual(terraformOrigins(await contextOf("fix the landing page")), [])
+
+    await focusOn("skill:always-skill")
+    const context = await contextOf("now check the schema of the database")
+    assert.deepEqual(terraformOrigins(context), ["rule:domain:web-design", "skill:web-craft"])
+    // The terraform is all that speaks of it: no notice beside it (SRQ-RIZ-049).
+    assert.equal(context.match(/web-craft" \(/g)?.length, 1)
+    assert.doesNotMatch(context, /\[withdrawn\]/)
+  }))
+
+test("a terraform the message has no room for is spoken with a later message, and only once", () =>
+  withClaudeCodeSession(TIGHT_LIMIT, async (focusOn, contextOf) => {
+    await focusOn("domain:web-design")
+    await contextOf("fix the landing page")
+
+    await focusOn("skill:always-skill")
+    const spoken: string[][] = []
+    for (const prompt of ["check the schema", "check the index", "check the query"]) {
+      spoken.push(terraformOrigins(await contextOf(prompt)))
+    }
+    assert.deepEqual(spoken.map((origins) => origins.length), [1, 1, 0])
+    assert.deepEqual(spoken.flat().sort(), ["rule:domain:web-design", "skill:web-craft"])
+  }))
+
+test("a terraform that waits is dropped when its rizz comes back", () =>
+  withClaudeCodeSession(TIGHT_LIMIT, async (focusOn, contextOf) => {
+    await focusOn("domain:web-design")
+    await contextOf("fix the landing page")
+
+    await focusOn("skill:always-skill")
+    assert.equal(terraformOrigins(await contextOf("check the schema")).length, 1)
+
+    // Spoken now, the terraform would take out the sections of a rizz that belongs again.
+    await focusOn("domain:web-design", "skill:always-skill")
+    for (const prompt of ["back to the landing page", "and the header"]) {
+      assert.deepEqual(terraformOrigins(await contextOf(prompt)), [])
+    }
+  }))
 
 test("the Antigravity adapter takes the forms of the service and names the skill that left", async () => {
   const fixture = writeFixture()
@@ -266,7 +311,7 @@ test("the Antigravity adapter takes the forms of the service and names the skill
     assert.match(firstText, /SKILL: web-craft \(full\)/)
     assert.match(firstText, /The body of web-craft/)
     assert.doesNotMatch(firstText, /Informative note to all agents:/)
-    assert.doesNotMatch(firstText, /cannot be taken out of the context/)
+    assert.doesNotMatch(firstText, /\[terraform\]/)
 
     const secondText = await antigravityHook({
       hookEventName: "PreInvocation",
@@ -274,8 +319,8 @@ test("the Antigravity adapter takes the forms of the service and names the skill
       invocationNum: 0,
       lastUserInput: "now check the schema of the database",
     })
-    assert.match(secondText, /cannot be taken out of the context/)
-    assert.match(secondText, /web-craft/)
+    assert.equal(secondText.match(/\[terraform\] "skill:web-craft"/g)?.length, 1)
+    assert.doesNotMatch(secondText, /Informative note to all agents:|\[withdrawn\]/)
   } finally {
     await service.close()
     fixture.cleanup()

@@ -35,6 +35,8 @@ export interface RuleSessionLedger {
   activatedTurn: number
   /** The turn the trigger of the prompt fired in last. */
   triggerTurn: number
+  /** Whether only the focus keeps the prompt in the session: its trigger did not match since it came in. */
+  onlyNamed: boolean
   /** The steps the prompt was active for. */
   steps: number
   /** Session step when any form of this prompt was last delivered (-1 if never or after compaction). */
@@ -71,6 +73,7 @@ export function freshLedger(): RuleSessionLedger {
     expired: false,
     activatedTurn: 0,
     triggerTurn: -1,
+    onlyNamed: false,
     steps: 0,
     lastDeliveredStep: -1,
     lastBriefOrFullStep: -1,

@@ -226,7 +226,7 @@ test("the develop scope is locked to one project handbook: a new target prompt r
     await h.run("session:prompt", { sessionID: "s1", prompt: { text: "now fix personal-hermes-stack/SOUL.md" } })
 
     assert.match(said(h.transcript), /# Marvin rules/)
-    assert.match(said(h.transcript), /withdrawn/)
+    assert.match(said(h.transcript), /\[terraform\] "rule:target:noble"/)
     assert.equal(h.status.get("s1").target.id, "marvin")
     assert.deepEqual(h.status.get("s1").target.useTargets, [])
   } finally {

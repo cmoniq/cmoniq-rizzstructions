@@ -5,8 +5,9 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { cmoniqToolsPath } from "@cmoniq/cmoniq-config"
 import { writeFocus } from "@cmoniq/cmoniq-ide-adapter"
-import { filterByFocus, focusOfContract, publishFocus } from "../src/service/focus.js"
-import { FOCUS_STATE_NAMESPACE, focusAllowsPrompt, focusAllowsScope, skillsOfFocus } from "../src/core/focus.js"
+import { focusOfContract, publishFocus } from "../src/service/focus.js"
+import { FOCUS_STATE_NAMESPACE, focusAllowsPrompt, focusAllowsScope } from "../src/core/focus.js"
+import { scopesUnderFocus } from "../src/targets/session-scopes.js"
 import { RizzstructionsEngine } from "../src/core/engine.js"
 import { refusalOfWriteWithoutFocus } from "../src/core/focus-gate.js"
 import { terraformSection, terraformText } from "../src/core/terraform.js"
@@ -73,14 +74,17 @@ test("the rules of a handbook and of a tool are not governed by the focus", () =
   assert.equal(focusAllowsPrompt(prompt("rule:tool:rattorney", "tool:rattorney"), focus), true)
 })
 
-test("a focus allows the skills it names and the skills of the domain it names", () => {
-  const domains: Record<string, readonly string[]> = {
-    "general-development": ["implement-features"],
-  }
-  const focus = { abilities: ["domain:general-development", "skill:follow-simons-conventions"] }
-  const allowed = skillsOfFocus(focus, (domainId) => domains[domainId] ?? [])
-  assert.deepEqual([...(allowed ?? [])].sort(), ["follow-simons-conventions", "implement-features"])
-  assert.equal(skillsOfFocus(undefined, () => []), undefined)
+/** The scopes the work of a session selected. */
+const SELECTED = { handbooks: ["shop"], useTargets: ["billing"], domains: ["web-design"] }
+
+test("a focus decides the craft domains and adds handbooks and manuals to the selected ones", () => {
+  const focus = { abilities: ["domain:testing", "target:shop", "target:board", "use:mail", "skill:plan-work"] }
+  assert.deepEqual(scopesUnderFocus(focus, SELECTED), {
+    handbooks: ["shop", "board"],
+    useTargets: ["billing", "mail"],
+    domains: ["testing"],
+  })
+  assert.deepEqual(scopesUnderFocus(undefined, SELECTED), SELECTED)
 })
 
 test("a terraform names the rizz that left", () => {
@@ -162,14 +166,7 @@ test("explicitly unloaded focus withdraws craft domains, reminders, and skills i
   assert.equal(focusAllowsScope(unloadedCtx, "domain:general-development"), false)
   assert.equal(focusAllowsScope(unloadedCtx, "reminder:simplicity-first"), false)
 
-  // Skills are filtered to empty (withdrawn) rather than unfiltered (undefined).
-  const allowed = skillsOfFocus(unloadedFromFlag, () => ["implement-features"])
-  assert.ok(allowed instanceof Set)
-  assert.equal(allowed.size, 0)
-  assert.deepEqual(
-    filterByFocus(unloadedFromFlag, [{ id: "implement-features" }, { id: "explore-and-archive" }], undefined),
-    [],
-  )
+  assert.deepEqual(scopesUnderFocus(unloadedFromFlag, SELECTED), { ...SELECTED, domains: [] })
 
   // publishFocus keeps explicitly unloaded contract state instead of falling back to the store.
   const env = testEnv()

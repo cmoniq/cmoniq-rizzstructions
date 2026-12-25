@@ -9,14 +9,23 @@ import type { InstructionContext, ConditionalInstruction, DeliveredInstruction, 
  * - `rollover`: the trigger of the prompt matches again, so a new window opens in the same step —
  *   the prompt simply speaks its full form again, and nothing is announced.
  * - `silent`: the prompt leaves the session but may come back, so nothing is announced either.
- * - `notice`: the prompt has no way back, so the agent is told that the prompt left — only what
+ * - `notice`: the prompt left the session, so the agent is told that the prompt left — only what
  *   reached the transcript can be taken out of it again.
  */
 export type WindowClose = "rollover" | "silent" | "notice"
 
+/**
+ * Why the activation window of a prompt ends.
+ *
+ * - `when=false`: the scope of the prompt left the session.
+ * - `focus`: only the focus brought the prompt in, and the focus names it no longer.
+ * - `until`: the window of the prompt ran out.
+ */
+export type WindowEnd = "when=false" | "focus" | "until"
+
 /** How the activation window of a prompt ends. */
-export function closeWindow(instruction: ConditionalInstruction, facts: PromptFacts): WindowClose {
-  if (!instruction.trigger) return "notice"
+export function closeWindow(instruction: ConditionalInstruction, facts: PromptFacts, end: WindowEnd): WindowClose {
+  if (!instruction.trigger || end === "focus") return "notice"
   return matchesPromptTrigger(instruction.trigger, facts) ? "rollover" : "silent"
 }
 

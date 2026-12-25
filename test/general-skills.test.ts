@@ -119,7 +119,7 @@ test("a skill of the general layer joins the session when its trigger answers to
     // The skill stays joined in the session even when the work changes (never withdrawn, and
     // refreshes with a paced nudge after the append-only minSteps interval).
     const after = await say(h, "s1", "now write the summary")
-    assert.doesNotMatch(after.join("\n"), /withdrawn/)
+    assert.doesNotMatch(after.join("\n"), /\[terraform\]/)
     let refreshed = ""
     for (let i = 0; i < 20; i++) refreshed += (await say(h, "s1", `keep writing section ${i}`)).join("\n")
     assert.match(refreshed, /SKILL: explore-and-archive \(nudge\)/)

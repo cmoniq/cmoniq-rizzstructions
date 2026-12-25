@@ -1,11 +1,12 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
-import { filterByFocus, publishFocus } from "./focus.js"
+import { currentFocus, publishFocus } from "./focus.js"
 import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
 import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
 import { stepSessionSkills } from "../skills/session.js"
 import { triggeredSkillIds } from "../skills/triggers.js"
 import { readTargetRegistry } from "../targets/registry.js"
+import { scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
 import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import {
   sessionKey,
@@ -177,7 +178,8 @@ export class ServiceSessions {
 
   /** Resolve the project handbook(s) for a prompt or tool call of a session. */
   async identify(request: ServiceIdentificationRequest): Promise<IdentificationOutcome> {
-    return await this.handbooks.identify(request, this.stateOf(request, "contract"))
+    const contract = this.stateOf(request, "contract")
+    return await this.handbooks.identify(request, { contract, focused: currentFocus(request.session, contract) !== undefined })
   }
 
   /**
@@ -245,7 +247,8 @@ export class ServiceSessions {
     const facts = request.overrides ?? {}
     const contractState = this.stateOf(request, "contract")
     const published = this.stateOf(request, "target") as TargetSessionSnapshot | undefined
-    const observed = this.handbooks.observeEvent(request, registry, published, contractState)
+    const focus = publishFocus(engine, key, request.session, contractState)
+    const observed = this.handbooks.observeEvent(request, registry, published, { contract: contractState, focused: focus !== undefined })
     const merged = observed ? mergeScopeHandbooks(registry, published, request, observed) : undefined
     const currentPublished = merged ?? published
     if (merged) engine.setState(key, "target", merged)
@@ -254,7 +257,7 @@ export class ServiceSessions {
     const reported = this.reported.get(key) ?? new Set<string>()
     this.reported.set(key, reported)
 
-    const identification = decided || observeOnly ? undefined : await this.identifyForSession(key, request)
+    const identification = decided || observeOnly || focus ? undefined : await this.identifyForSession(key, request)
     if (identification && !identification.ok) {
       if (!reported.has("model-unavailable")) {
         reported.add("model-unavailable")
@@ -275,7 +278,6 @@ export class ServiceSessions {
     const scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
     if (scope && scope !== published) engine.setState(key, "target", scope)
 
-    const focus = publishFocus(engine, key, request.session, this.stateOf(request, "contract"))
     this.ideMcp.syncForEvaluation(engine, key, request.idePid)
 
     for (const moment of effectiveRequest.moments) {
@@ -285,7 +287,7 @@ export class ServiceSessions {
 
     const joined = this.joinedSkills.get(key) ?? new Set<string>()
     this.joinedSkills.set(key, joined)
-    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths)
+    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths, focus)
     const { budget, work } = resolved
     engine.setBudget(budget)
 
@@ -328,7 +330,7 @@ export class ServiceSessions {
     let skillDeliveries: ServiceDelivery[] = []
     let skillReasons: Map<string, string> | undefined
     if (shouldStepSkills) {
-      const skills = deleted ? [] : filterByFocus(focus, resolved.skills, registry)
+      const skills = deleted ? [] : resolved.skills
       const stepped = stepSessionSkills(this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
         skills,
         triggered: triggeredSkillIds(skills, work),
@@ -351,7 +353,7 @@ export class ServiceSessions {
         engine,
         key,
         request: effectiveRequest,
-        scope,
+        scopes: scopesUnderFocus(focus, selectedScopes(scope)),
         groups: due.groups,
         skillDeliveries: [...skillDeliveries, ...queued],
         skillReasons,

@@ -5,7 +5,6 @@ import type {
   TargetIdentificationResult,
   TargetRegistry,
   TargetScoreBreakdown,
-  TargetSessionSnapshot,
 } from "./types.js"
 import { normalizeTargetScopes } from "./registry.js"
 
@@ -213,25 +212,6 @@ export function joinHandbooks(
 }
 
 /**
- * The handbooks of a session, named by their ids.
- */
-function handbookIdsOf(snapshot: TargetSessionSnapshot | undefined): readonly string[] {
-  return snapshot?.handbooks ?? []
-}
-
-/**
- * Is the handbook of the session one of the handbooks that are active?
- *
- * The rules and the conditional instructions of a handbook are delivered while it is one of them.
- */
-export function handbookActive(
-  snapshot: TargetSessionSnapshot | undefined,
-  id: string,
-): boolean {
-  return handbookIdsOf(snapshot).includes(id)
-}
-
-/**
  * The names of the project handbooks, as one phrase.
  *
  * The phrase is what a notice says: one handbook is named, two are named one after the other.
@@ -267,9 +247,10 @@ export function sameHandbooks(a: readonly string[], b: readonly string[]): boole
  * The project handbooks an identification names.
  *
  * The service answers with the handbooks that join the session; an answer of the older
- * shape names a single handbook.
+ * shape names a single handbook. An answer that found no project names none.
  */
 export function handbooksOf(identification: TargetIdentificationResult): string[] {
+  if (identification.unmatched) return []
   return identification.handbooks?.length ? [...identification.handbooks] : [identification.target]
 }
 

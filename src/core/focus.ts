@@ -4,8 +4,8 @@ import type { ConditionalInstruction } from "./types.js"
  * The focus of a session.
  *
  * The focus names the abilities the work of the session needs. A session without a focus is
- * delivered what it would get without one; a session with a focus is delivered only what the
- * focus names, and the rizzes it no longer names leave the session.
+ * delivered what it would get without one; a session with a focus is delivered what the focus
+ * names, whether the work matches it or not, and the rizzes it no longer names leave the session.
  */
 export interface FocusState {
   /** The abilities the work of the session needs, as `<kind>:<id>`. */
@@ -13,8 +13,8 @@ export interface FocusState {
   /**
    * Whether the session's focus was explicitly unloaded (e.g. after concluding the final step,
    * closing a task, or releasing a task). Distinct from `undefined` (never focused): an
-   * explicitly unloaded focus withdraws craft domains, reminders, and skills immediately instead
-   * of delivering everything.
+   * explicitly unloaded focus withdraws craft domains, reminders, and the skills of the general
+   * layer immediately instead of delivering everything.
    */
   readonly unloaded?: boolean
 }
@@ -34,7 +34,7 @@ export interface FocusContext {
  * A craft domain is an ability of its own: naming it brings all its rizzes. A reminder of the
  * general layer is an ability of its own. The rules of a project handbook and of a usage manual
  * are not governed by the focus - the changed paths and the tool calls of the session select
- * them - and neither are the rules a governed tool owns.
+ * them, and a focus only adds the ones it names - and neither are the rules a governed tool owns.
  */
 export function abilityOfPrompt(instruction: ConditionalInstruction): string | undefined {
   const scope = instruction.scope ?? "general"
@@ -74,27 +74,8 @@ export function focusAllowsPrompt(
   return focus.abilities.includes(ability)
 }
 
-/**
- * The skills a focus allows.
- *
- * A skill is allowed when the focus names the skill itself or names the craft domain that
- * holds it - a domain is a craft with all its rizzes.
- */
-export function skillsOfFocus(
-  focus: FocusState | undefined,
-  skillsOfDomain: (domainId: string) => readonly string[],
-): Set<string> | undefined {
-  if (!focus) return undefined
-  if (focus.unloaded) return new Set<string>()
-  const allowed = new Set<string>()
-  for (const ability of focus.abilities) {
-    if (ability.startsWith("skill:")) {
-      allowed.add(ability.slice("skill:".length))
-      continue
-    }
-    if (ability.startsWith("domain:")) {
-      for (const skill of skillsOfDomain(ability.slice("domain:".length))) allowed.add(skill)
-    }
-  }
-  return allowed
+/** The ids of one kind that a focus names, for example the craft domains with the kind `domain`. */
+export function namedIds(focus: FocusState, kind: string): string[] {
+  const prefix = `${kind}:`
+  return focus.abilities.filter((ability) => ability.startsWith(prefix)).map((ability) => ability.slice(prefix.length))
 }

@@ -90,11 +90,10 @@ export function createHandbookEvents(ctx: HandbookContext, deps: HandbookEventDe
       current.pendingSwitchLine = undefined
     }
 
-    const names = handbookPlainNames(current.handbooks)
     const lines = [
-      names
-        ? `Project handbook loaded: ${names}.`
-        : "No project handbook is loaded - only the global rules are in place.",
+      current.handbooks.length > 0
+        ? `Project handbook loaded: ${handbookPlainNames(current.handbooks)}.`
+        : "No project handbook is loaded.",
     ]
     if (current.useTargets.size > 0) {
       const used = [...current.useTargets].map((id) => {

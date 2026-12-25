@@ -8,7 +8,7 @@ import {
 import type { ConditionalInstruction } from "../core/types.js"
 import { normalizeDomain, normalizeTargetScopes } from "./registry.js"
 import type { TargetInstructionSpec, TargetRegistry, TargetSessionSnapshot } from "./types.js"
-import { handbookActive } from "./join.js"
+import { scopesOfSession } from "./session-scopes.js"
 
 /** The priority a conditional instruction has when the registry does not name one. */
 export const DEFAULT_INSTRUCTION_PRIORITY: PromptPriority = "normal"
@@ -110,7 +110,7 @@ export function compileTargetInstructions(
         trigger: instructionSpec.trigger,
         until: instructionSpec.until,
         env: instructionSpec.env,
-        when: (ctx) => handbookActive(ctx.state<TargetSessionSnapshot>("target"), targetId),
+        when: (ctx) => scopesOfSession(ctx).handbooks.includes(targetId),
       })
     }
 
@@ -131,8 +131,7 @@ export function compileTargetInstructions(
         trigger: instructionSpec.trigger,
         until: instructionSpec.until,
         env: instructionSpec.env,
-        when: (ctx) =>
-          Boolean(ctx.state<TargetSessionSnapshot>("target")?.useTargets?.some((use) => use.id === targetId)),
+        when: (ctx) => scopesOfSession(ctx).useTargets.includes(targetId),
       })
     }
   }
@@ -155,8 +154,7 @@ export function compileTargetInstructions(
         trigger: instructionSpec.trigger,
         until: instructionSpec.until,
         env: instructionSpec.env,
-        when: (ctx) =>
-          Boolean(ctx.state<TargetSessionSnapshot>("target")?.activeDomains?.some((domain) => domain.id === domainId)),
+        when: (ctx) => scopesOfSession(ctx).domains.includes(domainId),
       })
     }
   }

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Action, Event, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
@@ -10,6 +10,7 @@ import {
   startRizzstructionsService,
   type IdentificationOutcome,
   type RizzstructionsService,
+  type ServiceEventAnswer,
   type TargetRegistry,
 } from "../src/index.js"
 
@@ -146,8 +147,9 @@ async function postJson<T = unknown>(service: RizzstructionsService, route: stri
   return (await res.json()) as T
 }
 
+/** What the session hears: no IDE carries a withdrawal, so the tool speaks the text of it instead. */
 function saidText(actions: readonly Action[]): string {
-  return actions.filter((a): a is Extract<Action, { kind: "say" }> => a.kind === "say").map((a) => a.text).join("\n")
+  return actions.flatMap((a) => (a.kind === "say" || a.kind === "withdraw" ? [a.text] : [])).join("\n")
 }
 
 function userPromptEvent(sessionId: string, promptId: string, prompt: string, cwd: string): Event {
@@ -329,3 +331,262 @@ test("hook-per-process regression: fresh tool instances switch from harness to b
     await fx.cleanup()
   }
 })
+
+/** The contract of a session with a focus, as rattorney publishes it. */
+function focusedContract(change?: { readonly at: string; readonly paths: readonly string[] }, paths: readonly string[] = change?.paths ?? []) {
+  return {
+    phase: "working", isChatOnly: false, requests: [], activeRequests: [], settled: [],
+    focus: { abilities: ["domain:testing"] },
+    paths,
+    ...(change ? { lastWrite: change } : {}),
+  }
+}
+
+/** The changes the contracts of the tests name happened in the minute before the tests ran. */
+const FIRST_CHANGE = Date.now() - 60_000
+
+/** The moment of the n-th change of a test: a later change has a later time. */
+const at = (n: number): string => new Date(FIRST_CHANGE + n * 1000).toISOString()
+
+/** The words of a message that name marvin twice, which is enough to select marvin without a focus. */
+const WORDS_OF_MARVIN = "the report says that marvin runs on hermes"
+
+/** One session of a service, seen through the two questions a hook asks. */
+function sessionOf(fx: WorkspaceFixture, session: string) {
+  const program = "claude-code"
+  const post = <T,>(route: string, body: Record<string, unknown>) => postJson<T>(fx.service, route, { program, session, ...body })
+  // Every hook names the folder and the repository of the session, whatever file the work is about.
+  const overrides = { cwd: fx.workbenchDir, repo: "https://git.example.invalid/dev/sample-workbench.git" }
+  return {
+    contract: (value: unknown) => post("/state", { namespace: "contract", value }),
+    wears: (...handbooks: string[]) =>
+      post("/state", {
+        namespace: "target",
+        value: { handbooks, derived: true, unmatched: false, skills: [], lastPrompt: "", useTargets: [], activeDomains: [] },
+      }),
+    /** The project handbooks the service names for a prompt or a tool call; nothing when it names no change. */
+    async names(question: Record<string, unknown>): Promise<readonly string[] | undefined> {
+      const answer = await post<IdentificationOutcome>("/identify", { workText: "", ...overrides, ...question })
+      return answer.ok ? answer.identification.handbooks : undefined
+    },
+    /** The rules of project handbooks that come in and go out at a moment. */
+    async at(moment: string, facts: Record<string, unknown>) {
+      const answer = await post<ServiceEventAnswer>("/event", { moments: [moment], overrides: { ...overrides, ...facts } })
+      const projects = (ids: readonly string[]) => ids.filter((id) => id.startsWith("rule:target:")).map((id) => id.slice("rule:target:".length)).sort()
+      const rules = answer.deliveries.filter((delivery) => delivery.form !== "withdrawal")
+      return { in: projects(rules.map((d) => d.id)), out: projects(answer.withdrawals.map((w) => w.id)) }
+    },
+  }
+}
+
+const SHELL_CALL = { tool: "bash", command: "python3 build.py", output: "ok" }
+
+async function withWorkspace(run: (fx: WorkspaceFixture) => Promise<void>, registry?: TargetRegistry): Promise<void> {
+  const fx = await createWorkspaceFixture(registry)
+  try {
+    await run(fx)
+  } finally {
+    await fx.cleanup()
+  }
+}
+
+test("words, a host, the repository and a claimed task select no project while a session has a focus", () =>
+  withWorkspace(async (fx) => {
+    const free = sessionOf(fx, "s-free")
+    assert.deepEqual(await free.names({ workText: WORDS_OF_MARVIN }), ["sample-workbench", "marvin"], "without a focus the words decide")
+
+    const focused = sessionOf(fx, "s-focused")
+    await focused.contract({ ...focusedContract(), taskProject: "board" })
+    assert.deepEqual(await focused.names({ workText: WORDS_OF_MARVIN }), [])
+    assert.deepEqual(await focused.names({ workText: "go on" }), [], "neither the repository nor the claimed task")
+    assert.deepEqual(await focused.names({ tool: "bash", command: "ssh homelab-host 'docker ps'" }), [])
+    assert.deepEqual(await focused.at("prompt", { prompt: WORDS_OF_MARVIN }), { in: [], out: [] })
+    assert.deepEqual(await focused.names({ tool: "edit", path: join(fx.nestedBoardDir, "docker-compose.yml") }), ["board"])
+    assert.deepEqual(await focused.names({ workText: WORDS_OF_MARVIN }), ["board"], "the changed file still decides")
+  }))
+
+for (const [name, contractOf] of [
+  ["with a focus", focusedContract],
+  ["without a focus", (change: { at: string; paths: string[] }) => ({ ...focusedContract(change), focus: undefined })],
+] as const) {
+  test(`a shell command that changed files selects their project, ${name}`, () =>
+    withWorkspace(async (fx) => {
+      const session = sessionOf(fx, "s-shell")
+      const harnessFile = join(fx.workbenchDir, "02_configs", "opencode", "dev-harness", "plugin.ts")
+      const marvinFile = join(fx.nestedBoardDir, "configs", "personal-hermes-stack", "SOUL.md")
+
+      await session.contract(contractOf({ at: at(1), paths: [harnessFile] }))
+      assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["harness", "sample-workbench"])
+
+      // The later file of a command decides, as if the files were edited one after the other.
+      await session.contract(contractOf({ at: at(2), paths: [harnessFile, marvinFile] }))
+      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["board", "marvin"], out: ["harness", "sample-workbench"] })
+
+      // The work comes back to a file it changed before.
+      await session.contract(contractOf({ at: at(3), paths: [harnessFile] }))
+      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["harness", "sample-workbench"], out: ["board", "marvin"] })
+    }))
+}
+
+test("a changed file outside every project and a call that changes nothing keep the project", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-scratch")
+    await session.contract(focusedContract({ at: at(1), paths: [join(fx.nestedBoardDir, "docker-compose.yml")] }))
+    assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["board"])
+    // The notes and the copies of an agent lie in no repository, whatever their folders are called.
+    const scratch = join(fx.root, "scratch-of-sample-workbench")
+    mkdirSync(scratch)
+    const outside = [join(scratch, "notes.txt"), join(scratch, "02_configs", "opencode", "dev-harness", "plugin.ts"), "/usr/notes.txt"]
+    await session.contract(focusedContract({ at: at(2), paths: outside }))
+    assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: [], out: [] })
+    for (const path of outside) assert.deepEqual(await session.names({ tool: "write", path }), ["board"], path)
+    // The next publication names no change of its own: the last one stays known.
+    await session.contract(focusedContract(undefined, ["06_agents_working_directory/homelab-host-docker/docker-compose.yml"]))
+    assert.deepEqual(await session.at("post-tool", { tool: "bash", command: "ls", output: "ok" }), { in: [], out: [] })
+    assert.deepEqual(await session.names({ workText: "go on" }), ["board"])
+  }))
+
+/** The workbench with projects whose description mentions the repository and a host by name. */
+const REGISTRY_WITH_MENTIONS: TargetRegistry = {
+  ...WORKBENCH_REGISTRY,
+  targets: {
+    ...WORKBENCH_REGISTRY.targets,
+    harness: { ...WORKBENCH_REGISTRY.targets?.harness, description: "Harness config under `sample-workbench`." },
+    marvin: { ...WORKBENCH_REGISTRY.targets?.marvin, description: "Assistant on `homelab-host`, set up from `sample-workbench`." },
+  },
+}
+
+test("a changed file selects by its path and its repository, not by a name that the description of a project mentions", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-mentions")
+    await session.contract(focusedContract())
+    const editOf = (...path: string[]) => session.names({ tool: "edit", path: join(...path) })
+    assert.deepEqual(await editOf(fx.workbenchDir, "08_projects", "tool", "index.ts"), ["sample-workbench"])
+    assert.deepEqual(await editOf(fx.workbenchDir, "02_configs", "opencode", "dev-harness", "plugin.ts"), ["sample-workbench", "harness"])
+    assert.deepEqual(await editOf(fx.nestedBoardDir, "docker-compose.yml"), ["board"])
+    const shell = sessionOf(fx, "s-mentions-shell")
+    await shell.contract(focusedContract({ at: at(1), paths: [join(fx.workbenchDir, "README.md")] }))
+    assert.deepEqual((await shell.at("post-tool", SHELL_CALL)).in, ["sample-workbench"])
+  }, REGISTRY_WITH_MENTIONS))
+
+test("a changed folder is its own place, and a link leads to the files behind it", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-places")
+    await session.contract(focusedContract())
+    const link = join(fx.root, "live-config")
+    symlinkSync(join(fx.workbenchDir, "02_configs", "opencode", "dev-harness"), link)
+    assert.deepEqual(await session.names({ tool: "edit", path: join(link, "plugin.ts") }), ["sample-workbench", "harness"])
+    // A copy into the root of a repository names the root itself, and this one is no project.
+    const unknownRepository = join(fx.root, "unknown-repository")
+    mkdirSync(join(unknownRepository, ".git"), { recursive: true })
+    assert.deepEqual(await session.names({ tool: "write", path: unknownRepository }), ["sample-workbench", "harness"])
+    assert.deepEqual(await session.names({ tool: "write", path: fx.nestedBoardDir }), ["board"])
+    // The folder a command wrote to may be gone when the call has finished.
+    assert.deepEqual(await session.names({ tool: "write", path: join(fx.root, "gone", "notes.txt") }), ["board"])
+    assert.deepEqual(await session.names({ tool: "write", path: join(fx.workbenchDir, "gone", "notes.txt") }), ["sample-workbench"])
+  }))
+
+test("the newer one of an edit and a shell command decides", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-order")
+    await session.contract(focusedContract({ at: at(1), paths: [join(fx.workbenchDir, "02_configs", "opencode", "dev-harness", "plugin.ts")] }))
+    assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["harness", "sample-workbench"])
+    // The edit is newer than the change the contract still names.
+    await session.at("post-tool", { tool: "edit", path: join(fx.nestedBoardDir, "docker-compose.yml"), output: "ok" })
+    assert.deepEqual(await session.names({ tool: "bash", command: "ls" }), ["board"])
+  }))
+
+test("the first focus takes out the project that no changed file selected, and the first changed file brings it back", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-first-focus")
+    assert.deepEqual((await session.at("prompt", { prompt: "let us get started" })).in, ["sample-workbench"])
+    const scratch = join(fx.root, "scratch")
+    mkdirSync(scratch)
+    await session.contract(focusedContract({ at: at(0), paths: [join(scratch, "notes.txt")] }))
+    assert.deepEqual(await session.at("post-tool", { tool: "bash", command: "ls", output: "ok" }), { in: [], out: ["sample-workbench"] })
+    await session.contract(focusedContract({ at: at(1), paths: [join(fx.workbenchDir, "README.md")] }))
+    assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["sample-workbench"], out: [] })
+  }))
+
+test("a program that has not heard of the last change cannot bring the earlier project back", () =>
+  withWorkspace(async (fx) => {
+    for (const contractOf of [focusedContract, (change: { at: string; paths: string[] }) => ({ ...focusedContract(change), focus: undefined })]) {
+      const session = sessionOf(fx, `s-compaction-${contractOf === focusedContract ? "focus" : "free"}`)
+      await session.contract(contractOf({ at: at(1), paths: [join(fx.nestedBoardDir, "docker-compose.yml")] }))
+      assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["board"])
+      // After a compaction a program publishes the project it wore when it last asked.
+      await session.wears("sample-workbench")
+      assert.deepEqual(await session.at("compaction", {}), { in: ["board"], out: [] })
+    }
+  }))
+
+test("a session with a focus asks no model for its project", () =>
+  withWorkspace(async (fx) => {
+    const missingFor = async (session: string, contract: unknown) => {
+      const place = { program: "claude-code", session }
+      await postJson(fx.service, "/state", { ...place, namespace: "contract", value: contract })
+      const answer = await postJson<ServiceEventAnswer>(fx.service, "/event", { ...place, moments: ["prompt"], overrides: { prompt: "write a poem" } })
+      return answer.missing.map((entry) => entry.reason)
+    }
+    assert.deepEqual(await missingFor("s-no-model-free", { ...focusedContract(), focus: undefined }), ["model-unavailable"])
+    assert.deepEqual(await missingFor("s-no-model-focus", { ...focusedContract(), paths: undefined }), [])
+  }))
+
+test("a service that starts again keeps the project of a session that changed files before", () =>
+  withWorkspace(async (fx) => {
+    const session = sessionOf(fx, "s-restart")
+    await session.wears("board")
+    await session.contract(focusedContract(undefined, ["docker-compose.yml"]))
+    assert.deepEqual((await session.at("post-tool", { tool: "bash", command: "ls", output: "ok" })).out, [])
+    assert.equal(await session.names({ workText: WORDS_OF_MARVIN }), undefined, "the service names no change, so the session keeps what it wears")
+  }))
+
+for (const [name, isLongLived] of [["one process per hook", false], ["one process per session", true]] as const) {
+test(`the hooks of a session follow its focus, ${name}: the first one drops the guessed project, a shell command brings in the changed one`, () =>
+  withWorkspace(async (fx) => {
+    const sessionId = "hooks-under-a-focus"
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      XDG_STATE_HOME: fx.stateHome,
+      CMONIQ_TOOLS_FILE: join(fx.playbook, "cmoniq-tools.json"),
+      RIZZSTRUCTIONS_CONFIG_DIR: fx.playbook,
+      RIZZSTRUCTIONS_STATE_DIR: fx.toolState,
+      RIZZSTRUCTIONS_SERVICE_URL: fx.service.url,
+      RIZZSTRUCTIONS_SERVICE_AUTOSTART: "0",
+    }
+    const startProcess = () => [
+      createProjectHandbooksTool({ configDir: fx.playbook, env, cwd: fx.workbenchDir }),
+      createRizzstructionsTool({ configDir: fx.playbook, env, logDir: null }),
+    ]
+    const session = isLongLived ? startProcess() : undefined
+    const hook = async (event: Event): Promise<string> => {
+      const said: Action[] = []
+      for (const tool of session ?? startProcess()) said.push(...(await tool.handle(event)))
+      return saidText(said)
+    }
+    const worn = () =>
+      (JSON.parse(readFileSync(join(fx.stateHome, "opencode", "harness", `${sessionId}.json`), "utf8")) as { target: { handbooks: string[] } }).target.handbooks
+    const shell = (kind: "tool.before" | "tool.after") =>
+      ({ kind, ide: "antigravity", sessionId, promptId: "p1", tool: "run_command", command: "python3 build.py", cwd: fx.workbenchDir, input: {}, ...(kind === "tool.after" ? { result: "ok" } : {}) }) as Event
+    const contract = (value: unknown) => postJson(fx.service, "/state", { program: "antigravity", session: sessionId, namespace: "contract", value })
+
+    await hook(userPromptEvent(sessionId, "p1", "let us get started", fx.workbenchDir))
+    assert.deepEqual(worn(), ["sample-workbench"])
+
+    await contract(focusedContract())
+    await hook(shell("tool.before"))
+    assert.deepEqual(worn(), [])
+    const withoutProject = await hook(userPromptEvent(sessionId, "p1b", "go on", fx.workbenchDir))
+    assert.match(withoutProject, /No project handbook is loaded\./)
+    assert.doesNotMatch(withoutProject, /The work moved to|Ask the user/)
+
+    await contract(focusedContract({ at: at(1), paths: [join(fx.nestedBoardDir, "docker-compose.yml")] }))
+    assert.match(await hook(shell("tool.after")), /# Board rules/)
+    await hook(shell("tool.before"))
+    assert.deepEqual(worn(), ["board"])
+
+    const nextTurn = await hook(userPromptEvent(sessionId, "p2", `${WORDS_OF_MARVIN}, and dotfiles`, fx.workbenchDir))
+    assert.deepEqual(worn(), ["board"])
+    assert.doesNotMatch(nextTurn, /# Marvin|# Sample Workbench/)
+  }))
+}

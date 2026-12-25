@@ -94,8 +94,8 @@ Triggered prompts stay dormant until their `trigger` matches (carrying a `follow
 ## 3-Layer Target Identification & Scopes
 
 1. **Layer 0 (Explicit Pin):** `target <name>` or `develop <name>` in a user prompt (`confidence: 1.0`).
-2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing active written paths, explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads.
-3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is undecided; always fails open to deterministic layers on error.
+2. **Layer 1 (Service-Side Deterministic Signals):** Repository (`1.0`, resolved from nearest enclosing git repo or deepest repo segment), file path (`0.90`), host/IP (`0.85`), claimed task project, and 2+ keyword matches (`0.55`) evaluated in the persistent service in under 1 ms with zero LLM calls — prioritizing changed files (edited, or written by a shell command), explicit hosts, and active task project ahead of session `cwd`, without switching on pure reads. A changed file is matched by its repository and its path alone. While a session has a focus, only its changed files count.
+3. **Layer 2 (Optional Tie-Breaker):** Calls a configured model endpoint when Layer 1 is undecided and the session has no focus; always fails open to deterministic layers on error.
 
 Each target supports two scopes plus cross-cutting craft domains:
 - **`develop`:** At most one active project handbook being worked on.

@@ -10,8 +10,10 @@ import {
   type PromptPriority,
 } from "./prompt.js"
 import { ZERO_MIN_STEPS, type AttentionBudget, type MinSteps } from "./budget.js"
+import { FOCUS_STATE_NAMESPACE, type FocusState } from "./focus.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import type { InstructionContext, ConditionalInstruction, InstructionEvent } from "./types.js"
+import type { WindowEnd } from "./withdrawal.js"
 
 /** Why a prompt speaks in a step. */
 export type CadenceReason = "activation" | "trigger" | "compaction" | "budget" | "every-n"
@@ -57,6 +59,7 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
     output: typeof payload.output === "string" ? payload.output : undefined,
     prompt: typeof payload.text === "string" ? payload.text : scope?.lastPrompt,
     contractPhase: contract?.phase,
+    abilities: ctx.state<FocusState>(FOCUS_STATE_NAMESPACE)?.abilities,
     env,
   }
 }
@@ -72,11 +75,17 @@ export function activePrompts(rules: Iterable<ConditionalInstruction>, rt: Sessi
   return active
 }
 
+/** Whether the focus of the session names the prompt. */
+function namedByFocus(instruction: ConditionalInstruction, facts: PromptFacts): boolean {
+  return instruction.ability !== undefined && (facts.abilities ?? []).includes(instruction.ability)
+}
+
 /**
  * The activation window of a prompt: does it speak now, and why.
  *
- * A prompt with a trigger starts inactive and waits for its condition; a prompt without one belongs
- * to its scope for as long as the scope lasts. A prompt whose window is over does not come back.
+ * A prompt with a trigger starts inactive and waits for its condition, unless the focus names it;
+ * a prompt without one belongs to its scope for as long as the scope lasts. A prompt whose window
+ * is over does not come back.
  */
 export function decideActivation(
   instruction: ConditionalInstruction,
@@ -87,13 +96,15 @@ export function decideActivation(
   if (led.expired) return { kind: "quiet" }
   const triggered = instruction.trigger ? matchesPromptTrigger(instruction.trigger, facts) : false
   if (!led.active) {
-    if (instruction.trigger && !triggered) return { kind: "quiet" }
+    if (instruction.trigger && !triggered && !namedByFocus(instruction, facts)) return { kind: "quiet" }
     led.active = true
+    led.onlyNamed = instruction.trigger !== undefined && !triggered
     led.activatedTurn = rt.turn
     led.steps = 1
     if (instruction.trigger) led.triggerTurn = rt.turn
     return { kind: "speak", reason: "activation" }
   }
+  if (triggered) led.onlyNamed = false
   if (instruction.trigger && triggered && led.triggerTurn !== rt.turn) {
     led.triggerTurn = rt.turn
     return { kind: "speak", reason: "trigger" }
@@ -101,13 +112,19 @@ export function decideActivation(
   return { kind: "paced" }
 }
 
+/** Whether only the focus kept the prompt in the session, and names it no longer. */
+function droppedByFocus(instruction: ConditionalInstruction, led: RuleSessionLedger, facts: PromptFacts): boolean {
+  if (!led.onlyNamed || namedByFocus(instruction, facts)) return false
+  return !instruction.trigger || !matchesPromptTrigger(instruction.trigger, facts)
+}
+
 /**
- * Whether the activation window of an active prompt is over.
+ * Whether the activation window of an active prompt ran out.
  *
  * A prompt without an explicit window belongs to its scope until the scope ends; a prompt with a
  * trigger may open a new window when the trigger matches again.
  */
-export function windowClosed(
+function windowRanOut(
   instruction: ConditionalInstruction,
   led: RuleSessionLedger,
   rt: SessionRuntime,
@@ -118,6 +135,17 @@ export function windowClosed(
   if (instruction.until === "turn-end") return rt.turn > led.activatedTurn
   if (instruction.until === "scope-end") return false
   return matchesPromptCondition(instruction.until, facts)
+}
+
+/** Why the activation window of an active prompt ends in this step; undefined while it stays open. */
+export function windowEnd(
+  instruction: ConditionalInstruction,
+  led: RuleSessionLedger,
+  rt: SessionRuntime,
+  facts: PromptFacts,
+): WindowEnd | undefined {
+  if (droppedByFocus(instruction, led, facts)) return "focus"
+  return windowRanOut(instruction, led, rt, facts) ? "until" : undefined
 }
 
 /**

@@ -11,7 +11,7 @@ import {
   isStepEvent,
   resetCompactionBudgets,
   staggerOffset,
-  windowClosed,
+  windowEnd,
   type Activation,
   type CadenceReason,
 } from "./cadence.js"
@@ -29,7 +29,7 @@ import {
   type PromptFormKind,
   type PromptPriority,
 } from "./prompt.js"
-import { announceWithdrawal, closeWindow } from "./withdrawal.js"
+import { announceWithdrawal, closeWindow, type WindowEnd } from "./withdrawal.js"
 import type { InstructionContext, ConditionalInstruction, InstructionEvent, DeliveredInstruction, DeliverySink, TraceEntry } from "./types.js"
 
 /** The options of the engine. */
@@ -238,9 +238,10 @@ export class RizzstructionsEngine {
         }
         continue
       }
-      if (led.active && windowClosed(instruction, led, rt, facts)) {
+      const end = led.active ? windowEnd(instruction, led, rt, facts) : undefined
+      if (end) {
         led.active = false
-        this.closeWindow(instruction, led, ctx, facts, sink, delivered, "until")
+        this.closeWindow(instruction, led, ctx, facts, sink, delivered, end)
       }
     }
 
@@ -328,8 +329,9 @@ export class RizzstructionsEngine {
    * Close the activation window of a prompt.
    *
    * A prompt with a trigger may open a new window when its trigger matches again (a silent
-   * rollover) and may leave the session silently while it waits for its trigger. A prompt without a
-   * trigger has no way back — the agent is told that the prompt left.
+   * rollover) and may leave the session silently while it waits for its trigger. Of any other
+   * prompt the agent is told that it left. Only a window that ran out is over for good: a prompt
+   * whose scope left or that the focus dropped belongs again when the scope or the focus returns.
    */
   private closeWindow(
     instruction: ConditionalInstruction,
@@ -338,9 +340,9 @@ export class RizzstructionsEngine {
     facts: PromptFacts,
     sink: DeliverySink,
     delivered: DeliveredInstruction[],
-    reason: string,
+    reason: WindowEnd,
   ): void {
-    const outcome = closeWindow(instruction, facts)
+    const outcome = closeWindow(instruction, facts, reason)
     if (outcome === "rollover") {
       this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason: `${reason}:rollover` })
       return
@@ -349,7 +351,7 @@ export class RizzstructionsEngine {
       this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason })
       return
     }
-    led.expired = true
+    led.expired = reason === "until"
     announceWithdrawal(instruction, led, ctx, sink, delivered)
     this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason })
   }

@@ -123,10 +123,8 @@ async function antigravityHook(
   return (parsed.injectSteps ?? []).map((step) => step.systemMessage.systemMessage).join("\n")
 }
 
-function countWithdrawalNotices(text: string, skillId: string): number {
-  const escaped = skillId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const matches = text.match(new RegExp(`skill "${escaped}"|skill:${escaped}:withdrawal`, "g"))
-  return matches ? matches.length : 0
+function countTerraforms(text: string, skillId: string): number {
+  return text.split(`[terraform] "skill:${skillId}"`).length - 1
 }
 
 test("domain skill does not flap off on a non-path tool step in Claude Code", async () => {
@@ -159,8 +157,7 @@ test("domain skill does not flap off on a non-path tool step in Claude Code", as
       tool_input: { command: "npm test" },
       tool_response: {},
     })
-    assert.equal(countWithdrawalNotices(bashStep, "tdd-skill"), 0)
-    assert.doesNotMatch(bashStep, /withdrawn|stopped belonging/)
+    assert.equal(countTerraforms(bashStep, "tdd-skill"), 0)
 
     // Returning to the test file must not treat tdd-skill as a fresh re-join.
     const editSecond = await claudeHook(fixture, service, {
@@ -178,7 +175,7 @@ test("domain skill does not flap off on a non-path tool step in Claude Code", as
   }
 })
 
-test("withdrawing a skill speaks exactly one notice in Claude Code and Antigravity", async () => {
+test("withdrawing a skill speaks exactly one terraform in Claude Code and Antigravity", async () => {
   const fixture = writeFixture()
   const service = await startRizzstructionsService({ configDir: fixture.configDir, port: 0, announce: false })
   try {
@@ -195,8 +192,7 @@ test("withdrawing a skill speaks exactly one notice in Claude Code and Antigravi
       prompt_id: "p2",
       prompt: "now check the database schema",
     })
-    assert.match(ccLeave, /cannot be taken out of the context/)
-    assert.equal(countWithdrawalNotices(ccLeave, "web-craft"), 1, `expected 1 withdrawal notice, got:\n${ccLeave}`)
+    assert.equal(countTerraforms(ccLeave, "web-craft"), 1, `expected 1 terraform, got:\n${ccLeave}`)
 
     // Antigravity
     await antigravityHook(fixture, service, {
@@ -211,8 +207,7 @@ test("withdrawing a skill speaks exactly one notice in Claude Code and Antigravi
       invocationNum: 0,
       lastUserInput: "now check the database schema",
     })
-    assert.match(agLeave, /cannot be taken out of the context/)
-    assert.equal(countWithdrawalNotices(agLeave, "web-craft"), 1, `expected 1 withdrawal notice, got:\n${agLeave}`)
+    assert.equal(countTerraforms(agLeave, "web-craft"), 1, `expected 1 terraform, got:\n${agLeave}`)
   } finally {
     await service.close()
     fixture.cleanup()
@@ -253,7 +248,7 @@ test("same-turn skill re-join after eviction is delivered and a subsequent leave
         tool_response: {},
       })
     }
-    assert.equal(countWithdrawalNotices(firstLeave, "tdd-skill"), 1, `expected 1 withdrawal notice on leave, got:\n${firstLeave}`)
+    assert.equal(countTerraforms(firstLeave, "tdd-skill"), 1, `expected 1 terraform on leave, got:\n${firstLeave}`)
 
     // 3. Re-join testing-craft in the SAME turn p1: stale state.injected must not hide the full delivery.
     const rejoined = await claudeHook(fixture, service, {
@@ -266,7 +261,7 @@ test("same-turn skill re-join after eviction is delivered and a subsequent leave
     })
     assert.match(rejoined, /The body of tdd-skill/)
 
-    // 4. Age out again in the SAME turn p1: stale state.told must not hide the second withdrawal.
+    // 4. Age out again in the SAME turn p1: the first leave must not hide the second one.
     let secondLeave = ""
     for (let i = 1; i <= 12; i++) {
       secondLeave += await claudeHook(fixture, service, {
@@ -278,7 +273,7 @@ test("same-turn skill re-join after eviction is delivered and a subsequent leave
         tool_response: {},
       })
     }
-    assert.equal(countWithdrawalNotices(secondLeave, "tdd-skill"), 1, `expected 1 withdrawal notice on second leave, got:\n${secondLeave}`)
+    assert.equal(countTerraforms(secondLeave, "tdd-skill"), 1, `expected 1 terraform on second leave, got:\n${secondLeave}`)
   } finally {
     await service.close()
     fixture.cleanup()

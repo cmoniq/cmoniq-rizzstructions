@@ -1,4 +1,5 @@
 import { contextSectionText } from "../core/context-sections.js"
+import { namedIds, type FocusState } from "../core/focus.js"
 import { terraformSection, terraformText } from "../core/terraform.js"
 import { normalizeAttentionBudget } from "../skills/registry.js"
 import {
@@ -10,6 +11,7 @@ import {
 import type { SkillWork } from "../skills/triggers.js"
 import type { SessionSkill } from "../skills/types.js"
 import { resolveScopes } from "../targets/scopes.js"
+import { scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
 import type { TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./protocol.js"
 
@@ -73,7 +75,8 @@ export function rememberRecentPath(
  *
  * The scopes come from the state the program published (SRQ-RIZ-040): the service uses
  * what the program knows about the session, not a second derivation of its own. A program
- * that published nothing falls back to the deterministic resolution.
+ * that published nothing falls back to the deterministic resolution. The focus of the session
+ * adds the scopes and the skills it names (SRQ-RIZ-003).
  */
 export function resolveServiceSkills(
   request: ServiceEventRequest,
@@ -82,6 +85,7 @@ export function resolveServiceSkills(
   published: TargetSessionSnapshot | undefined,
   joined: Set<string>,
   recentPaths: readonly string[] = [],
+  focus?: FocusState,
 ): ServiceSkills {
   const budget = normalizeAttentionBudget(registry?.attention)
   const work = workOfFacts(request.overrides)
@@ -90,12 +94,8 @@ export function resolveServiceSkills(
   for (const id of triggeredGeneralSkills(registry, work)) joined.add(id)
 
   const facts = request.overrides ?? {}
-  const scopes = published
-    ? {
-        handbooks: published.handbooks,
-        useTargets: published.useTargets?.map((use) => use.id) ?? [],
-        domains: published.activeDomains?.map((domain) => domain.id) ?? [],
-      }
+  const selected = published
+    ? selectedScopes(published)
     : (() => {
         const paths = recentPaths.length > 0 ? [...recentPaths] : facts.path ? [facts.path] : []
         const resolved = resolveScopes(registry, configDir, {
@@ -110,8 +110,12 @@ export function resolveServiceSkills(
         }
       })()
 
-  const context: SessionSkillContext = { work, joined: [...joined] }
-  const { skills } = resolveSessionSkills(configDir, registry, scopes, budget, context)
+  const context: SessionSkillContext = {
+    work,
+    joined: [...joined],
+    ...(focus ? { named: namedIds(focus, "skill") } : {}),
+  }
+  const { skills } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected), budget, context)
   return { skills, budget, work, joined: [...joined] }
 }
 

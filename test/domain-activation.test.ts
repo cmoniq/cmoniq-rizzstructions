@@ -140,10 +140,10 @@ test("a domain whose work has left the session falls away", async () => {
     await h.say("now the database schema of the app")
 
     assert.deepEqual(h.status.get("s1").target.domains, [])
-    // The craft domain left the session: the notice travels with the transcript of the turn
+    // The craft domain left the session: the terraform travels with the transcript of the turn
     // that follows it.
     await h.say("the schema of the app")
-    assert.match(said(h.transcript), /withdrawn/)
+    assert.match(said(h.transcript), /\[terraform\] "rule:domain:web-design"/)
   } finally { await stop(h) }
 })
 

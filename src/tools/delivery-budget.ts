@@ -17,8 +17,9 @@ export interface DeliveryBudgetLimits {
   readonly includeContextMarks?: boolean
 }
 
+/** The rizz a delivery speaks of, whatever the form it speaks in. */
 export function deliveryKey(id: string): string {
-  return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge)$/, "") : id
+  return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge|terraform)$/, "") : id
 }
 
 /**
@@ -118,4 +119,26 @@ export function fitDeliveries(
     return best
   })
   return { fresh, omitted, context: join(fresh, report, summary) }
+}
+
+/**
+ * The terraforms that go along with a message, and the ones that wait for the next one.
+ *
+ * A host cuts a message that is too long, so the message with its terraforms stays within the
+ * limit of a prompt. One terraform always goes along, so that a session whose messages are full
+ * takes every rizz out in the end.
+ */
+export function fitTerraforms<T extends { readonly text: string }>(
+  terraforms: readonly T[],
+  context: string,
+  promptBytes: number = DEFAULT_PROMPT_BYTES,
+): { readonly due: readonly T[]; readonly waiting: readonly T[] } {
+  let size = bytes(context)
+  let count = 0
+  for (const { text } of terraforms) {
+    size += separator.length + bytes(text)
+    if (count > 0 && size > promptBytes) break
+    count += 1
+  }
+  return { due: terraforms.slice(0, count), waiting: terraforms.slice(count) }
 }

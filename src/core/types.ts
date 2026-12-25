@@ -87,6 +87,12 @@ export interface ConditionalInstruction {
    * tool holds it, so the studio refuses to edit it — the tool owns the words.
    */
   readonly governedBy?: string
+  /**
+   * The ability that names the prompt in a focus, as `<kind>:<id>`.
+   *
+   * A prompt the focus names belongs to the session at once: it does not wait for its trigger.
+   */
+  readonly ability?: string
   /** Whether the prompt belongs to the session now. */
   readonly when?: (ctx: InstructionContext) => boolean | Promise<boolean>
 }

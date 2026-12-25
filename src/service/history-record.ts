@@ -1,8 +1,7 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
 import { estimateTokens } from "../core/prompt.js"
-import type { TargetSessionSnapshot } from "../targets/types.js"
+import type { SessionScopeIds } from "../targets/session-scopes.js"
 import {
-  emptyScopes,
   type InjectionActivePrompt,
   type InjectionDelivery,
   type InjectionFillRatio,
@@ -113,13 +112,8 @@ export function deliveriesOf(
 }
 
 /** The scopes of a session: the project handbook, the usage manuals and the craft domains. */
-export function scopesOf(snapshot: TargetSessionSnapshot | undefined): InjectionScopes {
-  if (!snapshot) return emptyScopes()
-  return {
-    projectHandbooks: snapshot.handbooks,
-    usageManuals: (snapshot.useTargets ?? []).map((entry) => entry.id),
-    craftDomains: (snapshot.activeDomains ?? []).map((entry) => entry.id),
-  }
+export function scopesOf(scopes: SessionScopeIds): InjectionScopes {
+  return { projectHandbooks: scopes.handbooks, usageManuals: scopes.useTargets, craftDomains: scopes.domains }
 }
 
 /** The reasons the engine gave for the deliveries of a step. */

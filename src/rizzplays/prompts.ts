@@ -68,8 +68,8 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
  * The prompt of a skill of a deck.
  *
  * A skill that is always needed speaks like a reminder. A skill that waits for its triggers
- * opens its window when one of them answers to the work, so it speaks on the events that carry
- * the work of the session.
+ * opens its window when one of them answers to the work or when the focus names the skill, so it
+ * speaks on the events that carry the work of the session.
  *
  * The priority of the deck is the priority of the prompt: the engine has no priority that
  * changes with the work, so the priority of the compilation of the deck holds.
@@ -83,6 +83,7 @@ function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction
     owner: tool,
     governedBy: tool,
     scope: `tool:${tool}`,
+    ability: `skill:${skill.id}`,
     label: skill.title,
     purpose: skill.description,
     on: triggered ? TRIGGERED_EVENTS : DEFAULT_EVENTS,

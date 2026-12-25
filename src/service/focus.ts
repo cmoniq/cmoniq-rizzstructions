@@ -1,5 +1,5 @@
 import { readFocus } from "@cmoniq/cmoniq-ide-adapter"
-import { FOCUS_STATE_NAMESPACE, skillsOfFocus, type FocusState } from "../core/focus.js"
+import { FOCUS_STATE_NAMESPACE, type FocusState } from "../core/focus.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { TargetRegistry } from "../targets/types.js"
 
@@ -37,6 +37,15 @@ export function focusOfSession(
   return { abilities: focus.abilities }
 }
 
+/** The focus of the session: the contract carries it, and without rattorney the store of the module does. */
+export function currentFocus(
+  sessionId: string,
+  contract?: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+): FocusState | undefined {
+  return focusOfContract(contract) ?? focusOfSession(sessionId, env)
+}
+
 /** The focus of the session, published in the state of the engine. */
 export function publishFocus(
   engine: RizzstructionsEngine,
@@ -45,19 +54,9 @@ export function publishFocus(
   contract?: unknown,
   env: NodeJS.ProcessEnv = process.env,
 ): FocusState | undefined {
-  const focus = focusOfContract(contract) ?? focusOfSession(sessionId, env)
+  const focus = currentFocus(sessionId, contract, env)
   engine.setState(key, FOCUS_STATE_NAMESPACE, focus)
   return focus
-}
-
-/** The skills a focus allows: a skill leaves the session when the focus names neither it nor the craft domain that holds it. */
-export function filterByFocus<T extends { readonly id: string }>(
-  focus: FocusState | undefined,
-  skills: readonly T[],
-  registry: TargetRegistry | undefined,
-): readonly T[] {
-  const allowed = skillsOfFocus(focus, (domainId) => registry?.domains?.[domainId]?.skills ?? [])
-  return allowed ? skills.filter((skill) => allowed.has(skill.id)) : skills
 }
 
 /**

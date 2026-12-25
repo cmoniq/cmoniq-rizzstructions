@@ -1,5 +1,5 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
-import type { TargetSessionSnapshot } from "../targets/types.js"
+import type { SessionScopeIds } from "../targets/session-scopes.js"
 import { activePromptsOf, deliveriesOf, scopesOf, transitionsOf } from "./history-record.js"
 import type { InjectionStepRecord, InjectionWork } from "./history-protocol.js"
 import type { HistoryStore } from "./history-store.js"
@@ -22,8 +22,8 @@ export interface HistoryWriterInput {
   readonly key: string
   /** The moment that was evaluated. */
   readonly request: ServiceEventRequest
-  /** The scope of the session. */
-  readonly scope: TargetSessionSnapshot | undefined
+  /** The scopes that belong to the session. */
+  readonly scopes: SessionScopeIds
   /** What every moment of the request produced. */
   readonly groups: readonly RegistryDeliveryGroup[]
   /** The instructions of the skills, which the session delivers once for the whole request. */
@@ -58,7 +58,7 @@ export function writeHistory(input: HistoryWriterInput): InjectionStepRecord[] {
       step: stepOf(input.engine, input.key),
       moment: group.moment,
       ...(workOf(input.request) ? { work: workOf(input.request) } : {}),
-      scopes: scopesOf(input.scope),
+      scopes: scopesOf(input.scopes),
       activePrompts: activePromptsOf(input.engine, input.key),
       transitions: transitionsOf(input.engine, group.before, group.after, group.moment),
       deliveries: deliveriesOf(deliveries, reasons),

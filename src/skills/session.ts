@@ -8,25 +8,12 @@ import {
   type ScheduledSkillDelivery,
   type SkillScheduleState,
 } from "./scheduler.js"
+import { declaredScopes } from "./declared-scopes.js"
 import type { AttentionBudget, SessionSkill, SkillScope } from "./types.js"
 import { matchesSkillTrigger, type SkillWork } from "./triggers.js"
 import { normalizeDomain, normalizeTargetScopes } from "../targets/registry.js"
+import type { SessionScopeIds } from "../targets/session-scopes.js"
 import type { TargetRegistry } from "../targets/types.js"
-
-/**
- * The scopes a session wears, named by their ids.
- *
- * The ids are enough: which scopes a session wears is decided by the work, and the scopes
- * themselves are named by the registry.
- */
-export interface SessionScopeIds {
-  /** The project handbooks that are worked on. */
-  readonly handbooks: readonly string[]
-  /** The usage manuals the session carries. */
-  readonly useTargets: readonly string[]
-  /** The domains that join the session. */
-  readonly domains: readonly string[]
-}
 
 /** A skill of a session and the scope that brought it in. */
 export interface SessionSkillScope {
@@ -43,14 +30,16 @@ export interface SessionSkills {
 /**
  * What the work of a session looks like to the skills.
  *
- * The work decides which skills of the general layer join the session; the skills that joined
- * stay, even when the work of the next step does not call for them any more.
+ * Without a focus, the work decides which skills of the general layer join the session; the
+ * skills that joined stay, even when the work of the next step does not call for them any more.
  */
 export interface SessionSkillContext {
   /** The work of the step. */
   readonly work?: SkillWork
   /** The skills of the general layer that already joined the session. */
   readonly joined?: readonly string[]
+  /** The skills the focus of the session names; undefined while the session has no focus. */
+  readonly named?: readonly string[]
 }
 
 /**
@@ -96,6 +85,10 @@ function generalSkillBelongs(
  * The general layer comes first, then the project handbook that is worked on, then the usage
  * manuals, then the domains. The first scope of an id wins: a skill belongs to one place,
  * even when two scopes name it.
+ *
+ * With a focus, the named skills take the place of the general layer: the agent judged which
+ * skills its work needs, so a named skill waits neither for its trigger nor for its scope, and
+ * a trigger brings in no other one.
  */
 export function sessionSkillScopes(
   registry: TargetRegistry,
@@ -108,13 +101,18 @@ export function sessionSkillScopes(
     wanted.set(id, { id, scope })
   }
 
-  for (const id of registry.general?.alwaysSkills ?? []) offer(id, { kind: "general" })
+  if (context?.named) {
+    const declared = declaredScopes(registry)
+    for (const id of context.named) offer(id, declared.get(id)?.[0] ?? { kind: "general" })
+  } else {
+    for (const id of registry.general?.alwaysSkills ?? []) offer(id, { kind: "general" })
 
-  // The skills of the general layer that the work calls for join the session here: they are
-  // not in every session, and the work of the session decides.
-  for (const id of registry.general?.skills ?? []) {
-    if (!generalSkillBelongs(registry, id, context)) continue
-    offer(id, { kind: "general" })
+    // The skills of the general layer that the work calls for join the session here: they are
+    // not in every session, and the work of the session decides.
+    for (const id of registry.general?.skills ?? []) {
+      if (!generalSkillBelongs(registry, id, context)) continue
+      offer(id, { kind: "general" })
+    }
   }
 
   for (const handbook of scopes.handbooks) {

@@ -180,12 +180,12 @@ test("the project handbook that fits the work takes over the session", async () 
     assert.doesNotMatch(words(system), /Tell Simon which project handbook fits/)
 
     // The rules of the new handbook travel with the transcript of the next turn, and the
-    // rules of the old one leave the session with a notice.
+    // rules of the old one leave the session with a terraform.
     const before = h.transcript.length
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "now the application" } })
     const turn = said(h.transcript, before)
     assert.match(turn, /# Portal rules/)
-    assert.match(turn, /withdrawn/)
+    assert.match(turn, /\[terraform\] "rule:target:board"/)
     assert.doesNotMatch(turn, /# Board rules/)
   } finally {
     await h.service.close()
@@ -211,9 +211,8 @@ test("an overlay that a match put on falls away when the work leaves it", async 
     const before = h.transcript.length
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "and now the docs of it" } })
     assert.deepEqual(h.status.get("s1").target.useTargets, [])
-    // The manual leaves the transcript with a notice — the agent is told that it does not
-    // apply any more.
-    assert.match(said(h.transcript, before), /withdrawn/)
+    // The manual leaves the session with a terraform that names it.
+    assert.match(said(h.transcript, before), /\[terraform\] "rule:use:marvin"/)
   } finally {
     await h.service.close()
     rmSync(h.dir, { recursive: true, force: true })

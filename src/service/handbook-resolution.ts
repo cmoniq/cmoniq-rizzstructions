@@ -7,8 +7,8 @@ import type {
   TargetRegistry,
   TargetSessionSnapshot,
 } from "../targets/types.js"
+import { NO_PROJECT_YET, changedFilesOf, projectOfFiles, publishedChangeOf, type CallPlace } from "./changed-files.js"
 import {
-  effectiveRepoForPath,
   firstNonCwdPath,
   hostOnlyWinner,
   isShellTool,
@@ -29,9 +29,29 @@ export {
   isWritingTool,
 } from "./handbook-signals.js"
 
-interface SessionWorkFocus {
-  writtenPath?: string
-  hostCommand?: string
+/** A call of a tool, as far as it says something about the project. */
+interface ObservedCall {
+  readonly tool: string
+  readonly path?: string
+  readonly command?: string
+}
+
+/** What the service knows about a session besides the question it is asked. */
+export interface SessionFacts {
+  /** The contract of the session, as rattorney published it. */
+  readonly contract?: unknown
+  /** Whether the session has a focus: from then on only the files it changes select its project. */
+  readonly focused?: boolean
+}
+
+/** What the resolver remembers about the work of a session. */
+interface SessionWork {
+  /** The project of the last changed file that belongs to one. */
+  changed?: TargetIdentificationResult
+  /** When the newest change that was looked at happened: an older one is no news. */
+  changeSeenAt: number
+  /** The project the last tool call selected, by a changed file or a host, until words name another one. */
+  byCall?: TargetIdentificationResult
   cwd?: string
   repo?: string
   handbooks?: readonly string[]
@@ -39,49 +59,56 @@ interface SessionWorkFocus {
   lastIdentification?: TargetIdentificationResult
 }
 
+/** The answer when nothing selects a project: the session keeps the one it wears. */
+function noSignal(message: string): IdentificationOutcome {
+  return { ok: false, error: { kind: "no-signal", message } }
+}
+
 /**
  * Service-side per-session handbook resolver.
  *
- * Resolves project handbooks by active work target ahead of session cwd:
+ * While a session has a focus, the files it changed select its project and nothing else does: no
+ * word of a message, no host, no claimed task, no folder and no model. Without a focus the
+ * project is found by the active work target ahead of the folder of the session:
  * 1. Explicit deterministic signals in the new user prompt
- * 2. Active written/edited path (nearest enclosing repo) or explicit shell host
+ * 2. The files the last changing call wrote (nearest enclosing repo) or an explicit shell host
  * 3. Claimed rattorney task project from contract state
  * 4. Kept active session handbook on neutral follow-up prompts
  * 5. Session cwd / repo deterministic fallback
  * 6. Layer 2 model tie-breaker (delegated to `IdentificationStore`)
  */
 export class SessionHandbookResolver {
-  private readonly focuses = new Map<string, SessionWorkFocus>()
+  private readonly works = new Map<string, SessionWork>()
   private readonly store: IdentificationStore
 
   constructor(private readonly options: { readonly configDir: string; readonly model?: ModelAccess }) {
     this.store = new IdentificationStore(options)
   }
 
-  private focusOf(key: string): SessionWorkFocus {
-    let focus = this.focuses.get(key)
-    if (!focus) {
-      focus = { derived: false }
-      this.focuses.set(key, focus)
+  private workOf(key: string): SessionWork {
+    let work = this.works.get(key)
+    if (!work) {
+      work = { derived: false, changeSeenAt: 0 }
+      this.works.set(key, work)
     }
-    return focus
+    return work
   }
 
   /** Sync a client-published target snapshot into service memory (e.g. after session restore). */
   syncPublished(key: string, snapshot: TargetSessionSnapshot | undefined): void {
     if (!snapshot?.derived || !snapshot.handbooks?.length) return
-    const focus = this.focusOf(key)
-    focus.handbooks = [...snapshot.handbooks]
-    focus.derived = true
+    const work = this.workOf(key)
+    work.handbooks = [...snapshot.handbooks]
+    work.derived = true
   }
 
   clearSession(key: string): void {
-    this.focuses.delete(key)
+    this.works.delete(key)
     this.store.clear(key)
   }
 
   /** Handle `POST /identify` for both prompt turns and writing/shell tool observations. */
-  async identify(request: ServiceIdentificationRequest, contractState?: unknown): Promise<IdentificationOutcome> {
+  async identify(request: ServiceIdentificationRequest, session: SessionFacts = {}): Promise<IdentificationOutcome> {
     const key = sessionKey(request)
     const configDir = this.options.configDir
     const registry = readTargetRegistry(configDir)
@@ -95,38 +122,41 @@ export class SessionHandbookResolver {
       }
     }
     const signals = extractAllTargetSignals(registry, configDir)
-    if (request.tool) {
-      return this.resolveToolCall(key, {
-        tool: request.tool,
-        path: request.path ?? firstNonCwdPath(request.paths, request.cwd),
-        command: request.command,
-        cwd: request.cwd,
-        repo: request.repo,
-      }, signals)
+    const work = this.workOf(key)
+    const place: CallPlace = { cwd: request.cwd, repo: request.repo }
+    const call: ObservedCall | undefined = request.tool
+      ? { tool: request.tool, path: request.path ?? firstNonCwdPath(request.paths, request.cwd), command: request.command }
+      : undefined
+    this.noteChange(work, session.contract, place, signals, call)
+    if (session.focused) return this.resolveUnderFocus(work, session.contract, place, signals)
+    if (call) return this.resolveToolCall(work, call, signals)
+
+    if (!work.derived && request.derived && request.currentHandbooks?.length) {
+      work.handbooks = [...request.currentHandbooks]
+      work.derived = true
     }
 
-    const focus = this.focusOf(key)
-    if (!focus.derived && request.derived && request.currentHandbooks?.length) {
-      focus.handbooks = [...request.currentHandbooks]
-      focus.derived = true
-    }
-
-    const deterministic = this.resolvePromptDeterministic(key, request, registry, signals, contractState)
+    const deterministic = this.resolvePromptDeterministic(work, request, registry, signals, session.contract)
     if (deterministic) return { ok: true, identification: deterministic }
 
-    const outcome = await this.store.identify(request, contractSummaryOf(contractState))
+    const outcome = await this.store.identify(request, contractSummaryOf(session.contract))
     if (outcome.ok && !outcome.identification.unmatched) {
-      this.recordMatch(focus, outcome.identification)
+      this.recordMatch(work, outcome.identification)
     }
     return outcome
   }
 
-  /** Observe an `/event` moment to update active handbooks deterministically (zero LLM calls). */
+  /**
+   * Observe an `/event` moment to update active handbooks deterministically (zero LLM calls).
+   *
+   * Every moment is answered with what the service knows: a program that has not heard of the last
+   * change yet publishes the project it wore before, for example after a compaction.
+   */
   observeEvent(
     request: ServiceEventRequest,
     registry: TargetRegistry | undefined,
     published: TargetSessionSnapshot | undefined,
-    contractState?: unknown,
+    session: SessionFacts = {},
   ): TargetIdentificationResult | undefined {
     const key = sessionKey(request)
     if (request.moments.includes("session-deleted")) {
@@ -137,21 +167,28 @@ export class SessionHandbookResolver {
     const signals = extractAllTargetSignals(registry, request.configDir ?? this.options.configDir)
     const facts = request.overrides ?? {}
 
-    if (facts.tool && (request.moments.includes("pre-tool") || request.moments.includes("post-tool"))) {
-      const outcome = this.resolveToolCall(key, {
-        tool: facts.tool,
-        path: facts.path,
-        command: facts.command,
-        cwd: facts.cwd,
-        repo: facts.repo,
-      }, signals)
+    const work = this.workOf(key)
+    const place: CallPlace = { cwd: facts.cwd, repo: facts.repo }
+    const call: ObservedCall | undefined =
+      facts.tool && (request.moments.includes("pre-tool") || request.moments.includes("post-tool"))
+        ? { tool: facts.tool, path: facts.path, command: facts.command }
+        : undefined
+    this.noteChange(work, session.contract, place, signals, call)
+
+    if (session.focused) {
+      const outcome = this.resolveUnderFocus(work, session.contract, place, signals)
       return outcome.ok ? outcome.identification : undefined
+    }
+
+    if (call) {
+      this.resolveToolCall(work, call, signals)
+      return work.byCall
     }
 
     if (facts.prompt?.trim() && request.moments.includes("prompt")) {
       this.syncPublished(key, published)
       return this.resolvePromptDeterministic(
-        key,
+        work,
         {
           program: request.program,
           session: request.session,
@@ -163,10 +200,10 @@ export class SessionHandbookResolver {
         },
         registry,
         signals,
-        contractState,
+        session.contract,
       )
     }
-    return undefined
+    return work.byCall
   }
 
   /** Delegate undecided `/event` prompts to the rolling-digest LLM tie-breaker. */
@@ -176,100 +213,119 @@ export class SessionHandbookResolver {
   ): Promise<IdentificationOutcome | undefined> {
     const outcome = await this.store.identifyForMoments(request, contractSummaryOf(contractState))
     if (outcome?.ok && !outcome.identification.unmatched) {
-      this.recordMatch(this.focusOf(sessionKey(request)), outcome.identification)
+      this.recordMatch(this.workOf(sessionKey(request)), outcome.identification)
     }
     return outcome
   }
 
-  private recordMatch(focus: SessionWorkFocus, identification: TargetIdentificationResult): TargetIdentificationResult {
-    focus.handbooks = handbooksOf(identification)
-    focus.derived = true
-    focus.lastIdentification = identification
+  private recordMatch(work: SessionWork, identification: TargetIdentificationResult): TargetIdentificationResult {
+    work.handbooks = handbooksOf(identification)
+    work.derived = true
+    work.lastIdentification = identification
     return identification
   }
 
-  private resolveToolCall(
-    key: string,
-    call: { tool: string; path?: string; command?: string; cwd?: string; repo?: string },
+  /**
+   * Take over the project of the files that changed since the last question.
+   *
+   * An edit names its file itself and is always news. The files of a shell command are known when
+   * the contract names a change that is newer than the last one that was looked at. A change
+   * whose files belong to no project leaves the project as it is.
+   */
+  private noteChange(
+    work: SessionWork,
+    contract: unknown,
+    place: CallPlace,
+    signals: Map<string, ExtractedTargetSignals>,
+    call?: ObservedCall,
+  ): void {
+    const edited = call && isWritingTool(call.tool) ? call.path?.trim() : undefined
+    const published = publishedChangeOf(contract)
+    const files = edited ? [edited] : published && published.at > work.changeSeenAt ? published.paths : []
+    if (files.length === 0) return
+    work.changeSeenAt = Math.max(work.changeSeenAt, published?.at ?? 0, edited ? Date.now() : 0)
+    const project = projectOfFiles(files, place, signals)
+    if (!project) return
+    work.changed = project
+    work.byCall = project
+  }
+
+  /**
+   * The project of a session with a focus: the one of the last changed file that belongs to one.
+   *
+   * A service that has started again knows from the contract which files changed, but not which
+   * of them came last: when one of them belongs to a project, the session keeps what it wears.
+   */
+  private resolveUnderFocus(
+    work: SessionWork,
+    contract: unknown,
+    place: CallPlace,
     signals: Map<string, ExtractedTargetSignals>,
   ): IdentificationOutcome {
-    const focus = this.focusOf(key)
-    if (isWritingTool(call.tool) && call.path?.trim()) {
-      const cleanPath = call.path.trim()
-      focus.writtenPath = cleanPath
-      focus.hostCommand = undefined
-      const pathRepo = effectiveRepoForPath(cleanPath, call.cwd, call.repo, signals)
-      const winner = scoreDeterministicTargets(
-        { paths: [cleanPath], ...(pathRepo ? { repo: pathRepo } : {}) },
-        signals,
-      ).winner
-      if (!winner) return { ok: false, error: { kind: "no-signal", message: "written path matched no project handbook" } }
-      return { ok: true, identification: this.recordMatch(focus, winner) }
+    if (work.changed) return { ok: true, identification: this.recordMatch(work, work.changed) }
+    const changed = changedFilesOf(contract)
+    if (!changed || projectOfFiles(changed, place, signals)) {
+      return noSignal("the session has a focus, and which of its changed files came last is not known")
     }
-    if (isShellTool(call.tool) && call.command?.trim()) {
-      const winner = hostOnlyWinner(call.command, signals)
-      if (!winner) return { ok: false, error: { kind: "no-signal", message: "shell command carries no host signal" } }
-      focus.hostCommand = call.command.trim()
-      focus.writtenPath = undefined
-      return { ok: true, identification: this.recordMatch(focus, winner) }
-    }
-    return { ok: false, error: { kind: "no-signal", message: "read-only tool never switches the project handbook" } }
+    return { ok: true, identification: NO_PROJECT_YET }
+  }
+
+  private resolveToolCall(
+    work: SessionWork,
+    call: ObservedCall,
+    signals: Map<string, ExtractedTargetSignals>,
+  ): IdentificationOutcome {
+    const runsCommand = isShellTool(call.tool)
+    if (!runsCommand && !isWritingTool(call.tool)) return noSignal("read-only tool never switches the project handbook")
+    const byHost = runsCommand && call.command?.trim() ? hostOnlyWinner(call.command, signals) : undefined
+    if (byHost) work.byCall = byHost
+    if (!work.byCall) return noSignal("the call changed no file of a project and names no host")
+    return { ok: true, identification: this.recordMatch(work, work.byCall) }
   }
 
   private resolvePromptDeterministic(
-    key: string,
+    work: SessionWork,
     request: ServiceIdentificationRequest,
     registry: TargetRegistry,
     signals: Map<string, ExtractedTargetSignals>,
     contractState: unknown,
   ): TargetIdentificationResult | undefined {
-    const focus = this.focusOf(key)
-    if (request.cwd) focus.cwd = request.cwd
-    if (request.repo) focus.repo = request.repo
-    const effectiveCwd = request.cwd ?? focus.cwd
-    const cwdRepo = request.repo ?? focus.repo ?? (effectiveCwd ? nearestGitRepoHint(effectiveCwd) : undefined)
+    if (request.cwd) work.cwd = request.cwd
+    if (request.repo) work.repo = request.repo
+    const effectiveCwd = request.cwd ?? work.cwd
+    const cwdRepo = request.repo ?? work.repo ?? (effectiveCwd ? nearestGitRepoHint(effectiveCwd) : undefined)
 
     // Tier 1: explicit deterministic signal in the new user prompt itself.
     const promptScore = scoreDeterministicTargets({ text: request.workText }, signals)
     const promptReasons = promptScore.scores.find((s) => s.id === promptScore.winner?.target)?.reasons ?? []
     const strongPrompt = promptScore.winner !== undefined && (!request.preferModel || promptReasons.some((r) => !r.startsWith("kw:")))
     if (strongPrompt && promptScore.winner) {
-      focus.writtenPath = undefined
-      focus.hostCommand = undefined
+      work.byCall = undefined
       const primaryDeclaresRepos = (signals.get(promptScore.winner.target)?.repos.length ?? 0) > 0
       const winner = !primaryDeclaresRepos && cwdRepo
         ? (scoreDeterministicTargets({ text: request.workText, repo: cwdRepo }, signals).winner ?? promptScore.winner)
         : promptScore.winner
-      return this.recordMatch(focus, winner)
+      return this.recordMatch(work, winner)
     }
 
-    // Tier 2: active written path or explicit shell host command (ahead of cwd).
-    const activePath = focus.writtenPath ?? firstNonCwdPath(request.paths, effectiveCwd)
-    if (activePath) {
-      const pathRepo = effectiveRepoForPath(activePath, effectiveCwd, cwdRepo, signals)
-      const byPath = scoreDeterministicTargets(
-        { paths: [activePath], ...(pathRepo ? { repo: pathRepo } : {}) },
-        signals,
-      ).winner
-      if (byPath) return this.recordMatch(focus, byPath)
-    }
-    if (focus.hostCommand) {
-      const byHost = hostOnlyWinner(focus.hostCommand, signals)
-      if (byHost) return this.recordMatch(focus, byHost)
-    }
+    // Tier 2: the project the last tool call selected, or the file the program names (ahead of cwd).
+    if (work.byCall) return this.recordMatch(work, work.byCall)
+    const namedPath = firstNonCwdPath(request.paths, effectiveCwd)
+    const byPath = namedPath ? projectOfFiles([namedPath], { cwd: effectiveCwd, repo: cwdRepo }, signals) : undefined
+    if (byPath) return this.recordMatch(work, byPath)
 
     // Tier 3: claimed rattorney task project from contract state (ahead of cwd).
     const byTask = resolveTaskProject(contractState, registry, signals, cwdRepo)
-    if (byTask) return this.recordMatch(focus, byTask)
+    if (byTask) return this.recordMatch(work, byTask)
 
     // Tier 4: keep already-derived session handbook on neutral prompts without calling the model.
-    if (focus.derived && focus.handbooks && focus.handbooks.length > 0) {
-      if (focus.lastIdentification && sameHandbooks(handbooksOf(focus.lastIdentification), focus.handbooks)) {
-        return focus.lastIdentification
+    if (work.derived && work.handbooks && work.handbooks.length > 0) {
+      if (work.lastIdentification && sameHandbooks(handbooksOf(work.lastIdentification), work.handbooks)) {
+        return work.lastIdentification
       }
       return {
-        target: focus.handbooks[0],
-        handbooks: [...focus.handbooks],
+        target: work.handbooks[0],
+        handbooks: [...work.handbooks],
         layer: "deterministic",
         confidence: 1,
         reason: "kept active session handbook",
@@ -282,7 +338,7 @@ export class SessionHandbookResolver {
         { ...(effectiveCwd ? { paths: [effectiveCwd] } : {}), ...(cwdRepo ? { repo: cwdRepo } : {}) },
         signals,
       ).winner
-      if (byCwd) return this.recordMatch(focus, byCwd)
+      if (byCwd) return this.recordMatch(work, byCwd)
     }
     return undefined
   }

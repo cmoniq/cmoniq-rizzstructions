@@ -1,4 +1,5 @@
 import { contextSectionText } from "../core/context-sections.js"
+import { terraformSection } from "../core/terraform.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { DeliverySink } from "../core/types.js"
 import { activeIdsOf, reasonsOf } from "./history-record.js"
@@ -77,15 +78,18 @@ export async function registryDeliveries(
           label: instruction.label,
           form: instruction.form,
           shorter: instruction.shorter,
-          text: contextSectionText(instruction.ruleId, instruction.label.toUpperCase(), instruction.text),
+          text:
+            instruction.form === "withdrawal"
+              ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
+              : contextSectionText(instruction.ruleId, instruction.label.toUpperCase(), instruction.text),
           ...(rule?.priority ? { priority: rule.priority } : {}),
           ...(rule?.scope ? { scope: rule.scope } : {}),
         }
         groupDeliveries.push(delivery)
         deliveries.push(delivery)
         if (instruction.form === "withdrawal") {
-          // The prompt left the session: the notice travels with the transcript, the report
-          // tells the developer that it cannot be taken out of it again.
+          // The prompt left the session: its terraform travels with the transcript, the report
+          // tells the developer that the prompt cannot be taken out of it again.
           const withdrawal: ServiceWithdrawal = { id: instruction.ruleId, owner: instruction.owner, text: instruction.text, reason: "not-belonging" }
           groupWithdrawals.push(withdrawal)
           withdrawals.push(withdrawal)
