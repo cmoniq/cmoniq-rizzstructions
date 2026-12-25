@@ -27,7 +27,7 @@ export const DEFAULT_ARCHIVE_KEEP_DAYS = 14
 export const DEFAULT_MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
 
 /** Milliseconds in one day. */
-const MS_PER_DAY = 24 * 60 * 60 * 1000
+export const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /** Move histories idle longer than 2 days into `archive/`, returning the names moved. */
 export function moveIdleHistories(dir: string, files: readonly string[], nowMs: number): string[] {

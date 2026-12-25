@@ -1,6 +1,8 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
+import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/response-opening.js"
 import { openRequestTexts } from "../core/open-requests.js"
+import { ContractStore, restoreContract } from "./contract-store.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
 import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
 import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
@@ -27,7 +29,7 @@ import {
 import { SessionIdeMcpState } from "./session-ide-mcp-state.js"
 import { SessionQuotaAdviceState } from "./session-quota-advice-state.js"
 import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } from "./skills.js"
-import { instructionPayload, sortDeliveries } from "./delivery.js"
+import { instructionPayload, notifiedDelivery, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
 import { SessionHandbookResolver } from "./handbook-resolution.js"
 import { identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
@@ -48,6 +50,8 @@ export interface ServiceSessionsOptions {
   readonly configDir: string
   /** Optional path to persist skill scheduler state across service restarts. */
   readonly stateFile?: string
+  /** The file that keeps the contracts of the sessions over a restart; without it they live in memory. */
+  readonly contractFile?: string
   /** Optional model access used only when deterministic signals do not decide. */
   readonly model?: ModelAccess
   /** Optional history store recording session steps for inspection views. */
@@ -91,6 +95,8 @@ export class ServiceSessions {
   private readonly notifications = new Map<string, ServiceDelivery[]>()
   /** The moments the service recorded, per program. */
   private readonly momentLog = new MomentLog()
+  /** The contracts of the sessions: they outlive the service. */
+  private readonly contracts: ContractStore
   /** The project handbooks every session wore when it was published the last time. */
   private readonly targets = new Map<string, readonly string[]>()
   /** Session-to-IDE PID links and machine-wide stale MCP server state. */
@@ -106,6 +112,7 @@ export class ServiceSessions {
     this.machineEnv = detectMachineEnv()
     this.ruleCache = new RuleCache(this.machineEnv, options.env)
     loadPersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills, this.calledManuals)
+    this.contracts = new ContractStore(this.options.contractFile)
     const { configDir, model } = this.options
     this.handbooks = new SessionHandbookResolver({ configDir, ...(model ? { model } : {}) }, this.calledManuals)
   }
@@ -118,6 +125,7 @@ export class ServiceSessions {
     if (!engine) {
       engine = new RizzstructionsEngine()
       engine.setMachineEnv(this.machineEnv)
+      restoreContract(engine, key, this.contracts.of(key))
       this.engines.set(key, engine)
     }
     return engine
@@ -131,7 +139,11 @@ export class ServiceSessions {
 
   /** The state a program published for a session, under a namespace. */
   stateOf(session: ServiceSession, namespace: string): unknown {
-    return this.engines.get(sessionKey(session))?.getState(sessionKey(session), namespace)
+    const key = sessionKey(session)
+    const engine = this.engines.get(key)
+    // After a restart a program may ask for the contract before the first event of the session.
+    if (!engine && namespace === CONTRACT_STATE_NAMESPACE) return this.contracts.of(key)
+    return engine?.getState(key, namespace)
   }
 
   /** A program publishes the state of its session under a namespace. */
@@ -139,6 +151,7 @@ export class ServiceSessions {
     const engine = this.engine(publication)
     const key = sessionKey(publication)
     engine.setState(key, publication.namespace, publication.value)
+    if (publication.namespace === CONTRACT_STATE_NAMESPACE) this.contracts.keep(key, publication.value)
 
     if (publication.namespace === "ide") {
       this.ideMcp.recordIdePid(key, (publication.value as { pid?: unknown } | undefined)?.pid)
@@ -157,18 +170,9 @@ export class ServiceSessions {
       }
     }
 
-    const notify = publication.notify
-    if (!notify) return
-    const delivery: ServiceDelivery = {
-      id: notify.id,
-      owner: notify.owner,
-      label: notify.label,
-      ...(notify.form ? { form: notify.form } : {}),
-      text: notify.text,
-      ...(notify.metadata ? { metadata: notify.metadata } : {}),
-    }
+    if (!publication.notify) return
     const queued = this.notifications.get(key) ?? []
-    queued.push(delivery)
+    queued.push(notifiedDelivery(publication.notify))
     this.notifications.set(key, queued)
   }
 
@@ -231,11 +235,8 @@ export class ServiceSessions {
   /** The failures the publishers of this session reported as the state of their namespace. */
   private failures(session: ServiceSession): ServiceMissing[] {
     const key = sessionKey(session)
-    const snapshot = this.engines
-      .get(key)
-      ?.exportSessions()
-      .find((entry) => entry.sessionID === key)
-    return publishedFailures(snapshot?.state)
+    const sessions = this.engines.get(key)?.exportSessions()
+    return publishedFailures(sessions?.find((entry) => entry.sessionID === key)?.state)
   }
 
   /**
@@ -386,6 +387,7 @@ export class ServiceSessions {
       this.reported.delete(key)
       this.ideMcp.deleteSession(key)
       this.quotaAdvice.deleteSession(key)
+      this.contracts.forget(key)
       engine.clearSession(key)
     }
 

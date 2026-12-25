@@ -22,7 +22,7 @@ Complete CLI commands and flags, 3-form prompt model, attention-budget cadences,
 
 | Command | Flags | Description |
 | :--- | :--- | :--- |
-| `rizzstructions init` | `--dir <path>`, `--packs <id1,id2>`, `--ide auto\|opencode\|claude-code\|antigravity\|codex\|none`, `--yes`, `--force`, `--json` | Write starter playbook, register in `~/.config/cmoniq/cmoniq-tools.json`, and install IDE plugin slots; for Codex, also register the plugin through `codex plugin` and name the trust step (`/hooks`) that is left to you |
+| `rizzstructions init` | `--dir <path>`, `--packs <id1,id2>`, `--ide auto\|opencode\|claude-code\|antigravity\|codex\|none`, `--yes`, `--force`, `--json` | Write starter playbook, register in `~/.config/cmoniq/cmoniq-tools.json`, and install IDE plugin slots; a file that the playbook already holds stays as it is unless `--force` is given; for Codex, also register the plugin through `codex plugin` and name the trust step (`/hooks`) that is left to you |
 | `rizzstructions update` | `--config <dir>`, `--json` | Re-apply IDE wiring and tools-registry entry without touching playbook files; an IDE that runs its own copy of the plugin (Codex) registers it again |
 | `rizzstructions doctor` | `--config <dir>`, `--json` | Verify playbook validity, registry entry, IDE plugin slots (for Codex also registration and hook trust), and service health |
 | `rizzstructions uninstall` | `--purge`, `--config <dir>`, `--json` | Remove registry entry and plugin wiring (`--purge` also deletes playbook directory) |
@@ -186,6 +186,8 @@ Every hint is a list of names, also for a single one (`"hosts": ["personal-herme
 | `POST /identify` | Run 3-layer target identification for a session work item |
 | `GET /moments` | Stream recent session moments for a program |
 | `GET /healthz` | Return `{ ok: true, pid, startedAt, sessions }` |
+
+The service keeps the last `contract` of every session in `contracts.json` beside `service.json`, for two days after its publication. So a restart of the service loses neither the open requests nor the focus of a running session.
 
 Built-in state-driven rules include `rattorney`'s session contract and task focus (`namespace: "contract"`, `"work-focus"`) and `quotapus`'s dismissible low-noise subscription-switch nudge (`scope: "machine"`, `namespace: "quota-advice"`, `SRQ-RIZ-079`). Full wire specification: `https://cmoniq.eu/docs/interoperability/live-state-and-nudges/`.
 

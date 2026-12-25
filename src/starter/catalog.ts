@@ -176,24 +176,28 @@ export function buildStarterRegistry(options: { packs?: readonly string[] } = {}
   }
 }
 
-/** Write a starter playbook (`targets.json` + selected domain rule files) into `dir`. */
+/**
+ * Write a starter playbook (`targets.json` + selected domain rule files) into `dir`.
+ *
+ * With `preserveExisting` every file that is already there stays as it is: the starter playbook is
+ * a beginning, not a rule that overwrites the rules of the developer.
+ */
 export function materializeStarterPlaybook(
   dir: string,
   options: { packs?: readonly string[]; preserveExisting?: boolean } = {},
 ): { targetsPath: string; writtenFiles: string[]; unknownPacks: string[]; targetsPreserved: boolean } {
   const { registry, domainFiles, unknownPacks } = buildStarterRegistry(options)
-  mkdirSync(dir, { recursive: true })
   const targetsPath = join(dir, "targets.json")
-  // An installation that is already there keeps the registry it has: the starter playbook is a
-  // beginning, not a rule that overwrites the rules of the developer.
-  const preserved = options.preserveExisting === true && existsSync(targetsPath)
-  if (!preserved) writeFileSync(targetsPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8")
-  const writtenFiles = preserved ? [] : [targetsPath]
-  for (const [rel, content] of Object.entries(domainFiles)) {
-    const fullPath = join(dir, rel)
-    mkdirSync(dirname(fullPath), { recursive: true })
-    writeFileSync(fullPath, content, "utf8")
-    writtenFiles.push(fullPath)
+  const files: [path: string, content: string][] = [
+    [targetsPath, `${JSON.stringify(registry, null, 2)}\n`],
+    ...Object.entries(domainFiles).map(([rel, content]): [string, string] => [join(dir, rel), content]),
+  ]
+  const writtenFiles: string[] = []
+  for (const [path, content] of files) {
+    if (options.preserveExisting === true && existsSync(path)) continue
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, content, "utf8")
+    writtenFiles.push(path)
   }
-  return { targetsPath, writtenFiles, unknownPacks, targetsPreserved: preserved }
+  return { targetsPath, writtenFiles, unknownPacks, targetsPreserved: !writtenFiles.includes(targetsPath) }
 }

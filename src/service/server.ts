@@ -42,6 +42,8 @@ export interface RizzstructionsServiceOptions {
   readonly env?: NodeJS.ProcessEnv
   /** Optional explicit path for persisting skill scheduler state across restarts. */
   readonly stateFile?: string
+  /** Optional explicit path of the file that keeps the contracts of the sessions across restarts. */
+  readonly contractFile?: string
   /**
    * The endpoint of the model access of the machine.
    *
@@ -178,6 +180,8 @@ export async function startRizzstructionsService(
   const env = options.env ?? process.env
   const stateFile =
     options.stateFile ?? (options.announce !== false ? join(serviceStateDir(env), "skill-states.json") : undefined)
+  const contractFile =
+    options.contractFile ?? (options.announce !== false ? join(serviceStateDir(env), "contracts.json") : undefined)
   // The model access of the machine: quotapus and nothing else. A machine without it has no
   // model for the identification, and the deterministic signals decide alone.
   const model = modelAccessOf({ modelEndpoint: options.modelEndpoint, env })
@@ -189,6 +193,7 @@ export async function startRizzstructionsService(
   const sessions = new ServiceSessions({
     configDir: options.configDir,
     stateFile,
+    contractFile,
     env,
     ...(model ? { model } : {}),
     ...(history ? { history } : {}),

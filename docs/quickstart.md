@@ -36,6 +36,7 @@ Optional flags on `init`:
 - `--packs simplicity-first,testing-and-reliability` — opt into neutral craft reminders or domains.
 - `--ide opencode,claude-code` or `--ide none` — restrict which IDE plugin slots are installed.
 - `--dir <path>` — choose a custom playbook directory (default: `~/.config/rizzstructions`).
+- `--force` — replace the files of an existing playbook with the starter texts. Without it, `init` only writes the files that are missing.
 
 `init` never modifies `opencode.json` or `~/.claude/settings.json`; it writes only your playbook directory, `~/.config/cmoniq/cmoniq-tools.json`, and IDE plugin slots.
 

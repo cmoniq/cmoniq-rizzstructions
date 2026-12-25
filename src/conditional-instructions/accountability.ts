@@ -1,6 +1,9 @@
 import { DEFAULT_HEARTBEAT_INTERVAL } from "../core/budget.js"
-import type { ConditionalInstruction } from "../core/types.js"
+import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
 import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./response-opening.js"
+
+/** The state that names the files a session had changed before the service started again. */
+export const FILES_BEFORE_RESTART_NAMESPACE = "files-before-restart"
 
 export interface AccountabilityOptions {
   readonly owner?: string
@@ -71,7 +74,8 @@ function formatActiveRequestList(snap: ContractOpeningSnapshot): string[] {
   if (list.length > 0) {
     return list.map((r) => formatActiveRequestRow(r.phase, r.meaning, r.expectedResult, r.higherGoal, r.ambiguity))
   }
-  return snap.requests
+  // A session that has only a focus publishes a contract without requests.
+  return (snap.requests ?? [])
     .filter((r) => r.outcome === "in progress")
     .map((r) => formatActiveRequestRow("working", r.meaning, r.expectedResult, r.higherGoal, r.ambiguity))
 }
@@ -121,8 +125,12 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
     return t
   }
 
-  const syncPaths = (sessionID: string, snap: ContractOpeningSnapshot | undefined): SessionTracker => {
-    const t = trackerFor(sessionID)
+  const syncPaths = (ctx: InstructionContext, snap: ContractOpeningSnapshot | undefined): SessionTracker => {
+    const isFirstLook = !trackers.has(ctx.sessionID)
+    const t = trackerFor(ctx.sessionID)
+    if (isFirstLook) {
+      for (const p of ctx.state<readonly string[]>(FILES_BEFORE_RESTART_NAMESPACE) ?? []) t.knownPaths.add(p)
+    }
     for (const p of snap?.paths ?? []) {
       if (!t.knownPaths.has(p)) {
         t.knownPaths.add(p)
@@ -147,7 +155,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
           return false
         }
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)
-        const t = syncPaths(ctx.sessionID, snap)
+        const t = syncPaths(ctx, snap)
         if (snap && (snap.phase === "working" || snap.phase === "unvalidated")) {
           const action = summarizeToolAction(ctx.payload)
           t.recentActions.push(action)
@@ -181,9 +189,10 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       until: "turn-end",
       when: (ctx) => {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)
-        if (!snap) return false
-        if (snap.phase !== "working" && snap.phase !== "unvalidated") return false
-        return formatActiveRequestList(snap).length > 0
+        if (!snap || formatActiveRequestList(snap).length === 0) return false
+        // A compaction drops every open request, whatever the newest message of the session waits for.
+        if (ctx.event === "compaction") return true
+        return snap.phase === "working" || snap.phase === "unvalidated"
       },
       render: (ctx) => {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)!
@@ -229,7 +238,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       until: "step-end",
       when: (ctx) => {
         const snap = ctx.state<ContractOpeningSnapshot>(namespace)
-        const t = syncPaths(ctx.sessionID, snap)
+        const t = syncPaths(ctx, snap)
         return t.pendingNewPaths.length > 0 && Boolean(snap)
       },
       render: (ctx) => {

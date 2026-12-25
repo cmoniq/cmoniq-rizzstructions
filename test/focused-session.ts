@@ -37,6 +37,8 @@ export interface TestPlaybook {
   readonly skillFolders: Readonly<Record<string, string>>
   /** The bodies of the skills that need more than a line. */
   readonly bodies?: Readonly<Record<string, string>>
+  /** Whether rattorney is on the machine: the instructions of the request contract speak only with it. */
+  readonly hasRattorney?: boolean
 }
 
 /** An open request, as the agent read it. */
@@ -44,12 +46,26 @@ export interface OpenRequest {
   /** What the agent will do. */
   readonly meaning: string
   readonly expectedResult?: string
+  readonly phase?: string
+}
+
+/** What rattorney publishes for a session, as far as a test needs it. */
+export interface PublishedContract {
+  readonly focus?: { readonly abilities: readonly string[] }
+  readonly activeRequests?: readonly OpenRequest[]
+  /** The state of the newest message of the session. */
+  readonly phase?: string
+  readonly isChatOnly?: boolean
+  readonly requests?: readonly unknown[]
+  readonly settled?: readonly unknown[]
+  /** The files that the session changed. */
+  readonly paths?: readonly string[]
 }
 
 /** A session of a service of its own, on a machine and a playbook of its own. */
 export class FocusedSession {
   /** What the contract of the session says: its focus and its open requests. */
-  private contract: { focus?: { abilities: string[] }; activeRequests?: readonly OpenRequest[] } = {}
+  private contract: PublishedContract = {}
 
   private constructor(
     private service: RizzstructionsService,
@@ -74,10 +90,18 @@ export class FocusedSession {
     writeDeck(join(dir, "decks", "demo"), "demo")
     writeRegistry(env, {
       rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
+      ...(texts.hasRattorney ? { rattorney: { package: "@cmoniq/cmoniq-rattorney" } } : {}),
       demo: { rizzdeck: join(dir, "decks", "demo"), governedBy: "rizzstructions", pushFunction: pushEntry(dir, "demo") },
     })
     const startService = () =>
-      startRizzstructionsService({ configDir: playbook, port: 0, announce: false, env, stateFile: join(dir, "skill-states.json") })
+      startRizzstructionsService({
+        configDir: playbook,
+        port: 0,
+        announce: false,
+        env,
+        stateFile: join(dir, "skill-states.json"),
+        contractFile: join(dir, "contracts.json"),
+      })
     const session = new FocusedSession(await startService(), dir, env, startService)
     if (selected) await session.select(selected)
     return session
@@ -113,7 +137,8 @@ export class FocusedSession {
     await this.publishContract({ activeRequests })
   }
 
-  private async publishContract(change: typeof this.contract): Promise<void> {
+  /** rattorney publishes the contract again: what the change does not name stays as it was. */
+  async publishContract(change: PublishedContract): Promise<void> {
     this.contract = { ...this.contract, ...change }
     await this.post("/state", { namespace: "contract", value: this.contract })
   }

@@ -12,7 +12,7 @@ Use this skill when installing, initializing, diagnosing, updating, or removing 
 
 - Always pass `--json` to installation commands so structured results stay on stdout and diagnostics stay on stderr.
 - Never edit `opencode.json` or `~/.claude/settings.json` manually for `rizzstructions`; `init` writes only the playbook directory, `~/.config/cmoniq/cmoniq-tools.json`, and IDE plugin slots.
-- Never pass `--force` to `init` unless the user explicitly asks to overwrite an existing `targets.json`.
+- Never pass `--force` to `init` unless the user explicitly asks to overwrite the files of an existing playbook: its `targets.json` and the rules of its domains.
 
 ## 1. Install
 

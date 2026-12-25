@@ -32,7 +32,7 @@ export interface InitOptions {
   readonly ide?: IdeSelection
   /** Whether the command may change the machine. */
   readonly yes?: boolean
-  /** Whether an existing `targets.json` is replaced. */
+  /** Whether the starter texts replace the files that the playbook already holds. */
   readonly force?: boolean
   /** The environment that names the folders of the machine. */
   readonly env?: NodeJS.ProcessEnv

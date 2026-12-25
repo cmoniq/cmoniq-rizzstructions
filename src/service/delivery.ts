@@ -1,5 +1,5 @@
 import { priorityRank } from "../core/prompt.js"
-import type { ServiceDelivery, ServiceEventRequest } from "./protocol.js"
+import type { ServiceDelivery, ServiceEventRequest, StatePublication } from "./protocol.js"
 
 /**
  * The deliveries of the service: the facts of the moment and the order of the deliveries.
@@ -30,6 +30,18 @@ export function instructionPayload(facts: ServiceEventRequest["overrides"]): Rec
     ...(facts?.output !== undefined ? { output: facts.output } : {}),
     ...(facts?.prompt ? { text: facts.prompt } : {}),
     ...(Object.keys(input).length ? { input } : {}),
+  }
+}
+
+/** The instruction that a program asked the service to make to its session. */
+export function notifiedDelivery(notify: NonNullable<StatePublication["notify"]>): ServiceDelivery {
+  return {
+    id: notify.id,
+    owner: notify.owner,
+    label: notify.label,
+    ...(notify.form ? { form: notify.form } : {}),
+    text: notify.text,
+    ...(notify.metadata ? { metadata: notify.metadata } : {}),
   }
 }
 
