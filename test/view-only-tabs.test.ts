@@ -114,6 +114,13 @@ test("the read-only tabs show the rules as text", () => {
   assert.match(tabs.skills, /Long form of the skill\./)
 })
 
+test("the read-only tabs show the situation of a skill and the reading that brings it", () => {
+  const waiting: StudioSkill = { ...SKILL, situation: "you fix a bug", triggers: [{ requestMatches: "bugs?" }] }
+  const { skills } = renderReadOnlyTabs(REGISTRY, [waiting])
+  assert.match(skills, /when you fix a bug/)
+  assert.match(skills, /reading: bugs\?/)
+})
+
 test("the read-only tabs show what selects a usage manual", () => {
   assert.match(renderReadOnlyTabs(MANUAL, []).targets, /commands: mailctl · MCP servers: mail-server/)
 })

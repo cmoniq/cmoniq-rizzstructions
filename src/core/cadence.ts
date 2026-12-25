@@ -11,6 +11,7 @@ import {
 } from "./prompt.js"
 import { ZERO_MIN_STEPS, type AttentionBudget, type MinSteps } from "./budget.js"
 import { FOCUS_STATE_NAMESPACE, type FocusState } from "./focus.js"
+import { openRequestTexts } from "./open-requests.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import type { InstructionContext, ConditionalInstruction, InstructionEvent } from "./types.js"
 import type { WindowEnd } from "./withdrawal.js"
@@ -58,6 +59,7 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
     command: typeof payload.command === "string" ? payload.command : undefined,
     output: typeof payload.output === "string" ? payload.output : undefined,
     prompt: typeof payload.text === "string" ? payload.text : scope?.lastPrompt,
+    requests: openRequestTexts(contract),
     contractPhase: contract?.phase,
     abilities: ctx.state<FocusState>(FOCUS_STATE_NAMESPACE)?.abilities,
     env,
@@ -105,7 +107,10 @@ export function decideActivation(
     return { kind: "speak", reason: "activation" }
   }
   if (triggered) led.onlyNamed = false
-  if (instruction.trigger && triggered && led.triggerTurn !== rt.turn) {
+  // An open request opens a window and does not say again what it brought: it is no moment of the
+  // work, it holds until the request is closed.
+  const comesAgain = instruction.trigger && matchesPromptTrigger(instruction.trigger, { ...facts, requests: [] })
+  if (comesAgain && led.triggerTurn !== rt.turn) {
     led.triggerTurn = rt.turn
     return { kind: "speak", reason: "trigger" }
   }
@@ -263,31 +268,43 @@ export function resetCompactionBudgets(rules: ReadonlyMap<string, RuleSessionLed
  * The events a compaction speaks: the moment before the compaction and the moment after it.
  *
  * A compaction empties the context of the session, so both moments belong to it: the one
- * before hands the summarizer its instructions, the one after restores the lean forms.
+ * before hands the summarizer its instructions, the one after brings the prompts back.
  */
 export function isCompactionEvent(event: InstructionEvent): boolean {
   return event === "compaction" || event === "compaction.before"
 }
 
 /**
+ * Whether an instruction is a text to work with: the rules of a scope, or a skill.
+ *
+ * The session gets such a text in full, once for every context. A reminder only speaks for its
+ * moment, and it comes back by itself.
+ */
+export function isWorkingText(instruction: Pick<ConditionalInstruction, "id" | "ability">): boolean {
+  return instruction.id.startsWith("rule:") || instruction.ability !== undefined
+}
+
+/**
  * The form a compaction speaks.
  *
- * A compaction speaks the lean form of the prompts: the context that holds them is gone, and a
- * burst of full forms would fill the fresh context with what it just lost. Only a critical
- * prompt keeps its full form — its text is the one the session cannot work without.
+ * The context that held the prompts is gone. After the compaction a text to work with comes back
+ * in full, and the messages that follow share the texts between them. A reminder speaks its lean
+ * form: only a critical one keeps its full form.
  */
-function compactionForm(priority: PromptPriority): {
-  readonly form: PromptFormKind
-  readonly reason: CadenceReason
-} {
-  return { form: priority === "critical" ? "full" : "brief", reason: "compaction" }
+function compactionForm(
+  instruction: ConditionalInstruction,
+  priority: PromptPriority,
+  event: InstructionEvent,
+): { readonly form: PromptFormKind; readonly reason: CadenceReason } {
+  const returnsInFull = event === "compaction" && isWorkingText(instruction)
+  return { form: returnsInFull || priority === "critical" ? "full" : "brief", reason: "compaction" }
 }
 
 /**
  * The form a rule speaks in a step.
  *
  * The activation window decides first — a prompt that must speak says the full form — then a
- * compaction takes its lean form, then the cadence of the rule and the budget of the session
+ * compaction takes its own form, then the cadence of the rule and the budget of the session
  * decide what is left.
  */
 export function formOf(
@@ -300,7 +317,7 @@ export function formOf(
 ): { readonly form: PromptFormKind; readonly reason: CadenceReason } | undefined {
   if (activation.kind === "speak") return { form: "full", reason: activation.reason }
   const priority = instruction.priority ?? DEFAULT_PRIORITY
-  if (isCompactionEvent(event)) return compactionForm(priority)
+  if (isCompactionEvent(event)) return compactionForm(instruction, priority, event)
   const cadence = instruction.cadence ?? { kind: "budgeted" }
   if (cadence.kind === "every-n") {
     return everyNDecision(priority, cadence, led.steps)

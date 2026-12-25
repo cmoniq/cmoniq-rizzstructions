@@ -75,6 +75,7 @@ export const ADOPT_VALUE_FLAGS: readonly string[] = [
   "--brief",
   "--nudge",
   "--priority",
+  "--situation",
   "--trigger",
 ]
 

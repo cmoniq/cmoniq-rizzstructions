@@ -3,8 +3,8 @@ import { namedIds, type FocusState } from "../core/focus.js"
 import { terraformSection, terraformText } from "../core/terraform.js"
 import { normalizeAttentionBudget } from "../skills/registry.js"
 import {
+  joinCalledSkills,
   resolveSessionSkills,
-  triggeredGeneralSkills,
   type RefusedSkill,
   type SessionSkillContext,
   type SessionSkillStep,
@@ -28,29 +28,45 @@ import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./
 export interface ServiceSkills {
   /** The skills that belong to the session. */
   readonly skills: readonly SessionSkill[]
-  /** The skills the session has to go without, because their text is incomplete. */
+  /** The skills the session has to go without, because they cannot be served. */
   readonly refused: readonly RefusedSkill[]
   /** The budget the forms of the skills are paced by. */
   readonly budget: ReturnType<typeof normalizeAttentionBudget>
   /** The work of the moment, as the triggers of the skills answer to it. */
   readonly work: SkillWork
-  /** The skills of the general layer that joined the session. */
+  /** The skills whose trigger brought them into the session. */
   readonly joined: readonly string[]
 }
 
+/** What the service knows about a session when it resolves the skills of the session. */
+export interface ServiceSkillSession {
+  /** The scopes the program published. */
+  readonly published: TargetSessionSnapshot | undefined
+  /** The skills whose trigger already brought them into the session; the step adds the new ones. */
+  readonly joined: Set<string>
+  /** The files the session touched last. */
+  readonly recentPaths?: readonly string[]
+  readonly focus?: FocusState
+  /** The usage manuals the tool calls of the session selected. */
+  readonly calledManuals?: readonly string[]
+  /** The agent's reading of every open request, one text per request. */
+  readonly requests?: readonly string[]
+}
+
 /**
- * The work of the moment: the last tool call and the last thing the user said.
+ * The work of the moment: the last tool call, the last thing the user said and the open requests.
  *
  * The prompt of the work is the last thing the user said: a trigger answers to what the
  * agent is asked to do now, not to the request of the whole session.
  */
-export function workOfFacts(facts: ServiceEventRequest["overrides"]): SkillWork {
+export function workOfFacts(facts: ServiceEventRequest["overrides"], requests: readonly string[] = []): SkillWork {
   return {
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { filePath: facts.path } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
     ...(facts?.output !== undefined ? { output: facts.output } : {}),
     ...(facts?.prompt ? { prompt: facts.prompt } : {}),
+    ...(requests.length > 0 ? { requests } : {}),
   }
 }
 
@@ -85,17 +101,11 @@ export function resolveServiceSkills(
   request: ServiceEventRequest,
   registry: TargetRegistry | undefined,
   configDir: string,
-  published: TargetSessionSnapshot | undefined,
-  joined: Set<string>,
-  recentPaths: readonly string[] = [],
-  focus?: FocusState,
-  calledManuals: readonly string[] = [],
+  { published, joined, recentPaths = [], focus, calledManuals = [], requests }: ServiceSkillSession,
 ): ServiceSkills {
   const budget = normalizeAttentionBudget(registry?.attention)
-  const work = workOfFacts(request.overrides)
+  const work = workOfFacts(request.overrides, requests)
   if (!registry) return { skills: [], refused: [], budget, work, joined: [...joined] }
-
-  for (const id of triggeredGeneralSkills(registry, work)) joined.add(id)
 
   const facts = request.overrides ?? {}
   const selected = published
@@ -114,12 +124,15 @@ export function resolveServiceSkills(
         }
       })()
 
+  const scopes = scopesUnderFocus(focus, selected, calledManuals)
+  joinCalledSkills(registry, scopes, work, joined)
+
   const context: SessionSkillContext = {
     work,
     joined: [...joined],
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
-  const { skills, refused } = resolveSessionSkills(configDir, registry, scopesUnderFocus(focus, selected, calledManuals), budget, context)
+  const { skills, refused } = resolveSessionSkills(configDir, registry, scopes, budget, context)
   return { skills, refused, budget, work, joined: [...joined] }
 }
 
@@ -149,6 +162,8 @@ export function formatSkillStepDeliveries(
   for (const delivery of step.deliveries) {
     const skill = skills.find((entry) => entry.id === delivery.skillId)
     const id = `skill:${delivery.skillId}:${delivery.form}`
+    const isNewToContext = delivery.reason === "start" || delivery.reason === "compaction"
+    const arrives = delivery.form === "full" && isNewToContext
     reasons.set(id, delivery.reason === "start" ? "activation" : delivery.reason)
     deliveries.push({
       id,
@@ -156,6 +171,7 @@ export function formatSkillStepDeliveries(
       label: `${delivery.skillId} (${delivery.form} skill)`,
       form: delivery.form,
       text: contextSectionText(`skill:${delivery.skillId}`, `SKILL: ${delivery.skillId} (${delivery.form})`, delivery.text),
+      ...(arrives ? { arrives, ...(skill?.path ? { source: skill.path } : {}) } : {}),
       ...(skill ? { priority: skill.priority, shorter: { brief: skill.forms.brief, nudge: skill.forms.nudge } } : {}),
     })
   }

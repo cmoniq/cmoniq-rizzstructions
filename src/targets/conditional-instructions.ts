@@ -1,3 +1,4 @@
+import { refusalOfWindow } from "../core/prompt-conditions.js"
 import {
   formsOrRefusal,
   matchesEnvFilter,
@@ -27,13 +28,20 @@ export function promptText(spec: TargetInstructionSpec, form: PromptFormKind): s
   return `${text}\n\n**Follow-up action:** ${action}`
 }
 
-/** The text of a conditional instruction of the registry: its three forms, or the refusal of an incomplete one. */
+/**
+ * The text of a conditional instruction of the registry: its three forms, or the refusal of one that
+ * lacks a form or that names an unknown condition.
+ */
 function textOf(spec: TargetInstructionSpec) {
-  return formsOrRefusal(() => ({
-    full: promptText(spec, "full"),
-    brief: promptText(spec, "brief"),
-    nudge: promptText(spec, "nudge"),
-  }))
+  return formsOrRefusal(() => {
+    const refusal = refusalOfWindow(spec, `the conditional instruction "${spec.id}"`)
+    if (refusal) throw new Error(refusal)
+    return {
+      full: promptText(spec, "full"),
+      brief: promptText(spec, "brief"),
+      nudge: promptText(spec, "nudge"),
+    }
+  })
 }
 
 /** The snapshot a general conditional instruction is matched against when no project handbook is worked on. */

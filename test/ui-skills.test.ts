@@ -219,6 +219,28 @@ test("the view-only studio refuses to write the bodies of the skills and offers 
   }
 })
 
+test("the preview names a skill that waits for its situation, and does not count it as loaded", async () => {
+  const dir = makeConfigDir()
+  const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
+  try {
+    const waiting = { ...REGISTRY.skills?.["talk-to-marvin"], situation: "you write to Marvin", triggers: [{ commandMatches: "marvin" }] }
+    const registry = { ...REGISTRY, skills: { ...REGISTRY.skills, "talk-to-marvin": waiting } }
+    const res = await fetch(`${ui.url}/api/skills/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
+      body: JSON.stringify({ registry, text: "check 192.0.2.10" }),
+    })
+    assert.equal(res.status, 200)
+    const preview = (await res.json()) as { handbooks: string[]; skills: { id: string }[]; waiting: unknown[] }
+    assert.deepEqual(preview.handbooks, ["marvin"])
+    assert.equal(preview.skills.some((skill) => skill.id === "talk-to-marvin"), false)
+    assert.deepEqual(preview.waiting, [{ id: "talk-to-marvin", situation: "you write to Marvin" }])
+  } finally {
+    await ui.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("the preview names the skills that would load and how often each form would be injected", async () => {
   const dir = makeConfigDir()
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })

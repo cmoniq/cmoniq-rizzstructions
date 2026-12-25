@@ -82,6 +82,24 @@ test("the command takes the brief, the nudge, the priority and the trigger from 
   assert.deepEqual(entry?.triggers, [{ promptMatches: "adopt" }])
 })
 
+test("the command takes the situation in which a domain needs the skill, with the trigger that brings it", () => {
+  const box = sandbox({ domains: { "web-design": { description: "The craft of the web." } } })
+  const path = nativeSkill(box.home, "my-skill")
+  const adopt = (...flags: string[]) => run(["adopt", path, "--domain", "web-design", ...flags, "--json"], box.env)
+
+  const alone = adopt("--situation", "you style a page")
+  assert.notEqual(alone.status, 0)
+  assert.match(alone.stderr, /names a situation and no trigger/)
+  assert.equal(onDisk(box.configDir).skills?.["my-skill"], undefined)
+
+  const trigger = { pathContains: [".css"], requestMatches: "\\bstyle\\b" }
+  const answer = adopt("--situation", "you style a page", "--trigger", JSON.stringify(trigger))
+  assert.equal(answer.status, 0, answer.stderr)
+  const entry = onDisk(box.configDir).skills?.["my-skill"]
+  assert.equal(entry?.situation, "you style a page")
+  assert.deepEqual(entry?.triggers, [trigger])
+})
+
 test("the command takes the skill into the domain and into the project handbook that are named", () => {
   const box = sandbox({
     domains: { "web-design": { description: "The craft of the web." } },

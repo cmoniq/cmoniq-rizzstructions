@@ -169,5 +169,6 @@ export function resolveSessionSkill(
       brief: estimateTokens(forms.brief),
       nudge: estimateTokens(forms.nudge),
     },
+    ...(body ? { path: body.path } : {}),
   }
 }

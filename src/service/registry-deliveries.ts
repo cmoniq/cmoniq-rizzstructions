@@ -1,3 +1,4 @@
+import { isWorkingText } from "../core/cadence.js"
 import { contextSectionText } from "../core/context-sections.js"
 import { terraformSection } from "../core/terraform.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
@@ -72,6 +73,9 @@ export async function registryDeliveries(
         // The engine does not carry the priority of a rule in its answer: the rules of the
         // session do.
         const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
+        const isNewToContext = instruction.reason === "activation" || instruction.reason === "compaction"
+        const isText = isWorkingText({ id: instruction.ruleId, ability: rule?.ability })
+        const arrives = isText && instruction.form === "full" && isNewToContext
         const delivery: ServiceDelivery = {
           id: instruction.ruleId,
           owner: instruction.owner,
@@ -82,6 +86,7 @@ export async function registryDeliveries(
             instruction.form === "withdrawal"
               ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
               : contextSectionText(instruction.ruleId, instruction.label.toUpperCase(), instruction.text),
+          ...(arrives ? { arrives } : {}),
           ...(rule?.priority ? { priority: rule.priority } : {}),
           ...(rule?.scope ? { scope: rule.scope } : {}),
         }

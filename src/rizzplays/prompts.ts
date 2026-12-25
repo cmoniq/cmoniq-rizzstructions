@@ -7,7 +7,8 @@
  * other prompt.
  */
 import type { Rizzplay, RizzplayPrompt, RizzplaySkill } from "@cmoniq/cmoniq-rizzler"
-import { validatePromptForms, type PromptForms, type PromptTrigger } from "../core/prompt.js"
+import { refusalOfWindow } from "../core/prompt-conditions.js"
+import { formsOrRefusal, validatePromptForms, type PromptForms, type PromptTrigger, type PromptUntil } from "../core/prompt.js"
 import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
 
 /** The events a prompt of a deck speaks on when the deck names none. */
@@ -32,6 +33,20 @@ function promptId(tool: string, kind: string, id: string): string {
 /** Whether the three forms of a prompt are there. */
 function hasForms(forms: PromptForms): boolean {
   return validatePromptForms(forms).length === 0
+}
+
+/**
+ * The forms of a prompt, or the refusal of a window that names an unknown condition (SRQ-RIZ-044).
+ *
+ * The compiler refuses such a deck. The rizzplay of a newer tool can still name a condition that
+ * this version of rizzstructions does not know yet.
+ */
+function formsIn(window: { readonly trigger?: PromptTrigger; readonly until?: PromptUntil }, id: string, forms: PromptForms) {
+  return formsOrRefusal(() => {
+    const refusal = refusalOfWindow(window, `"${id}"`)
+    if (refusal) throw new Error(refusal)
+    return forms
+  })
 }
 
 /**
@@ -64,7 +79,7 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
     label: prompt.title,
     ...(prompt.purpose !== undefined ? { purpose: prompt.purpose } : {}),
     on: prompt.on ?? DEFAULT_EVENTS,
-    forms: prompt.forms,
+    ...formsIn({ trigger, until: prompt.until }, prompt.id, prompt.forms),
     priority: prompt.priority,
     cadence: prompt.cadence ?? BUDGETED_CADENCE,
     ...(trigger !== undefined ? { trigger } : {}),
@@ -86,6 +101,9 @@ function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction
   if (!hasForms(skill.forms)) return undefined
   const triggered = !skill.always && skill.triggers.length > 0
   const [first, ...rest] = skill.triggers
+  const trigger: PromptTrigger | undefined = triggered
+    ? { when: first!, any: rest, followUpAction: `Follow the skill "${skill.title}" of ${tool}.` }
+    : undefined
   return {
     id: promptId(tool, "skill", skill.id),
     owner: tool,
@@ -95,18 +113,10 @@ function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction
     label: skill.title,
     purpose: skill.description,
     on: triggered ? TRIGGERED_EVENTS : DEFAULT_EVENTS,
-    forms: skill.forms,
+    ...formsIn({ trigger }, skill.id, skill.forms),
     priority: skill.priority,
     cadence: BUDGETED_CADENCE,
-    ...(triggered
-      ? {
-          trigger: {
-            when: first,
-            any: rest.map((entry) => entry),
-            followUpAction: `Follow the skill "${skill.title}" of ${tool}.`,
-          },
-        }
-      : {}),
+    ...(trigger ? { trigger } : {}),
   }
 }
 

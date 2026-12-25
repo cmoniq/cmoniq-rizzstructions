@@ -106,6 +106,8 @@ export interface DeliveredInstruction {
   readonly surface: InstructionSurface
   readonly event: InstructionEvent
   readonly form: PromptDeliveryForm
+  /** Why the prompt speaks now: its activation, its trigger or its cadence. */
+  readonly reason?: string
   readonly text: string
   readonly summary: string
   readonly shorter?: Pick<PromptForms, "brief" | "nudge">

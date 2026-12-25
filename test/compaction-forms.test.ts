@@ -24,7 +24,7 @@ function transcriptSink(): { sink: DeliverySink; texts: string[] } {
   return { sink: { pushTranscript: (text) => void texts.push(text) }, texts }
 }
 
-test("a compaction speaks the brief form of a rule and keeps the full form of a critical one", async () => {
+test("a compaction speaks the brief form of a reminder and keeps the full form of a critical one", async () => {
   const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
   const { sink, texts } = transcriptSink()
 
@@ -45,14 +45,28 @@ test("a compaction speaks the brief form of a rule and keeps the full form of a 
     forms: { full: "CRITICAL FULL", brief: "CRITICAL BRIEF", nudge: "CRITICAL NUDGE" },
   })
 
-  // The prompt speaks both rules in full.
+  // The prompt speaks both reminders in full.
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.deepEqual(texts.sort(), ["CRITICAL FULL", "FULL"])
 
-  // The compaction speaks the lean form: the context that held the full forms is gone, and a
-  // burst of full forms would fill the fresh context with what it just lost. Only the critical
-  // rule keeps its full form — its text is the one the session cannot work without.
+  // A reminder comes back by itself, so its lean form is enough. The critical one keeps its full
+  // form — its text is the one the session cannot work without.
   texts.length = 0
   await engine.evaluate("s1", "compaction", {}, sink)
   assert.deepEqual(texts.sort(), ["BRIEF", "CRITICAL FULL"])
+})
+
+test("a compaction speaks the rules of a scope and a skill in full, whatever their priority", async () => {
+  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const { sink, texts } = transcriptSink()
+  const text = { owner: "test", label: "text", on: ["prompt", "compaction"] as const, priority: "low" as const }
+
+  engine.register({ ...text, id: "rule:domain:web", forms: { full: "RULES FULL", brief: "RULES BRIEF", nudge: "RULES NUDGE" } })
+  engine.register({ ...text, id: "rizzplay:tool:skill:use-tool", ability: "skill:use-tool", forms: { full: "SKILL FULL", brief: "SKILL BRIEF", nudge: "SKILL NUDGE" } })
+  await engine.evaluate("s1", "prompt", {}, sink)
+  assert.deepEqual(texts.sort(), ["RULES FULL", "SKILL FULL"])
+
+  texts.length = 0
+  await engine.evaluate("s1", "compaction", {}, sink)
+  assert.deepEqual(texts.sort(), ["RULES FULL", "SKILL FULL"])
 })

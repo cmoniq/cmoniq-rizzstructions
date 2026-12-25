@@ -6,6 +6,7 @@
  * file does not answer.
  */
 import { ADOPT_VALUE_FLAGS, tokenize } from "../cli-levels.js"
+import { SKILL_CONDITIONS, holdsPattern, wrongConditionOf } from "../core/prompt-conditions.js"
 import { PROMPT_PRIORITIES } from "../core/prompt.js"
 import {
   DEFAULT_SKILL_PRIORITY,
@@ -19,15 +20,6 @@ import type { NativeSkill } from "./find-native-skill.js"
 export type SkillEntryRead =
   | { readonly ok: true; readonly entry: SkillRegistryEntry; readonly brief: string }
   | { readonly ok: false; readonly error: string }
-
-/** The fields of a trigger that hold a list of words. */
-const TRIGGER_WORD_FIELDS: readonly string[] = ["tools", "pathContains"]
-
-/** The fields of a trigger that hold a pattern. */
-const TRIGGER_PATTERN_FIELDS: readonly string[] = ["commandMatches", "outputMatches", "promptMatches"]
-
-/** Every field a trigger may carry: the registry knows no other one. */
-const TRIGGER_FIELDS: readonly string[] = [...TRIGGER_WORD_FIELDS, ...TRIGGER_PATTERN_FIELDS]
 
 /** A trigger the registry accepts: the way out of a broken trigger names one. */
 const TRIGGER_EXAMPLE = '{"promptMatches": "..."}'
@@ -57,6 +49,8 @@ export function readSkillEntry(id: string, native: NativeSkill, args: readonly s
   }
   const priority = readPriority(args, id, native.path)
   if (!priority.ok) return priority
+  const situation = readFlagValue(args, "--situation", id, native.path)
+  if (!situation.ok) return situation
   const triggers = readTriggers(args, id, native.path)
   if (!triggers.ok) return triggers
   return {
@@ -66,6 +60,7 @@ export function readSkillEntry(id: string, native: NativeSkill, args: readonly s
       brief,
       nudge,
       priority: priority.priority,
+      ...(situation.value !== undefined ? { situation: situation.value } : {}),
       ...(triggers.triggers ? { triggers: triggers.triggers } : {}),
     },
   }
@@ -199,22 +194,8 @@ function readFlagValue(
  * trigger of a skill.
  */
 function triggerTrouble(trigger: Record<string, unknown>): string | undefined {
-  for (const field of Object.keys(trigger)) {
-    if (!TRIGGER_FIELDS.includes(field)) return `the field "${field}" is not a field of a trigger`
-  }
-  for (const field of TRIGGER_WORD_FIELDS) {
-    const value = trigger[field]
-    if (value !== undefined && !isWordList(value)) {
-      return `the field "${field}" is not a list of words`
-    }
-  }
-  for (const field of TRIGGER_PATTERN_FIELDS) {
-    const value = trigger[field]
-    if (value !== undefined && typeof value !== "string") {
-      return `the field "${field}" is not a pattern`
-    }
-  }
-  return undefined
+  const wrong = wrongConditionOf(trigger, SKILL_CONDITIONS)
+  return wrong && `the field "${wrong.name}" is not ${wrong.mustBe ?? "a field of a trigger"}`
 }
 
 /** The trigger the fields describe: the words and the patterns the registry knows. */
@@ -224,12 +205,14 @@ function toSkillTrigger(trigger: Record<string, unknown>): SkillTrigger {
   const commandMatches = trigger["commandMatches"]
   const outputMatches = trigger["outputMatches"]
   const promptMatches = trigger["promptMatches"]
+  const requestMatches = trigger["requestMatches"]
   return {
     ...(isWordList(tools) ? { tools } : {}),
     ...(isWordList(pathContains) ? { pathContains } : {}),
     ...(typeof commandMatches === "string" ? { commandMatches } : {}),
     ...(typeof outputMatches === "string" ? { outputMatches } : {}),
     ...(typeof promptMatches === "string" ? { promptMatches } : {}),
+    ...(typeof requestMatches === "string" ? { requestMatches } : {}),
   }
 }
 
@@ -271,7 +254,9 @@ function missingFormRefusal(
 
 /** The fields of a trigger and what they hold: the nearest match of a broken trigger. */
 function fieldsOfTrigger(): string {
-  return `${TRIGGER_WORD_FIELDS.join(", ")} (lists of words), ${TRIGGER_PATTERN_FIELDS.join(", ")} (patterns)`
+  const patterns = SKILL_CONDITIONS.filter(holdsPattern)
+  const lists = SKILL_CONDITIONS.filter((name) => !holdsPattern(name))
+  return `${lists.join(", ")} (lists of words), ${patterns.join(", ")} (patterns)`
 }
 
 /**

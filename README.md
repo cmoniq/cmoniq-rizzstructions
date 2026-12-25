@@ -84,9 +84,9 @@ rattorney init --yes
 </details>
 
 <details>
-<summary><img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ squirrelevant</strong> — Preserves context landmarks across compaction while squirrelevant's own hook preserves recall pointers and drops superseded injections.</summary>
+<summary><img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ squirrelevant</strong> — Keeps the active scopes and requests across compaction while squirrelevant's own hook preserves recall pointers and drops superseded injections.</summary>
 
-On compaction.before, rizzstructions emits one preservation directive naming active scopes, active requests, landmarks, and open anchors, while squirrelevant's parallel ide-adapter hook preserves bounded active recall pointers and every injected prompt carries an origin mark so squirrelevant cuts older copies cleanly.
+On compaction.before, rizzstructions emits one preservation directive naming active scopes and active requests, while squirrelevant's parallel ide-adapter hook preserves bounded active recall pointers and every injected prompt carries an origin mark so squirrelevant cuts older copies cleanly.
 
 ```bash
 npm install -g @cmoniq/cmoniq-squirrelevant

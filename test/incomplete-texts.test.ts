@@ -1,8 +1,9 @@
 /**
- * One incomplete text of the playbook in a running session (SRQ-RIZ-037, SRQ-RIZ-044).
+ * One refused text of the playbook in a running session (SRQ-RIZ-037, SRQ-RIZ-044).
  *
- * A rizz that lacks one of its three forms is refused. The refusal concerns that rizz alone: the
- * session gets every other text, and it hears once which text is missing and why.
+ * A rizz that lacks one of its three forms, or whose trigger or until names an unknown condition, is
+ * refused. The refusal concerns that rizz alone: the session gets every other text, and it hears
+ * once which text is missing and why.
  */
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -23,7 +24,7 @@ function completePlaybook() {
   const entry = (name: string) => ({ brief: `${name} brief.`, nudge: `${name} nudge.` })
   return {
     general: { reminders: [{ id: "stay-calm", title: "Stay calm", forms: forms("Stay calm") }, { id: "be-brief", title: "Be brief", forms: forms("Be brief") }] },
-    skills: { "shop-workflow": entry("Workflow"), "shop-prices": entry("Prices"), "test-craft": entry("Test-craft") } as Record<string, { brief?: string; nudge?: string }>,
+    skills: { "shop-workflow": entry("Workflow"), "shop-prices": entry("Prices"), "test-craft": entry("Test-craft") } as Record<string, { brief?: string; nudge?: string; triggers?: object[] }>,
     targets: {
       shop: { description: "The shop.", scopes: { develop: { ...rulesOf("targets/shop"), skills: ["shop-workflow", "shop-prices"] } } },
     },
@@ -42,14 +43,17 @@ function completePlaybook() {
 
 type Playbook = ReturnType<typeof completePlaybook>
 
-/** Every kind of text, the id a session knows it by, and a gap in one of its forms. */
-const GAPS: readonly { kind: string; id: string; form: string; plant: (playbook: any) => void }[] = [
-  { kind: "a skill without an entry", id: "skill:shop-workflow", form: "brief, nudge", plant: (p) => delete p.skills["shop-workflow"] },
-  { kind: "a skill without a nudge", id: "skill:shop-workflow", form: "nudge", plant: (p) => delete p.skills["shop-workflow"].nudge },
-  { kind: "a project handbook", id: "rule:target:shop", form: "nudge", plant: (p) => delete p.targets.shop.scopes.develop.rulesNudge },
-  { kind: "a craft domain", id: "rule:domain:testing", form: "brief", plant: (p) => delete p.domains.testing.rulesBrief },
-  { kind: "a reminder", id: "reminder:stay-calm", form: "full", plant: (p) => delete p.general.reminders[0].forms.full },
-  { kind: "a conditional instruction", id: "domain:testing:read-the-failure", form: "brief", plant: (p) => (p.domains.testing.conditionalInstructions[0].forms.brief = " ") },
+/** Every kind of text, the id a session knows it by, what is wrong with it, and the cause the session hears. */
+const GAPS: readonly { kind: string; id: string; cause: string; plant: (playbook: any) => void }[] = [
+  { kind: "a skill without an entry", id: "skill:shop-workflow", cause: ": brief, nudge.", plant: (p) => delete p.skills["shop-workflow"] },
+  { kind: "a skill without a nudge", id: "skill:shop-workflow", cause: ": nudge.", plant: (p) => delete p.skills["shop-workflow"].nudge },
+  { kind: "a project handbook", id: "rule:target:shop", cause: ": nudge.", plant: (p) => delete p.targets.shop.scopes.develop.rulesNudge },
+  { kind: "a craft domain", id: "rule:domain:testing", cause: ": brief.", plant: (p) => delete p.domains.testing.rulesBrief },
+  { kind: "a reminder", id: "reminder:stay-calm", cause: ": full.", plant: (p) => delete p.general.reminders[0].forms.full },
+  { kind: "a conditional instruction", id: "domain:testing:read-the-failure", cause: ": brief.", plant: (p) => (p.domains.testing.conditionalInstructions[0].forms.brief = " ") },
+  { kind: "a conditional instruction with an unknown condition in its trigger", id: "domain:testing:read-the-failure", cause: '"comandMatches"', plant: (p) => (p.domains.testing.conditionalInstructions[0].trigger.when = { comandMatches: "npm test" }) },
+  { kind: "a conditional instruction with an unknown condition in its until", id: "domain:testing:read-the-failure", cause: '"outputMatch"', plant: (p) => (p.domains.testing.conditionalInstructions[0].until = { outputMatch: "ok" }) },
+  { kind: "a skill with an unknown condition in its trigger", id: "skill:shop-workflow", cause: '"pathContain"', plant: (p) => (p.skills["shop-workflow"].triggers = [{ pathContain: ["shop/"] }]) },
 ]
 
 /** A service of its own with a playbook of its own. */
@@ -137,7 +141,7 @@ async function workThrough(service: PlaybookService): Promise<{ steps: string[][
   return { steps: answers.map((answer) => spokenInFull(answer).sort()), missing: answers.flatMap((answer) => answer.missing) }
 }
 
-for (const { kind, id, form, plant } of GAPS) {
+for (const { kind, id, cause, plant } of GAPS) {
   test(`SRQ-RIZ-037 + SRQ-RIZ-044: ${kind} is left out and reported once, and every other text arrives`, async () => {
     let complete: Awaited<ReturnType<typeof workThrough>> | undefined
     await withPlaybook(undefined, async (service) => {
@@ -151,7 +155,7 @@ for (const { kind, id, form, plant } of GAPS) {
       assert.deepEqual(broken.steps, complete!.steps.map((step) => step.filter((entry) => entry !== id)))
       assert.deepEqual(broken.missing.map(({ id: gap, reason }) => ({ gap, reason })), [{ gap: id, reason: "text-refused" }])
       const detail = broken.missing[0]!.detail
-      assert.ok(detail.includes(id) && detail.includes(`: ${form}.`), `the report names the text and the forms it lacks: ${detail}`)
+      assert.ok(detail.includes(id) && detail.includes(cause), `the report names the text and what is wrong with it: ${detail}`)
       assert.match(detail, /rizzstructions validate/, "the report names the way out")
     })
   })

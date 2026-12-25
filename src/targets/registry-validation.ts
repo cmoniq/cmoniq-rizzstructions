@@ -6,12 +6,15 @@
  * meant. The rules of the shape live here, apart from the traffic of the studio, and
  * they are the same rules whether the studio writes the file or only shows it.
  */
+import { refusalOfTriggers } from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import { abilitiesOfRegistry } from "../service/focus.js"
 import { declaredScopes } from "../skills/declared-scopes.js"
+import { refusalOfSituation } from "../skills/skill-list.js"
 import type { SkillScope } from "../skills/types.js"
-import type { TargetMatchHints, TargetRegistry, TargetSpec } from "../targets/types.js"
+import type { TargetRegistry, TargetSpec } from "../targets/types.js"
+import { wrongHintsOf } from "./match-hints.js"
 import {
   VALID_PRIORITIES,
   validateFormPlaybookPaths,
@@ -84,7 +87,7 @@ export function validateRegistryForSave(
       }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
-      const scopeError = validateScopes(spec, id) ?? validateCallHints(spec.match, `the project handbook "${id}"`)
+      const scopeError = validateScopes(spec, id)
       if (scopeError) return { ok: false, error: scopeError }
       const domainError = validateDomainNames(spec.domains, id, reg.domains)
       if (domainError) return { ok: false, error: domainError }
@@ -108,15 +111,12 @@ export function validateRegistryForSave(
       if (spec.skills !== undefined && !Array.isArray(spec.skills)) {
         return { ok: false, error: `The skills of the domain "${id}" must be an array.` }
       }
-      if (spec.match !== undefined && (!spec.match || typeof spec.match !== "object" || Array.isArray(spec.match))) {
-        return { ok: false, error: `The match of the domain "${id}" must be an object.` }
-      }
-      const hintError = validateCallHints(spec.match, `the domain "${id}"`)
-      if (hintError) return { ok: false, error: hintError }
       const instructionError = validateInstructions(spec.conditionalInstructions, id)
       if (instructionError) return { ok: false, error: instructionError }
     }
   }
+  const [wrongHint] = wrongHintsOf(reg)
+  if (wrongHint) return { ok: false, error: wrongHint.cause }
   const attentionError = validateAttentionSettings(reg.attention)
   if (attentionError) return { ok: false, error: attentionError }
   const skillError = validateSkillEntries(reg.skills)
@@ -200,14 +200,8 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     }
     const nudgePathError = validateNoPlaybookPaths(entry.nudge, `nudge of skill "${id}"`)
     if (nudgePathError) return nudgePathError
-    if (entry.triggers === undefined) continue
-    if (!Array.isArray(entry.triggers)) {
-      return `The triggers of the skill "${id}" must be an array.`
-    }
-    for (const trigger of entry.triggers) {
-      const error = validateSkillTrigger(trigger, id)
-      if (error) return error
-    }
+    const waitingError = refusalOfTriggers(entry.triggers, `the skill "${id}"`) ?? refusalOfSituation(entry, `the skill "${id}"`)
+    if (waitingError) return waitingError
   }
   return undefined
 }
@@ -236,29 +230,6 @@ function nameOfScope(scope: SkillScope): string {
   if (scope.kind === "general") return "the general layer"
   if (scope.kind === "domain") return `the domain "${scope.owner}"`
   return `the ${scope.role ?? "develop"} scope of the project handbook "${scope.owner}"`
-}
-
-/** Check one trigger of a skill: the conditions under which the full skill is needed now. */
-function validateSkillTrigger(trigger: unknown, id: string): string | undefined {
-  if (!trigger || typeof trigger !== "object" || Array.isArray(trigger)) {
-    return `Each trigger of the skill "${id}" must be an object.`
-  }
-  const conditions = trigger as Record<string, unknown>
-  for (const key of ["tools", "pathContains"]) {
-    const value = conditions[key]
-    if (value === undefined) continue
-    if (!Array.isArray(value) || value.some((word) => typeof word !== "string")) {
-      return `The ${key} of a trigger of the skill "${id}" must be a list of words.`
-    }
-  }
-  for (const key of ["commandMatches", "outputMatches", "promptMatches"]) {
-    const value = conditions[key]
-    if (value === undefined) continue
-    if (typeof value !== "string") {
-      return `The ${key} of a trigger of the skill "${id}" must be a pattern.`
-    }
-  }
-  return undefined
 }
 
 /**
@@ -323,31 +294,8 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
         return `The ${list} of the ${kind} scope of the project handbook "${id}" must be an array.`
       }
     }
-    if (scope.match !== undefined && (!scope.match || typeof scope.match !== "object" || Array.isArray(scope.match))) {
-      return `The match of the ${kind} scope of the project handbook "${id}" must be an object.`
-    }
-    const hintError = validateCallHints(scope.match, `the ${kind} scope of the project handbook "${id}"`, kind === "use")
-    if (hintError) return hintError
     const instructionError = validateInstructions(scope.conditionalInstructions, `${id}:${kind}`)
     if (instructionError) return instructionError
-  }
-  return undefined
-}
-
-/** Check the hints that only a tool call answers to: a usage manual names them, and it names them in lists. */
-function validateCallHints(match: TargetMatchHints | undefined, place: string, ofManual = false): string | undefined {
-  for (const hint of ["commands", "mcpServers"] as const) {
-    const names: unknown = match?.[hint]
-    if (names === undefined) continue
-    if (!ofManual) {
-      return (
-        `Only the use scope of a project may name commands or mcpServers in its match, because tool calls select usage manuals. ` +
-        `The match of ${place} names ${hint}. The way out: move them to scopes.use.match.`
-      )
-    }
-    if (!Array.isArray(names) || names.some((name) => typeof name !== "string" || !name.trim())) {
-      return `The ${hint} in the match of ${place} must be a list of names, for example "${hint}": ["name"].`
-    }
   }
   return undefined
 }

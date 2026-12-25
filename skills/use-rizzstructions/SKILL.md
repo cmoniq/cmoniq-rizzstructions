@@ -99,6 +99,12 @@ rizzstructions skill set <id> --stdin < skill.json
 rizzstructions skill remove <id> --json
 ```
 
+A skill of a domain or handbook comes along with it, or it waits for its situation. Give the entry a
+`situation` ("you fix a bug") and `triggers` when only a part of the work needs the skill: the rules
+then list it, and it arrives when a trigger matches or the focus names it. Prefer `pathContains` and
+`commandMatches`. Use `requestMatches`, the agent's own record of an open request, when no file and no
+command shows the situation.
+
 ## 5. Verification Checklist After Edits
 
 1. Run `rizzstructions validate --json` and confirm `ok: true`.

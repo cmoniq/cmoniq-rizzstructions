@@ -53,6 +53,8 @@ export interface SkillTrigger {
   readonly outputMatches?: string
   /** The regular expression the prompt has to match (case-insensitive). */
   readonly promptMatches?: string
+  /** The regular expression the agent's reading of an open request has to match (case-insensitive). */
+  readonly requestMatches?: string
 }
 
 /** What the registry says about one skill. */
@@ -61,6 +63,12 @@ export interface SkillRegistryEntry {
   readonly priority?: SkillPriority
   /** The conditions on the work under which the skill is needed now. */
   readonly triggers?: readonly SkillTrigger[]
+  /**
+   * When the agent needs the skill: the end of the sentence "You need this skill when ...".
+   *
+   * The scope of a skill with triggers names the skill with these words before a trigger brings it.
+   */
+  readonly situation?: string
   /** The skill brief. Without it the full skill is the brief. */
   readonly brief?: string
   /** The skill nudge. Without it the description of the skill is the nudge. */
@@ -101,6 +109,8 @@ export interface SessionSkill {
   readonly triggers: readonly SkillTrigger[]
   readonly forms: SkillForms
   readonly lengths: SkillFormLengths
+  /** The file that holds the full form. */
+  readonly path?: string
 }
 
 /** The priority of a skill the registry does not name: the middle of the road. */

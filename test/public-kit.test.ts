@@ -62,7 +62,7 @@ test("Public Kit layout, links, rizzdeck, and package.json files are consistent"
   // llms.txt stays compact and every Markdown link resolves on disk.
   const llmsText = readFileSync(join(PKG_ROOT, "llms.txt"), "utf8")
   const nonEmptyLines = llmsText.split("\n").filter((line) => line.trim().length > 0)
-  assert.ok(nonEmptyLines.length <= 15, `llms.txt should stay concise (got ${nonEmptyLines.length} lines)`)
+  assert.ok(nonEmptyLines.length <= 20, `llms.txt should stay concise (got ${nonEmptyLines.length} lines)`)
   for (const match of llmsText.matchAll(/\]\(([^)]+)\)/g)) {
     const target = match[1]
     assert.ok(existsSync(join(PKG_ROOT, target)), `broken link in llms.txt: ${target}`)

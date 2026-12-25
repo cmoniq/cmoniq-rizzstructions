@@ -273,17 +273,15 @@ test("a session that is deleted gives its skills back", async () => {
   } finally { await cleanup(h) }
 })
 
-test("a compaction brings the brief form of every skill of the session back", async () => {
+test("a compaction brings every skill of the session back in full", async () => {
   const h = await startHarness()
   try {
     await say(h, "s1", "fix the web design and css layout")
-    // The summary of the compaction drops what the context held: the brief form of every skill
-    // comes back, not a burst of full skills.
+    // The summary of the compaction drops what the context held.
     const actions = await h.tool.handle({ kind: "compaction.after", ide: "opencode", sessionId: "s1" })
     const text = actions.map((action) => ("text" in action ? action.text : "")).join("\n")
-    assert.match(text, /web-craft/)
-    assert.match(text, /Web craft brief/)
-    assert.doesNotMatch(text, /The body of web-craft/)
+    assert.match(text, /SKILL: web-craft \(full\)/)
+    assert.match(text, /The body of web-craft/)
   } finally { await cleanup(h) }
 })
 
@@ -303,8 +301,8 @@ test("a compaction tells the summarizer what has to survive it", async () => {
     // The service named the scopes of the session, so they are not "none".
     assert.match(text, /the active scopes: (?!none)/)
     assert.match(text, /the active requests: /)
-    assert.match(text, /Informative note to all agents/)
-    assert.doesNotMatch(text, /squirrelevant recall <id>/)
+    // The ids of the context sections are new in every delivery, and nobody looks them up.
+    assert.doesNotMatch(text, /landmark|anchor|Informative note to all agents|squirrelevant recall <id>/)
   } finally { await cleanup(h) }
 })
 

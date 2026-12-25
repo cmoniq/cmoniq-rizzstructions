@@ -173,27 +173,26 @@ test("the start of a skill brings the full skill at once and is charged", () => 
   assert.equal(first.state.accounts["a-skill"].full, -1750)
 })
 
-test("a compaction brings the brief form of every skill and forgets the debt of the full form", () => {
+test("a compaction brings every skill back in full, as on its first step", () => {
   const skills = [
     makeSkill("one", "normal", { full: 2000, brief: 400, nudge: 30 }),
     makeSkill("two", "normal", { full: 2000, brief: 400, nudge: 30 }),
   ]
-  let state = EMPTY_SCHEDULE_STATE
-  state = stepSkills(state, BUDGET, { skills }).state
+  const start = stepSkills(EMPTY_SCHEDULE_STATE, BUDGET, { skills }).state
   // The start charged the full form of every skill: the accounts are in debt.
-  assert.ok(state.accounts["one"].full < 0)
+  assert.ok(start.accounts["one"].full < 0)
 
-  const compacted = stepSkills(state, BUDGET, { skills, compacted: true })
+  const compacted = stepSkills(start, BUDGET, { skills, compacted: true })
 
   assert.deepEqual(
     compacted.deliveries.map((d) => [d.skillId, d.form, d.reason]),
     [
-      ["one", "brief", "compaction"],
-      ["two", "brief", "compaction"],
+      ["one", "full", "compaction"],
+      ["two", "full", "compaction"],
     ],
   )
-  // The compaction starts the accounts over: the debt of the full form is gone with the context.
-  assert.ok(compacted.state.accounts["one"].full >= 0)
+  // The compaction starts the accounts over: the debt of the first full form is not added up.
+  assert.deepEqual(compacted.state.accounts, start.accounts)
 })
 
 test("a matching trigger brings the full skill at once and is charged", () => {

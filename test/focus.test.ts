@@ -67,6 +67,13 @@ test("a focus delivers only the reminder it names", () => {
   assert.equal(focusAllowsPrompt(prompt("reminder:general", "general"), focus), false)
 })
 
+test("a conditional instruction that belongs to no scope speaks under every focus, named or not", () => {
+  const instruction = prompt("irreversible-action-check", "general")
+  for (const focus of [{ abilities: ["domain:testing"] }, { abilities: ["skill:plan-work"] }, { abilities: [], unloaded: true }]) {
+    assert.equal(focusAllowsPrompt(instruction, focus), true, JSON.stringify(focus))
+  }
+})
+
 test("the rules of a handbook and of a tool are not governed by the focus", () => {
   const focus = { abilities: [] }
   assert.equal(focusAllowsPrompt(prompt("rule:target:portal", "target:portal"), focus), true)

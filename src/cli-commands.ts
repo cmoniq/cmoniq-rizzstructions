@@ -235,7 +235,8 @@ export const LEVELS: LevelNode = {
       summary: "take a native skill file or the skills of a tool into the hands of rizzstructions",
       usage:
         "<path-to-SKILL.md>|<tool> [--domain <id> | --target <id>] [--brief <text>] [--nudge <text>]" +
-        " [--priority low|normal|high|critical] [--trigger <json>] [--remove-native] [--config <dir>] [--json]",
+        " [--priority low|normal|high|critical] [--situation <text>] [--trigger <json>] [--remove-native]" +
+        " [--config <dir>] [--json]",
       flags: [
         "--config",
         "--domain",
@@ -243,6 +244,7 @@ export const LEVELS: LevelNode = {
         "--brief",
         "--nudge",
         "--priority",
+        "--situation",
         "--trigger",
         "--remove-native",
         "--json",
@@ -359,6 +361,6 @@ export const VALUE_FLAGS: readonly string[] = [
   "--tail", "--log", "--text", "--path", "--repo", "--event", "--tool",
   "--command", "--prompt", "--cwd", "--dir", "--packs", "--id", "--ide",
   "--file", "--domain", "--target", "--brief", "--nudge", "--priority",
-  "--trigger", "--surface", "--rating", "--category", "--summary",
+  "--situation", "--trigger", "--surface", "--rating", "--category", "--summary",
   "--origin", "--event-code",
 ]

@@ -92,6 +92,7 @@ function conditionText(when: PromptCondition | undefined): string {
   if (when.pathContains?.length) parts.push("paths: " + when.pathContains.join(", "))
   if (when.commandMatches) parts.push("command: " + when.commandMatches)
   if (when.promptMatches) parts.push("prompt: " + when.promptMatches)
+  if (when.requestMatches) parts.push("reading: " + when.requestMatches)
   if (when.contractPhases?.length) parts.push("phases: " + when.contractPhases.join(", "))
   return parts.join(" · ")
 }
@@ -134,6 +135,7 @@ function triggerText(trigger: SkillTrigger): string {
   if (trigger.pathContains?.length) parts.push("paths: " + trigger.pathContains.join(", "))
   if (trigger.commandMatches) parts.push("command: " + trigger.commandMatches)
   if (trigger.promptMatches) parts.push("prompt: " + trigger.promptMatches)
+  if (trigger.requestMatches) parts.push("reading: " + trigger.requestMatches)
   return parts.join(" · ")
 }
 
@@ -306,6 +308,7 @@ function skillsTab(skills: readonly StudioSkill[]): string {
       cardHead(skill.id, skill.path, marks) +
       textRow("Description", skill.description) +
       textRow("Priority", skill.priority) +
+      textRow("Needed", skill.situation ? "when " + skill.situation : "with its scope") +
       textRow("Triggers", skill.triggers.map(triggerText).join(" · ")) +
       formsBlock(forms) +
       "</div>"

@@ -54,6 +54,8 @@ export interface StudioSkill {
   readonly path: string
   readonly description: string
   readonly priority: SkillPriority
+  /** When a scope needs the skill; without it the skill comes with its scope. */
+  readonly situation?: string
   readonly triggers: readonly SkillTrigger[]
   readonly forms: Readonly<Record<SkillFormKind, StudioForm>>
   /** Required forms that are currently missing (empty when valid). */
@@ -173,6 +175,7 @@ export function listStudioSkills(configDir: string, registry: TargetRegistry): S
       path: body ? relative(configDir, body.path) : "",
       description: body?.description ?? "",
       priority: entry?.priority ?? DEFAULT_SKILL_PRIORITY,
+      ...(entry?.situation ? { situation: entry.situation } : {}),
       triggers: entry?.triggers ?? [],
       forms: resolved.forms,
       missingForms: resolved.missingForms,

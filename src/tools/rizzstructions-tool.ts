@@ -1,3 +1,4 @@
+import { fitArrivals, sortArrivals } from "./arrivals.js"
 import { deliveryKey, fitDeliveries, fitTerraforms } from "./delivery-budget.js"
 import { createHash } from "node:crypto"
 import { currentContext } from "@cmoniq/cmoniq-logging"
@@ -190,7 +191,8 @@ async function handleEvent(
     }
     case "compaction.after": {
       // The summary dropped what the hooks said: reset local fallback tracking and tell the service.
-      if (!observeOnly) state = { ...state, injected: [], told: [], waiting: [] }
+      // A text that still waits for its message was not said yet, so it goes on waiting.
+      state = { ...state, injected: [], told: [], waiting: [], arrived: [] }
       facts = turnFacts(state)
       moments = ["compaction"]
       break
@@ -249,9 +251,8 @@ async function handleEvent(
   }
 
   if (observeOnly) {
-    if (event.kind === "compaction.after" && state.injected.length + state.told.length + state.waiting.length > 0) {
-      writeSessionState(event.ide, event.sessionId, { ...state, injected: [], told: [], waiting: [] }, env)
-    }
+    // An IDE that says nothing after a compaction lost its context all the same.
+    if (event.kind === "compaction.after") writeSessionState(event.ide, event.sessionId, state, env)
     ownedLogger?.close(0)
     return []
   }
@@ -275,11 +276,15 @@ async function handleEvent(
     .map((terraform) => (includeContextMarks ? terraform : { ...terraform, text: stripContextMarks(terraform.text) }))
   const spoken = spokenDeliveries(deliveries).filter((delivery) => delivery.form !== "withdrawal")
 
+  // What left is not in the session any more: it speaks again when it comes back.
+  const left = new Set(terraforms.map((terraform) => deliveryKey(terraform.id)))
+  const { queue, reminders, arrived } = sortArrivals(spoken, left, state)
+
   const reports = missing.filter((report) => !state.told.includes(missingId(report)))
   const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
   // The live service owns append-only pacing and decay; alreadySpoken() applies only to stateless offline fallback.
-  const candidates = reachable ? spoken : spoken.filter((delivery) => !alreadySpoken(delivery, state))
-  const { fresh, context, omitted } = fitDeliveries(
+  const candidates = reachable ? reminders : reminders.filter((delivery) => !alreadySpoken(delivery, state))
+  const fitted = fitDeliveries(
     candidates,
     event.kind,
     renderMissingReports(reports),
@@ -288,6 +293,12 @@ async function handleEvent(
       includeContextMarks,
     },
   )
+  const { omitted } = fitted
+  const arrivals = fitArrivals(queue, state.arriving.length, fitted.context, event.kind, includeContextMarks)
+  state.arrived = [...arrived, ...arrivals.due.map(({ id }) => deliveryKey(id))]
+  state.arriving = [...arrivals.waiting]
+  const fresh = [...fitted.fresh, ...arrivals.due]
+  const context = [fitted.context, ...arrivals.due.map(({ text }) => text)].filter(Boolean).join("\n\n")
   for (const delivery of fresh) {
     if (!state.injected.includes(delivery.id)) state.injected.push(delivery.id)
     state.counts[delivery.id] = (state.counts[delivery.id] ?? 0) + 1
@@ -304,8 +315,6 @@ async function handleEvent(
   }
   for (const report of reports) state.told.push(missingId(report))
 
-  // What left is not in the session any more: it speaks again when it comes back.
-  const left = new Set(terraforms.map((terraform) => deliveryKey(terraform.id)))
   state.injected = state.injected.filter((id) => !left.has(deliveryKey(id)))
   // What is due again is back: a terraform spoken after it would take its new section out too.
   const back = new Set(spoken.map((delivery) => deliveryKey(delivery.id)))

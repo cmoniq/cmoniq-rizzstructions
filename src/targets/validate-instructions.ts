@@ -3,6 +3,7 @@
  *
  * Extracted from `registry-validation.ts` to keep each registry validator small and focused.
  */
+import { PROMPT_CONDITIONS, refusalOfWindow } from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import type { TargetSpec } from "./types.js"
 
@@ -31,16 +32,6 @@ const NON_CANONICAL_EVENT_HINTS: Readonly<Record<string, string>> = {
   "session-deleted": "session.deleted",
   "compaction-before": "compaction.before",
 }
-
-/** Predicate keys that belong inside `trigger.when`, never directly on `trigger`. */
-const TRIGGER_CONDITION_KEYS = [
-  "tools",
-  "pathContains",
-  "commandMatches",
-  "outputMatches",
-  "promptMatches",
-  "contractPhases",
-] as const
 
 /** Playbook-internal file paths that live in rizzstructions config, not the user's repository. */
 const PLAYBOOK_INTERNAL_PATH_PATTERN =
@@ -98,7 +89,7 @@ function validateInstructionTrigger(trigger: unknown, ownerLabel: string): strin
   if (typeof raw.followUpAction !== "string" || !raw.followUpAction.trim()) {
     return `The trigger of conditional instruction "${ownerLabel}" requires a follow-up action.`
   }
-  const misplaced = TRIGGER_CONDITION_KEYS.filter((key) => raw[key] !== undefined)
+  const misplaced = PROMPT_CONDITIONS.filter((key) => raw[key] !== undefined)
   if (misplaced.length > 0) {
     return (
       `The trigger of conditional instruction "${ownerLabel}" puts ${misplaced.join(", ")} directly on trigger; ` +
@@ -133,6 +124,8 @@ export function validateInstructions(
       const triggerError = validateInstructionTrigger(instruction.trigger, ownerLabel)
       if (triggerError) return triggerError
     }
+    const windowError = refusalOfWindow(instruction, `the conditional instruction "${ownerLabel}"`)
+    if (windowError) return windowError
     if (instruction.enabled !== false) {
       const missing = validatePromptForms(instruction.forms)
       if (missing.length > 0) {

@@ -10,10 +10,9 @@ import {
  * The instruction that tells the summarizer of the IDE what has to survive a compaction.
  *
  * The summarizer of the IDE writes the summary of the session, and the summary replaces the
- * context of the session. Everything the summary drops is lost for the rest of the session —
- * the landmarks that point back to a place in the context, the section anchors that carry them
- * and the pointers that recall a memory. The instruction names them and asks for them, so that
- * the summary keeps them (SRQ-RIZ-066).
+ * context of the session. The instruction names the scopes and the requests that are in flight, so
+ * that the summary keeps them (SRQ-RIZ-066). It does not ask for the ids of the context sections:
+ * every delivery gets a new id, so an id of the old context leads nowhere.
  *
  * The rule lives in the service, because the service is the one that knows the scopes of the
  * session and the requests that are in flight; the tool of the host asks it and hands the
@@ -74,7 +73,6 @@ export function preservationDirective(scopes: string, requests: string): string 
     "Keep the following in the summary, verbatim:",
     `- the active scopes: ${scopes}`,
     `- the active requests: ${requests}`,
-    '- the landmarks of the context and the open section anchors that carry them ("Informative note to all agents: ...")',
   ].join("\n")
 }
 
@@ -108,7 +106,7 @@ export function createCompactionPreservationInstruction(
       )
       return {
         forms: { full: text, brief: text, nudge: text },
-        summary: "keep the active scopes, requests, landmarks and open anchors of the context",
+        summary: "keep the active scopes and the active requests",
       }
     },
   }

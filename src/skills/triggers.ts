@@ -12,6 +12,8 @@ export interface SkillWork {
   readonly output?: string
   /** The prompt the work started with. */
   readonly prompt?: string
+  /** The agent's reading of every open request, one text per request. */
+  readonly requests?: readonly string[]
 }
 
 /**
@@ -28,6 +30,7 @@ export function matchesSkillTrigger(trigger: SkillTrigger, work: SkillWork): boo
     trigger.commandMatches !== undefined,
     trigger.outputMatches !== undefined,
     trigger.promptMatches !== undefined,
+    trigger.requestMatches !== undefined,
   ]
   if (!named.some(Boolean)) return false
 
@@ -55,17 +58,28 @@ export function matchesSkillTrigger(trigger: SkillTrigger, work: SkillWork): boo
     if (!matchesPattern(trigger.promptMatches, work.prompt ?? "")) return false
   }
 
+  if (trigger.requestMatches) {
+    const pattern = trigger.requestMatches
+    if (!(work.requests ?? []).some((request) => matchesPattern(pattern, request))) return false
+  }
+
   return true
 }
 
-/** The skills whose trigger answers to the work of this step. */
+/**
+ * The skills of the session whose trigger answers to the moment of this step.
+ *
+ * An open request is no moment: it holds until the request is closed. It brings a skill into the
+ * session, and it does not say the skill again at every step that follows.
+ */
 export function triggeredSkillIds(
   skills: readonly SessionSkill[],
   work: SkillWork,
 ): string[] {
+  const moment: SkillWork = { ...work, requests: [] }
   const ids: string[] = []
   for (const skill of skills) {
-    if (skill.triggers.some((trigger) => matchesSkillTrigger(trigger, work))) ids.push(skill.id)
+    if (skill.triggers.some((trigger) => matchesSkillTrigger(trigger, moment))) ids.push(skill.id)
   }
   return ids
 }

@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { matchesEnvFilter, resolvePromptForms, type PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction } from "../core/types.js"
+import { renderSkillList, renderSkillNames, waitingSkills, type WaitingSkill } from "../skills/skill-list.js"
 import { normalizeDomain, normalizeTargetScopes } from "./registry.js"
 import { scopesOfSession } from "./session-scopes.js"
 import type { TargetRegistry } from "./types.js"
@@ -35,30 +36,47 @@ function readRuleFile(configDir: string, relative: string): string {
   }
 }
 
+/** What a scope says when it becomes active: its rules and the skills that wait for their situation. */
+interface ScopeText {
+  /** The file of the rules, below the folder of the playbook. */
+  readonly rules?: string
+  readonly rulesBrief?: string
+  readonly rulesNudge?: string
+  readonly waiting: readonly WaitingSkill[]
+}
+
+/** Whether a scope has anything to say: a usage manual may hold skills and no rules. */
+function hasText(text: ScopeText): boolean {
+  return Boolean(text.rules) || text.waiting.length > 0
+}
+
 /**
- * Build the validated three-form render payload for a scope's rules file.
+ * Build the validated three-form render payload for the rules of a scope and the list of its skills.
  *
- * Returns `undefined` when the markdown file itself is absent on disk; otherwise enforces
- * that `full` (file content), `brief` (`rulesBrief`), and `nudge` (`rulesNudge`) are all
- * present with no silent fallback.
+ * The full form carries the list with the situation of every skill that waits, the brief form
+ * their names. Returns `undefined` when the scope says nothing: the markdown file is absent on
+ * disk and no skill waits. For a file with content it enforces that `full` (file content),
+ * `brief` (`rulesBrief`), and `nudge` (`rulesNudge`) are all present with no silent fallback.
  */
-function renderRuleForms(
-  configDir: string,
-  rulesPath: string,
-  brief: string | undefined,
-  nudge: string | undefined,
-  ruleId: string,
-) {
-  const full = readRuleFile(configDir, rulesPath)
-  if (!full.trim()) return undefined
-  return { forms: resolvePromptForms({ full, brief, nudge }, ruleId) }
+function renderScopeForms(configDir: string, text: ScopeText, ruleId: string) {
+  const { waiting, rulesBrief: brief, rulesNudge: nudge } = text
+  const rules = text.rules ? readRuleFile(configDir, text.rules) : ""
+  if (waiting.length === 0) {
+    return rules.trim() ? { forms: resolvePromptForms({ full: rules, brief, nudge }, ruleId) } : undefined
+  }
+  const list = renderSkillList(waiting)
+  const names = renderSkillNames(waiting)
+  if (!rules.trim()) return { forms: { full: list, brief: names, nudge: names } }
+  const forms = resolvePromptForms({ full: rules, brief, nudge }, ruleId)
+  return { forms: { ...forms, full: `${forms.full.trimEnd()}\n\n${list}`, brief: `${forms.brief} ${names}` } }
 }
 
 /**
  * Compile project handbook, usage manual, and craft domain rule files into prompts.
  *
  * Every rule prompt defines its full form in the rules markdown file and its brief and
- * nudge forms in `rulesBrief` / `rulesNudge` on the scope or domain.
+ * nudge forms in `rulesBrief` / `rulesNudge` on the scope or domain. The prompt also names the
+ * skills of the scope that wait for their situation.
  */
 export function compileRulePrompts(
   registry: TargetRegistry | undefined,
@@ -68,14 +86,13 @@ export function compileRulePrompts(
 ): ConditionalInstruction[] {
   if (!registry) return []
   const compiled: ConditionalInstruction[] = []
+  const waitingOf = (ids: readonly string[] | undefined) => waitingSkills(ids ?? [], registry.skills)
 
   for (const [targetId, spec] of Object.entries(registry.targets ?? {})) {
     const scopes = normalizeTargetScopes(spec)
     // A scope that does not belong to this machine carries no rule of its own.
-    const develop = matchesEnvFilter(scopes.develop.env ?? spec.env, machineEnv)
-      ? scopes.develop.rules
-      : undefined
-    if (develop) {
+    const develop: ScopeText = { ...scopes.develop, waiting: waitingOf(scopes.develop.skills) }
+    if (matchesEnvFilter(scopes.develop.env ?? spec.env, machineEnv) && hasText(develop)) {
       const ruleId = `rule:target:${targetId}`
       compiled.push({
         id: ruleId,
@@ -87,12 +104,12 @@ export function compileRulePrompts(
         priority: RULE_PRIORITY,
         cadence: { kind: "budgeted" },
         until: "scope-end",
-        render: () => renderRuleForms(configDir, develop, scopes.develop.rulesBrief, scopes.develop.rulesNudge, ruleId),
+        render: () => renderScopeForms(configDir, develop, ruleId),
         when: (ctx) => scopesOfSession(ctx).handbooks.includes(targetId),
       })
     }
-    const use = matchesEnvFilter(scopes.use?.env ?? spec.env, machineEnv) ? scopes.use?.rules : undefined
-    if (use) {
+    const use: ScopeText = { ...scopes.use, waiting: waitingOf(scopes.use?.skills) }
+    if (matchesEnvFilter(scopes.use?.env ?? spec.env, machineEnv) && hasText(use)) {
       const ruleId = `rule:use:${targetId}`
       compiled.push({
         id: ruleId,
@@ -104,7 +121,7 @@ export function compileRulePrompts(
         priority: RULE_PRIORITY,
         cadence: { kind: "budgeted" },
         until: "scope-end",
-        render: () => renderRuleForms(configDir, use, scopes.use?.rulesBrief, scopes.use?.rulesNudge, ruleId),
+        render: () => renderScopeForms(configDir, use, ruleId),
         when: (ctx) => scopesOfSession(ctx).useTargets.includes(targetId),
       })
     }
@@ -113,7 +130,8 @@ export function compileRulePrompts(
   for (const [domainId, spec] of Object.entries(registry.domains ?? {})) {
     if (!matchesEnvFilter(spec.env, machineEnv)) continue
     const domain = normalizeDomain(spec)
-    if (!domain.rules) continue
+    const text: ScopeText = { ...domain, waiting: waitingOf(domain.skills) }
+    if (!hasText(text)) continue
     const ruleId = `rule:domain:${domainId}`
     compiled.push({
       id: ruleId,
@@ -125,7 +143,7 @@ export function compileRulePrompts(
       priority: RULE_PRIORITY,
       cadence: { kind: "budgeted" },
       until: "scope-end",
-      render: () => renderRuleForms(configDir, domain.rules!, domain.rulesBrief, domain.rulesNudge, ruleId),
+      render: () => renderScopeForms(configDir, text, ruleId),
       when: (ctx) => scopesOfSession(ctx).domains.includes(domainId),
     })
   }

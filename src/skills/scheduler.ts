@@ -215,11 +215,9 @@ export function stepSkills(
       canDeliverSkill(last, nextStep, "full", minSteps),
     )
     if (reason) {
-      // A compaction speaks the brief form of the skills that were there: the context that held
-      // them is gone, and a burst of full forms would fill the fresh context with what it just
-      // lost. A skill that just joined the session still comes in full — the context holds
-      // nothing of it.
-      const form = reason === "compaction" ? "brief" : "full"
+      // The context holds nothing of a skill that just joined the session, and nothing of the
+      // skills that were there before a compaction: both come in full.
+      const form = "full"
       const text = selectPromptForm(skill.forms, form, `skill:${skill.id}`)
       chargeAccount(accounts, lastDelivered, skill.id, form, skill.lengths[form], nextStep, reason, minSteps)
       deliveries.push({

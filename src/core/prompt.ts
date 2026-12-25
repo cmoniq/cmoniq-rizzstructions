@@ -84,6 +84,8 @@ export interface PromptCondition {
   readonly outputMatches?: string
   /** The pattern the prompt of the user has to match. */
   readonly promptMatches?: string
+  /** The pattern the agent's reading of an open request has to match. */
+  readonly requestMatches?: string
   readonly contractPhases?: readonly string[]
 }
 
@@ -117,6 +119,8 @@ export interface PromptFacts {
   /** What the command printed; the empty text when it printed nothing. */
   readonly output?: string
   readonly prompt?: string
+  /** The agent's reading of every open request, one text per request. */
+  readonly requests?: readonly string[]
   readonly contractPhase?: string
   /** The abilities the focus of the session names. */
   readonly abilities?: readonly string[]
@@ -264,6 +268,10 @@ export function matchesPromptCondition(condition: PromptCondition | undefined, f
   if (condition.promptMatches) {
     const prompt = facts.prompt ?? ""
     if (!matchesPattern(condition.promptMatches, prompt)) return false
+  }
+  if (condition.requestMatches) {
+    const pattern = condition.requestMatches
+    if (!(facts.requests ?? []).some((request) => matchesPattern(pattern, request))) return false
   }
   if (condition.contractPhases && condition.contractPhases.length > 0) {
     const phase = (facts.contractPhase ?? "").toLowerCase()

@@ -1,5 +1,6 @@
 import { matchDomainScopes, matchUseScopes } from "../classifier/identify.js"
 import { developSkillsOf, handbooksOf, sameHandbooks } from "../targets/join.js"
+import { namesOfHint } from "../targets/match-hints.js"
 import { extractDomainSignals, extractUseScopeSignals, normalizeDomain } from "../targets/registry.js"
 import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceEventRequest } from "./protocol.js"
@@ -98,7 +99,7 @@ export function refreshScopeDomains(
   )
   const kept = (snapshot.activeDomains ?? []).filter((domain) => {
     if (domain.source !== "match") return true
-    const hasPathHints = (registry.domains?.[domain.id]?.match?.paths?.length ?? 0) > 0
+    const hasPathHints = namesOfHint(registry.domains?.[domain.id]?.match?.paths).length > 0
     return !hasPathHints || matchedIds.has(domain.id)
   })
   const seen = new Set(kept.map((domain) => domain.id))

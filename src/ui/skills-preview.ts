@@ -11,7 +11,9 @@ import { EMPTY_SCHEDULE_STATE, stepSkills } from "../skills/scheduler.js"
 import {
   readSessionSkillBody,
   sessionSkillScopes,
+  waitingSkillsOf,
 } from "../skills/session.js"
+import type { WaitingSkill } from "../skills/skill-list.js"
 import type { SessionSkill, SkillFormKind, SkillScope } from "../skills/types.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { resolveScopes, type ScopeInput } from "../targets/scopes.js"
@@ -43,6 +45,8 @@ export interface SkillsPreview {
   /** The budget the pace was calculated with. */
   readonly budget: { readonly tokensPerWindow: number; readonly windowSteps: number }
   readonly skills: readonly PreviewSkill[]
+  /** The skills that the scopes only list: each one comes when its trigger answers to the work. */
+  readonly waiting: readonly WaitingSkill[]
 }
 
 /** The median gap between two steps, in steps. Zero when the form came less than twice. */
@@ -72,11 +76,12 @@ export function previewSessionSkills(
 
   const skills: SessionSkill[] = []
   const scopeOf = new Map<string, SkillScope>()
-  const wanted = sessionSkillScopes(registry, {
+  const ids = {
     handbooks: scopes.handbooks.map((handbook) => handbook.id),
     useTargets: scopes.useTargets.map((use) => use.id),
     domains: scopes.domains.map((domain) => domain.id),
-  })
+  }
+  const wanted = sessionSkillScopes(registry, ids)
   for (const { id, scope } of wanted) scopeOf.set(id, scope)
 
   for (const { id, scope } of wanted) {
@@ -98,9 +103,10 @@ export function previewSessionSkills(
 
   return {
     steps,
-    handbooks: scopes.handbooks.map((handbook) => handbook.id),
-    use: scopes.useTargets.map((u) => u.id),
-    domains: scopes.domains.map((d) => d.id),
+    handbooks: ids.handbooks,
+    use: ids.useTargets,
+    domains: ids.domains,
+    waiting: waitingSkillsOf(registry, ids),
     budget: { tokensPerWindow: budget.tokensPerWindow, windowSteps: budget.windowSteps },
     skills: skills.map((skill) => {
       const perSkill = delivered[skill.id] ?? { full: [], brief: [], nudge: [] }

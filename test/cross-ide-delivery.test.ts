@@ -120,7 +120,7 @@ test("Claude Code 30-step single-prompt session paces skills/reminders and fires
   }
 })
 
-test("OpenCode V2 paces long single-prompt turns and recovers lean briefs on compaction.after", async () => {
+test("OpenCode V2 paces long single-prompt turns and brings its skills back in full on compaction.after", async () => {
   const fx = await startCrossIdeFixture()
   const session = "oc-25"
   const transcript: string[] = []
@@ -175,8 +175,7 @@ test("OpenCode V2 paces long single-prompt turns and recovers lean briefs on com
       kind: "session.compaction.ended",
       payload: { sessionID: session },
     })
-    assert.match(afterCompact, /SKILL: preact-workflow \(brief\)/)
-    assert.doesNotMatch(afterCompact, /SKILL: preact-workflow \(full\)/)
+    assert.match(afterCompact, /SKILL: preact-workflow \(full\)/)
     assert.match(afterCompact, /Fix preact diff ordering/)
   } finally {
     await fx.cleanup()
@@ -225,7 +224,7 @@ test("Codex defers PostCompact recovery (canSay: false) with zero uncarried drop
     assert.equal(compactText, "")
     assert.equal(uncarried.length, 0, `Codex PostCompact must not emit uncarried actions: ${JSON.stringify(uncarried)}`)
 
-    // The very next speakable hook (PreToolUse) flushes lean compaction recovery: brief skill + contract card.
+    // The very next speakable hook (PreToolUse) brings back what the context lost: the skill + contract card.
     const flushedText = await run({
       session_id: session,
       turn_id: "t1",
@@ -234,8 +233,7 @@ test("Codex defers PostCompact recovery (canSay: false) with zero uncarried drop
       tool_name: "Bash",
       tool_input: { command: "npm test" },
     })
-    assert.match(flushedText, /SKILL: preact-workflow \(brief\)/)
-    assert.doesNotMatch(flushedText, /SKILL: preact-workflow \(full\)/)
+    assert.match(flushedText, /SKILL: preact-workflow \(full\)/)
     assert.match(flushedText, /Fix preact diff ordering/)
   } finally {
     await fx.cleanup()

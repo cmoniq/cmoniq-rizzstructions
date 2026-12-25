@@ -56,6 +56,10 @@ function renderInstructionCard(c, cidx, scope) {
             <input type="text" class="c-trigger-prompt" value="\${esc(trigger.when.promptMatches ?? "")}" placeholder="e.g. ssh|docker|restart" />
           </div>
           <div>
+            <label>Trigger: requestMatches (regex on the reading of a request, optional)</label>
+            <input type="text" class="c-trigger-request" value="\${esc(trigger.when.requestMatches ?? "")}" placeholder="e.g. bug|crash" />
+          </div>
+          <div>
             <label>Trigger: pathContains (comma-separated, optional)</label>
             <input type="text" class="c-trigger-paths" value="\${esc(listToCsv(trigger.when.pathContains))}" placeholder="e.g. pom.xml, .java" />
           </div>
@@ -122,6 +126,11 @@ function bindInstructionCard(card, c, rerender) {
   card.querySelector(".c-trigger-prompt").addEventListener("input", e => {
     const v = e.target.value.trim();
     if (v) trigger.when.promptMatches = v; else delete trigger.when.promptMatches;
+    markDirty();
+  });
+  card.querySelector(".c-trigger-request").addEventListener("input", e => {
+    const v = e.target.value.trim();
+    if (v) trigger.when.requestMatches = v; else delete trigger.when.requestMatches;
     markDirty();
   });
   card.querySelector(".c-trigger-paths").addEventListener("input", e => {

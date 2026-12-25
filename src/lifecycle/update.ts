@@ -25,6 +25,7 @@ import {
 import { defaultConfigDir } from "../config-dir.js"
 import { cmoniqToolsPath, readCmoniqToolEntry, upsertCmoniqToolEntry } from "../service/cmoniq-tools.js"
 import { readTargetRegistry } from "../targets/registry.js"
+import { damagedPlaybook } from "./damaged-playbook.js"
 import { syncRizzstructionsSkills } from "./self-skills.js"
 import { TOOL_NAME, rizzstructionsToolEntry } from "./tools-registration.js"
 
@@ -197,11 +198,8 @@ export function runUpdate(options: UpdateOptions = {}): UpdateOutcome {
   }
 
   if (!readTargetRegistry(configDir)) {
-    return {
-      ok: false,
-      message: `the playbook in ${configDir} is not readable JSON`,
-      wayOut: `${install} --force`,
-    }
+    const { detail, wayOut } = damagedPlaybook(configDir)
+    return { ok: false, message: detail, wayOut }
   }
 
   const toolsPath = cmoniqToolsPath(env)

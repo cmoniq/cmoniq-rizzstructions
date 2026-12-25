@@ -69,7 +69,8 @@ Usage:
   rizzstructions domain list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
   rizzstructions skill list|set|remove [<id>] [--config <dir>] [--json]
   rizzstructions adopt <path-to-SKILL.md> [--domain <id> | --target <id>] [--brief <text>] [--nudge <text>]
-                       [--priority low|normal|high|critical] [--trigger <json>] [--remove-native] [--json]
+                       [--priority low|normal|high|critical] [--situation <text>] [--trigger <json>]
+                       [--remove-native] [--json]
   rizzstructions adopt <tool> [--json]
   rizzstructions unadopt <tool> [--ide auto|<ide>[,<ide>]] [--json]
   rizzstructions targets list|test|describe|set|remove [<id>] [--config <dir>] [--json]
@@ -131,6 +132,7 @@ hands of rizzstructions.
   --brief      the brief of the skill (else the description of the file)
   --nudge      the nudge of the skill (else the brief)
   --priority   the priority of the skill: low, normal, high or critical
+  --situation  when a domain or a handbook needs the skill: the end of "You need this skill when ..."
   --trigger    the conditions under which the skill is needed, as JSON
   --remove-native  delete the file that was taken, when it lies in the skill folder of an IDE
   adopt <tool>   let rizzstructions deliver the skills of the tool: its rizzplay is compiled and
@@ -139,7 +141,8 @@ hands of rizzstructions.
                written into the skill folders of the IDEs and its rizzplay is taken out
   --ide        the IDEs the skills are written for: auto, none or the names of the IDEs
 A skill of the general layer joins a session when one of its triggers answers the work: give it
-with --trigger. A skill of a domain or of a project handbook is served where it belongs.
+with --trigger. A skill of a domain or of a project handbook is served where it belongs: with
+--situation the domain or the handbook only lists it, and its trigger brings it.
 The rizzplays are the compiled prompts of the tools whose rizzdeck rizzstructions governs.
   list        compile the rizzplays of the governed tools and list them
   show        print the stored rizzplay of a tool

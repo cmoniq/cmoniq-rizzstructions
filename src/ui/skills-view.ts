@@ -113,6 +113,7 @@ function skillTriggerRow(trigger, index) {
     '<div><label>Path contains (comma-separated)</label><input type="text" class="t-paths" value="' + esc(listToCsv(trigger.pathContains || [])) + '" /></div>' +
     '<div><label>Command matches (regex)</label><input type="text" class="t-command" value="' + esc(trigger.commandMatches || "") + '" /></div>' +
     '<div><label>Prompt matches (regex)</label><input type="text" class="t-prompt" value="' + esc(trigger.promptMatches || "") + '" /></div>' +
+    '<div><label>Reading of a request matches (regex)</label><input type="text" class="t-request" value="' + esc(trigger.requestMatches || "") + '" /></div>' +
     "</div></div>";
 }
 
@@ -143,6 +144,7 @@ function skillCard(skill, index) {
     '<div class="grid-2" style="margin-bottom:8px;">' +
     "<div><label>Where the skill belongs</label><select class=\\"sk-scope\\">" + skillScopeOptions(scopeKey) + "</select></div>" +
     '<div><label>Description (the nudge falls back to it)</label><input type="text" class="sk-description" value="' + esc(skill.description) + '" /></div>' +
+    '<div><label>Needed when ... (empty: it comes with its scope)</label><input type="text" class="sk-situation" value="' + esc(entry.situation || "") + '" placeholder="e.g. you fix a bug" /></div>' +
     "</div>" +
     '<div class="row" style="margin-bottom:8px;"><strong>Triggers (' + triggers.length + ")</strong>" +
     '<span class="muted">the work under which the full skill is needed now</span><span class="spacer"></span>' +
@@ -183,6 +185,9 @@ function skillsStatePreviewText(preview) {
       "  full: " + skillCadence(s.cadence.full, s.count.full) +
       " · brief: " + skillCadence(s.cadence.brief, s.count.brief) +
       " · nudge: " + skillCadence(s.cadence.nudge, s.count.nudge)).join("\\n");
+  if (preview.waiting.length) {
+    text += "\\nlisted until needed:\\n" + preview.waiting.map((s) => "  " + s.id + ": when " + s.situation).join("\\n");
+  }
   return text;
 }
 
@@ -267,6 +272,13 @@ function bindSkillsEvents() {
       markDirty();
     });
 
+    card.querySelector(".sk-situation")?.addEventListener("input", (e) => {
+      const entry = skillEntryFor(skill.id);
+      const value = e.target.value.trim();
+      if (value) entry.situation = value; else delete entry.situation;
+      markDirty();
+    });
+
     card.querySelector(".sk-add-trigger")?.addEventListener("click", () => {
       const entry = skillEntryFor(skill.id);
       entry.triggers = (entry.triggers || []).concat([{}]);
@@ -303,6 +315,13 @@ function bindSkillsEvents() {
         if (!trigger) return;
         const value = e.target.value.trim();
         if (value) trigger.promptMatches = value; else delete trigger.promptMatches;
+        markDirty();
+      });
+      row.querySelector(".t-request")?.addEventListener("input", (e) => {
+        const trigger = triggerOf();
+        if (!trigger) return;
+        const value = e.target.value.trim();
+        if (value) trigger.requestMatches = value; else delete trigger.requestMatches;
         markDirty();
       });
       row.querySelector(".sk-del-trigger")?.addEventListener("click", () => {

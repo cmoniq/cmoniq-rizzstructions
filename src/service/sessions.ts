@@ -1,10 +1,12 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
+import { openRequestTexts } from "../core/open-requests.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
 import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
 import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
 import { stepSessionSkills } from "../skills/session.js"
 import { triggeredSkillIds } from "../skills/triggers.js"
+import { wrongHintsOf } from "../targets/match-hints.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
 import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
@@ -306,7 +308,9 @@ export class ServiceSessions {
 
     const joined = this.joinedSkills.get(key) ?? new Set<string>()
     this.joinedSkills.set(key, joined)
-    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, scope, joined, recentPaths, focus, calledManuals)
+    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, {
+      published: scope, joined, recentPaths, focus, calledManuals, requests: openRequestTexts(contractState),
+    })
     const { budget, work } = resolved
     engine.setBudget(budget)
 
@@ -333,7 +337,7 @@ export class ServiceSessions {
 
     const trace = engine.getTrace(key)
     const fresh = trace.length >= before ? trace.slice(before) : trace
-    missing.push(...undeliveredInstructions(fresh, resolved.refused, reported))
+    missing.push(...undeliveredInstructions(fresh, resolved.refused, wrongHintsOf(registry), reported))
 
     const deleted = effectiveRequest.moments.includes("session-deleted")
     const shouldStepSkills = effectiveRequest.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment)) || deleted

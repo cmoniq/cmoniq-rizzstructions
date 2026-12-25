@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { namesOfHint } from "./match-hints.js"
 import type {
   DomainSpec,
   ExtractedTargetSignals,
@@ -54,10 +55,10 @@ export function extractTargetSignals(
   // what it matches on, and the flat fields are only its fallback.
   const develop = normalizeTargetScopes(spec).develop
 
-  const repos: string[] = [...(develop.match?.repos ?? [])]
-  const paths: string[] = [...(develop.match?.paths ?? [])]
-  const hosts: string[] = [...(develop.match?.hosts ?? [])]
-  const keywords: string[] = [...(develop.match?.keywords ?? [])]
+  const repos: string[] = [...namesOfHint(develop.match?.repos)]
+  const paths: string[] = [...namesOfHint(develop.match?.paths)]
+  const hosts: string[] = [...namesOfHint(develop.match?.hosts)]
+  const keywords: string[] = [...namesOfHint(develop.match?.keywords)]
 
   // 1. Target id itself (if distinctive enough, i.e., >= 4 chars and not generic).
   const genericIds = new Set(["general", "default", "work", "misc", "main"])
@@ -162,10 +163,10 @@ export function extractUseScopeSignals(
     if (!match) continue
     out.set(id, {
       id,
-      repos: dedupeLower(match.repos ?? []),
-      paths: dedupeLower(match.paths ?? []),
-      hosts: dedupeLower(match.hosts ?? []),
-      keywords: dedupeLower(match.keywords ?? []),
+      repos: dedupeLower(namesOfHint(match.repos)),
+      paths: dedupeLower(namesOfHint(match.paths)),
+      hosts: dedupeLower(namesOfHint(match.hosts)),
+      keywords: dedupeLower(namesOfHint(match.keywords)),
     })
   }
   return out
@@ -191,8 +192,8 @@ export function extractDomainSignals(
 ): Map<string, ExtractedTargetSignals> {
   const out = new Map<string, ExtractedTargetSignals>()
   for (const [id, spec] of Object.entries(registry.domains ?? {})) {
-    const keywords = dedupeLower(spec.match?.keywords ?? [])
-    const paths = dedupeLower(spec.match?.paths ?? [])
+    const keywords = dedupeLower(namesOfHint(spec.match?.keywords))
+    const paths = dedupeLower(namesOfHint(spec.match?.paths))
     if (keywords.length === 0 && paths.length === 0) continue
     out.set(id, { id, repos: [], paths, hosts: [], keywords })
   }

@@ -1,5 +1,7 @@
 import type { TraceEntry } from "../core/types.js"
+import { toolOfGovernedId } from "../rizzplays/governed-prompts.js"
 import type { RefusedSkill } from "../skills/session.js"
+import type { WrongHint } from "../targets/match-hints.js"
 import type { ServiceMissing } from "./protocol.js"
 
 /**
@@ -13,17 +15,27 @@ export const MISSING_SERVICE_DETAIL =
   "were used; the instructions that depend on the state of the session (the request contract, the project handbook) " +
   "are missing until the service answers."
 
-/** A refused text costs a session this one instruction: the report names the gap and the way out. */
+/** A refused instruction costs a session this one instruction: the report names the cause and the way out. */
 function refusedText(id: string, owner: string, cause: string): ServiceMissing & { readonly id: string } {
+  const tool = toolOfGovernedId(id)
   const detail =
     `REFUSED: the instruction "${id}" is left out of this session; every other instruction arrives.\n` +
     `  The cause was: ${cause}\n` +
-    "  The way out: rizzstructions validate"
+    `  The way out: ${tool ? `update rizzstructions to the version that ${tool} needs; for a rizzdeck of your own: rizzler validate` : "rizzstructions validate"}`
   return { id, owner, reason: "text-refused", detail }
 }
 
+/** The report of a hint that cannot be used: nobody can say what it would have selected. */
+function refusedHint({ id, cause }: WrongHint): ServiceMissing & { readonly id: string } {
+  const detail =
+    "REFUSED: a hint of the playbook cannot be used as it stands; every other hint still selects.\n" +
+    `  The cause was: ${cause}\n` +
+    "  The way out: rizzstructions validate"
+  return { id, owner: "rizzstructions", reason: "hint-refused", detail }
+}
+
 /**
- * The instructions of one event that did not reach the agent (SRQ-RIZ-037).
+ * The instructions of one event that did not reach the agent, and the hints that cannot be used (SRQ-RIZ-037).
  *
  * The same gap shows in every event that needs the instruction, and a session hears of it once:
  * `reported` holds the ids it was told about.
@@ -31,9 +43,13 @@ function refusedText(id: string, owner: string, cause: string): ServiceMissing &
 export function undeliveredInstructions(
   trace: readonly TraceEntry[],
   refusedSkills: readonly RefusedSkill[],
+  wrongHints: readonly WrongHint[],
   reported: Set<string>,
 ): ServiceMissing[] {
-  const undelivered = refusedSkills.map(({ id, cause }) => refusedText(`skill:${id}`, "skills", cause))
+  const undelivered = [
+    ...wrongHints.map(refusedHint),
+    ...refusedSkills.map(({ id, cause }) => refusedText(`skill:${id}`, "skills", cause)),
+  ]
   for (const { action, reason = "", ruleId: id, owner } of trace) {
     if (action === "error") undelivered.push(refusedText(id, owner, reason))
     if (action === "skipped" && reason === "transcript-unavailable") {

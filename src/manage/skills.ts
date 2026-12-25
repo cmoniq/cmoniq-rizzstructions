@@ -206,6 +206,8 @@ function toSkillBody(
     brief,
     nudge,
     ...(priority ? { priority } : {}),
+    // The registry refuses a situation that is no text or that no trigger answers to.
+    ...(document.situation !== undefined ? { situation: document.situation as string } : {}),
     ...(Array.isArray(triggers) ? { triggers: triggers as SkillRegistryEntry["triggers"] } : {}),
   }
   return { ok: true, description, content, entry }

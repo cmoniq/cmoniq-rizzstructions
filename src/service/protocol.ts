@@ -161,6 +161,10 @@ export interface ServiceDelivery {
   /** The form of the prompt that is delivered (full, brief, nudge, withdrawal). */
   readonly form?: PromptDeliveryForm
   readonly shorter?: { readonly brief: string; readonly nudge: string }
+  /** The full text of a scope or of a skill that was just brought into the session. */
+  readonly arrives?: boolean
+  /** The file that holds the full form, for a text that no message can hold. */
+  readonly source?: string
   /** The text of the instruction. */
   readonly text: string
   /** The scope the instruction belongs to (the registry instructions carry the scope they came from). */
@@ -177,8 +181,9 @@ export interface ServiceDelivery {
  * The reasons are the errors where they happen: the service was not reachable, a publisher
  * reported a failure as the state of its namespace, the program cannot carry the delivery out,
  * the program cannot take an instruction back (the transcript of Claude Code keeps what was
- * said), the machine has no model to ask (the identification of the work stayed open), or the
- * text of the instruction was refused because it lacks a form or cannot be built.
+ * said), the machine has no model to ask (the identification of the work stayed open), the
+ * instruction was refused because it lacks a form or names an unknown condition, or a hint of the
+ * playbook was refused, so that what it should select may be missing.
  * A missing instruction is never found by comparing the deliveries with a list.
  */
 export type MissingReason =
@@ -189,6 +194,7 @@ export type MissingReason =
   | "not-removable"
   | "model-unavailable"
   | "text-refused"
+  | "hint-refused"
 
 /** One instruction that did not reach the agent, and why. */
 export interface ServiceMissing {

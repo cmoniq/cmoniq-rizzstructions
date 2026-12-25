@@ -292,6 +292,7 @@ export class RizzstructionsEngine {
           surface: instruction.surface ?? "sidebar",
           event,
           form: decision.form,
+          reason: decision.reason,
           text,
           shorter: { brief: forms.brief, nudge: forms.nudge },
           summary: rendered?.summary ?? text.slice(0, 160),

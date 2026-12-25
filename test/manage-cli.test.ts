@@ -174,6 +174,17 @@ test("the command line writes a target into the registry and takes it out again"
   assert.equal(onDisk(dir).targets?.board, undefined)
 })
 
+test("the command line writes and lists the situation a skill waits for", () => {
+  const dir = configDir()
+  const skill = { description: "D.", content: "The body.", brief: "B.", nudge: "N.", situation: "you style a page", triggers: [{ pathContains: [".css"] }] }
+  const answer = run(["skill", "set", "my-skill", "--json", JSON.stringify(skill), "--config", dir])
+  assert.equal(answer.status, 0, answer.stderr)
+  assert.equal(onDisk(dir).skills?.["my-skill"]?.situation, "you style a page")
+
+  const listed = JSON.parse(run(["skill", "list", "--json", "--config", dir]).stdout) as { skills: { id: string; situation?: string }[] }
+  assert.equal(listed.skills.find((entry) => entry.id === "my-skill")?.situation, "you style a page")
+})
+
 test("the command line writes the body of a skill and the entry of the registry", () => {
   const dir = configDir()
   const answer = run([

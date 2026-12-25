@@ -1,6 +1,7 @@
 import { mcpServerOf } from "@cmoniq/cmoniq-ide-adapter"
 import { matchUseScopes } from "../classifier/identify.js"
 import { escapeRegExp } from "../targets/helpers.js"
+import { namesOfHint } from "../targets/match-hints.js"
 import { hasUsageManual } from "../targets/registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { commandsRunBy } from "./run-commands.js"
@@ -62,17 +63,12 @@ function manualHintsOf(registry: TargetRegistry): readonly ManualHints[] {
       const { match, mcpServers } = scopes?.use ?? {}
       return {
         id,
-        commands: namesIn(match?.commands),
-        mcpServers: [...namesIn(mcpServers?.map((server) => server.name)), ...namesIn(match?.mcpServers)],
-        hosts: namesIn(match?.hosts),
-        paths: namesIn(match?.paths),
+        commands: namesOfHint(match?.commands),
+        mcpServers: [...(mcpServers ?? []).flatMap(({ name }) => namesOfHint([name])), ...namesOfHint(match?.mcpServers)],
+        hosts: namesOfHint(match?.hosts),
+        paths: namesOfHint(match?.paths),
       }
     })
-}
-
-/** The names of a hint. A hint in another shape names nothing: the validation reports it, and the session goes on. */
-function namesIn(hint: unknown): readonly string[] {
-  return Array.isArray(hint) ? hint.filter((name): name is string => typeof name === "string" && name !== "") : []
 }
 
 /** The IDEs put `_` for the signs that the name of a tool may not hold. */

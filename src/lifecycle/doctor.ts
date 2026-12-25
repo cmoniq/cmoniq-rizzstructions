@@ -14,6 +14,7 @@ import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry } from ".
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
+import { damagedPlaybook } from "./damaged-playbook.js"
 import { readRizzstructionsTelemetryStatus } from "./telemetry.js"
 import { TOOL_NAME } from "./tools-registration.js"
 
@@ -89,12 +90,8 @@ function checkPlaybook(configDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
   }
   const registry = readTargetRegistry(configDir)
   if (!registry) {
-    return {
-      name: "playbook",
-      ok: false,
-      detail: `the targets.json in ${configDir} is not readable JSON`,
-      remediation: `rizzstructions init --yes --dir ${configDir} --force`,
-    }
+    const { detail, wayOut } = damagedPlaybook(configDir)
+    return { name: "playbook", ok: false, detail, remediation: wayOut }
   }
   const validation = validateRegistryForSave(registry, { env })
   if (!validation.ok) {

@@ -38,7 +38,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 
 | Command | Flags | Description |
 | :--- | :--- | :--- |
-| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json`: its shape, and that every text has its three forms - also every skill that a handbook, a usage manual, a craft domain or the general layer names |
+| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json`: its shape, that every text has its three forms (also every skill that a handbook, a usage manual, a craft domain or the general layer names), that every trigger and until names known conditions, and that every `match` hint is a list of names |
 | `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model and print exact playbook write and verification commands |
 | `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
 | `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
@@ -79,17 +79,44 @@ Installed tools and single-owner skill governance (`governedBy: "self"` vs. `"ri
 ## Prompt Model, Cadences & Activation Windows
 
 Every reminder, rule file, skill, and conditional instruction shares three forms:
-- **`full`** — complete instruction delivered on activation, trigger match, or critical compaction.
-- **`brief`** — compact mid-session reminder and lean post-compaction recovery.
+- **`full`** — complete instruction delivered on activation, on a trigger match, and after a compaction.
+- **`brief`** — compact mid-session reminder. After a compaction, a reminder that is not `critical` speaks it too.
 - **`nudge`** — single-line hint when attention budget is tight.
 
-A text that lacks one of its forms is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete.
+A text that lacks one of its forms, or whose `trigger` or `until` names an unknown condition, is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete.
+
+The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. The triggers of a skill may name every condition except `contractPhases`.
 
 Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
 - **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`), downward cascade charging so stronger forms reset weaker form accounts, and configurable drift-heartbeat cadence (`attention.heartbeatInterval`, default `12` tool calls).
 - **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
 
 Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), compact repeated same-turn post-edit accountability mirrors (`SRQ-RIZ-005`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
+
+### Skills that wait for their situation
+
+A domain or a project handbook brings its skills along, or it only lists them. The `situation` of a skill decides which:
+
+```json
+"skills": {
+  "fix-a-bug": {
+    "situation": "you fix a bug or a failing test",
+    "triggers": [{ "requestMatches": "\\bbugs?\\b" }],
+    "brief": "Reproduce the bug in a failing test before you change the code.",
+    "nudge": "No red, no fix."
+  }
+}
+```
+
+- **Without a `situation`**, the skill comes together with its domain or handbook.
+- **With a `situation`**, the rules of the domain or handbook end with a list that names every waiting skill and when it is needed. The skill arrives when one of its `triggers` matches or when the focus names it (`skill:<id>`), and it stays as long as its domain or handbook stays.
+- **A situation without a usable trigger** is refused. A running session then brings the skill along instead of losing it.
+
+`rizzstructions adopt <SKILL.md> --domain <id> --situation "<when>" --trigger '<json>'` writes such an entry.
+
+### How rules and skills arrive
+
+The rules of a domain or handbook and every skill arrive in full, once for every context: when they join the session, and again after a compaction. The texts of one message take up to 9,500 bytes at a tool call and 7,500 at a prompt. What does not fit waits for the next message. A text that no message can hold arrives as its `brief` with the path of its file. The limits that keep reminders short do not apply to these texts.
 
 ---
 
@@ -140,6 +167,8 @@ While a session has a focus, its tool calls select the usage manuals (`SRQ-RIZ-0
 - **Without a focus**, the words and the paths of the work decide: `keywords`, `hosts` and `paths`.
 
 Only the `use` scope may hold `commands` and `mcpServers`; `rizzstructions validate` refuses them elsewhere.
+
+Every hint is a list of names, also for a single one (`"hosts": ["personal-hermes"]`). In another shape the hint selects nothing: `rizzstructions validate` refuses it, and a running session hears of it once (`<rizzstructions missing="hint-refused">`).
 
 ---
 
