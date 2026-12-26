@@ -85,9 +85,9 @@ Every reminder, rule file, skill, and conditional instruction shares three forms
 - **`brief`** — the short version. It comes only when no message can hold the full text, and names the file that does.
 - **`nudge`** — one line that points back to a full text the context still holds.
 
-A text that lacks one of its forms, or whose `trigger` or `until` names an unknown condition, is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete. A text whose `brief` is longer than a message is left out and named in the same way (`missing="too-long"`).
+A text is refused, and only that text, when it lacks one of its forms, when its `trigger` or `until` names an unknown condition, or when it has a situation and no trigger that can match (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete. A text whose `brief` is longer than a message is left out and named in the same way (`missing="too-long"`).
 
-The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. The triggers of a skill may name every condition except `contractPhases`.
+The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. The triggers of a skill may name every condition except `contractPhases`; the ones of a reminder may name them all.
 
 ### When an instruction speaks
 
@@ -99,6 +99,8 @@ An instruction comes in full once for every context. While the context holds it,
 | The `trigger` of a conditional instruction matches again | its `nudge`, at most once per message of the developer |
 | The full text changes | the new `full` text |
 | The context is compacted | every instruction of the session in `full`; a conditional instruction waits for its next match |
+
+The texts come back after the compaction. While the IDE still prepares it, the agent goes on in its old context, and nothing is said again.
 
 One message holds up to 9,500 bytes at a tool call and 7,500 bytes at a message of the developer (`SRQ-RIZ-037`). When it has no room for every due text, the stronger `priority` goes first (`critical`, `high`, `normal`, `low`) and the others wait for the next message. A text is never cut.
 
@@ -128,6 +130,27 @@ A domain or a project handbook brings its skills along, or it only lists them. T
 - **A situation without a usable trigger** is refused. A running session then brings the skill along instead of losing it.
 
 `rizzstructions adopt <SKILL.md> --domain <id> --situation "<when>" --trigger '<json>'` writes such an entry.
+
+### Reminders that wait for their situation
+
+A reminder of the general layer or of a rizzplay can wait in the same way:
+
+```json
+"general": {
+  "reminders": [{
+    "id": "keep-docs-in-sync",
+    "title": "KEEP DOCS IN SYNC",
+    "situation": "you commit a change",
+    "triggers": [{ "commandMatches": "git commit" }],
+    "forms": { "full": "…", "brief": "…", "nudge": "…" }
+  }]
+}
+```
+
+- **Without a `situation`**, the reminder comes with the first message. A focus that does not name it takes it out of the session.
+- **With a `situation`**, it comes when one of its `triggers` matches, whatever the focus names, and stays until the session ends. A focus can bring it earlier (`reminder:<id>`).
+- **`"triggers": [{ "contractPhases": ["working"] }]`** means that the work on a request has started: its reading is recorded. A session without a request contract has no such phase, so there the reminder comes with the first message.
+- **A situation without a usable trigger**, and triggers without a situation, are refused. A running session names the reminder that is missing.
 
 ---
 

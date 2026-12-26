@@ -1,8 +1,8 @@
 ---
 title: "PRQ-RIZ-002 — Important instructions stay present"
 draft_state: ai-generated
-verified: 2026-11-29
-ai_reason: "Written from the proposal and the wording that Simon approved on 2026-11-29. He has not reviewed this page itself."
+verified: 2026-12-26
+ai_reason: "Wording approved by Simon on 2026-12-26."
 ---
 
 # PRQ-RIZ-002 — Important instructions stay present
@@ -13,22 +13,22 @@ ai_reason: "Written from the proposal and the wording that Simon approved on 202
 
 ## Statement
 
-rizzstructions shall automatically remind an agent of its most important instructions
-throughout a session.
+rizzstructions shall automatically give an agent its most important instructions when the work
+needs them, and again after a compaction.
 
 ## Rationale
 
-An instruction that was read once loses its effect in a long session, and a compaction
-can remove it. Without reminders, Simon has to repeat his most important rules.
+An instruction helps most when it arrives at the moment it applies, and a compaction can remove
+it. Without reminders, Simon has to repeat his most important rules.
 
 ## Scope
 
-**In scope:** the general reminders and their schedule.
+**In scope:** the general reminders and their situations.
 
 **Not in scope:** making sure that the agent follows an instruction; the rules of `rattorney`
 themselves, which come from its charter.
 
 ## Success evidence
 
-In a long session, the reminders are sent on schedule without any action by
-the developer.
+In a long session, every reminder arrives when its situation begins, without any action by the
+developer.

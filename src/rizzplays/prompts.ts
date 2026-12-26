@@ -6,15 +6,13 @@
  * so that the triggers, the windows and the studio treat them like any other prompt.
  */
 import type { Rizzplay, RizzplayPrompt, RizzplaySkill } from "@cmoniq/cmoniq-rizzler"
-import { refusalOfWindow } from "../core/prompt-conditions.js"
+import { PROMPT_CONDITIONS, refusalOfTriggers, refusalOfWindow } from "../core/prompt-conditions.js"
 import { formsOrRefusal, validatePromptForms, type PromptForms, type PromptTrigger, type PromptUntil } from "../core/prompt.js"
+import { refusalOfSituation, waitForTriggers, type WaitingText } from "../core/situation.js"
 import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
 
 /** The events a prompt of a deck speaks on when the deck names none. */
 const DEFAULT_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction"]
-
-/** The events a skill with a trigger speaks on: the work of the session answers to them. */
-const TRIGGERED_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction", "tool.before", "tool.after"]
 
 /**
  * The id of a prompt of a tool.
@@ -32,14 +30,23 @@ function hasForms(forms: PromptForms): boolean {
 }
 
 /**
- * The forms of a prompt, or the refusal of a window that names an unknown condition (SRQ-RIZ-044).
+ * The forms of a prompt, or the refusal of a prompt whose window or situation can never be matched
+ * (SRQ-RIZ-044).
  *
  * The compiler refuses such a deck. The rizzplay of a newer tool can still name a condition that
  * this version of rizzstructions does not know yet.
  */
-function formsIn(window: { readonly trigger?: PromptTrigger; readonly until?: PromptUntil }, id: string, forms: PromptForms) {
+function formsIn(
+  prompt: WaitingText & { readonly trigger?: PromptTrigger; readonly until?: PromptUntil },
+  id: string,
+  forms: PromptForms,
+) {
   return formsOrRefusal(() => {
-    const refusal = refusalOfWindow(window, `"${id}"`)
+    const owner = `"${id}"`
+    const refusal =
+      refusalOfWindow(prompt, owner) ??
+      refusalOfTriggers(prompt.triggers, owner, PROMPT_CONDITIONS) ??
+      refusalOfSituation(prompt, owner)
     if (refusal) throw new Error(refusal)
     return forms
   })
@@ -57,6 +64,8 @@ function formsIn(window: { readonly trigger?: PromptTrigger; readonly until?: Pr
  * The conditions of the trigger are alternatives: the window of the prompt opens when one of
  * them answers to the work - a close of rattorney through its tool and the same close through
  * its command line are two ways of one work.
+ *
+ * A reminder with a situation waits for it, like a skill with triggers, and a focus can name it.
  */
 function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): ConditionalInstruction | undefined {
   if (!hasForms(prompt.forms)) return undefined
@@ -67,6 +76,10 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
         followUpAction: prompt.trigger.followUpAction,
       }
     : undefined
+  const waiting =
+    prompt.situation === undefined
+      ? undefined
+      : waitForTriggers(`${kind}:${prompt.id}`, prompt.triggers ?? [], `Follow the ${kind} "${prompt.title}" of ${tool}.`)
   return {
     id: promptId(tool, kind, prompt.id),
     owner: tool,
@@ -75,10 +88,11 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
     label: prompt.title,
     ...(prompt.purpose !== undefined ? { purpose: prompt.purpose } : {}),
     on: prompt.on ?? DEFAULT_EVENTS,
-    ...formsIn({ trigger, until: prompt.until }, prompt.id, prompt.forms),
+    ...formsIn({ trigger, until: prompt.until, situation: prompt.situation, triggers: prompt.triggers }, prompt.id, prompt.forms),
     priority: prompt.priority,
     ...(trigger !== undefined ? { trigger } : {}),
     ...(prompt.until !== undefined ? { until: prompt.until } : {}),
+    ...waiting,
   }
 }
 
@@ -95,22 +109,20 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
 function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction | undefined {
   if (!hasForms(skill.forms)) return undefined
   const triggered = !skill.always && skill.triggers.length > 0
-  const [first, ...rest] = skill.triggers
-  const trigger: PromptTrigger | undefined = triggered
-    ? { when: first!, any: rest, followUpAction: `Follow the skill "${skill.title}" of ${tool}.` }
-    : undefined
+  const ability = `skill:${skill.id}`
+  const waiting = triggered ? waitForTriggers(ability, skill.triggers, `Follow the skill "${skill.title}" of ${tool}.`) : undefined
   return {
     id: promptId(tool, "skill", skill.id),
     owner: tool,
     governedBy: tool,
     scope: `tool:${tool}`,
-    ability: `skill:${skill.id}`,
+    ability,
     label: skill.title,
     purpose: skill.description,
-    on: triggered ? TRIGGERED_EVENTS : DEFAULT_EVENTS,
-    ...formsIn({ trigger }, skill.id, skill.forms),
+    on: DEFAULT_EVENTS,
+    ...formsIn({ trigger: waiting?.trigger }, skill.id, skill.forms),
     priority: skill.priority,
-    ...(trigger ? { trigger } : {}),
+    ...waiting,
   }
 }
 

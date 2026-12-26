@@ -6,15 +6,16 @@
  * meant. The rules of the shape live here, apart from the traffic of the studio, and
  * they are the same rules whether the studio writes the file or only shows it.
  */
-import { refusalOfTriggers } from "../core/prompt-conditions.js"
+import { refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
-import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
+import { refusalOfSituation } from "../core/situation.js"
+import { rizzplayReminderIds, rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import { abilitiesOfRegistry } from "../service/focus.js"
 import { declaredScopes } from "../skills/declared-scopes.js"
-import { refusalOfSituation } from "../skills/skill-list.js"
 import type { SkillScope } from "../skills/types.js"
 import type { TargetRegistry, TargetSpec } from "../targets/types.js"
 import { wrongHintsOf } from "./match-hints.js"
+import { refusalOfReminderSituation } from "./reminders.js"
 import {
   VALID_PRIORITIES,
   validateFormPlaybookPaths,
@@ -55,6 +56,8 @@ export function validateRegistryForSave(
         }
         const pathError = validateFormPlaybookPaths(r.forms, `reminder "${r.title}"`)
         if (pathError) return { ok: false, error: pathError }
+        const situationError = refusalOfReminderSituation(r)
+        if (situationError) return { ok: false, error: situationError }
       }
     }
   }
@@ -148,7 +151,8 @@ function validateFocusProfiles(
   if (!profiles || typeof profiles !== "object" || Array.isArray(profiles)) {
     return "focusProfiles must be an object map."
   }
-  const validAbilities = new Set(abilitiesOfRegistry(registry, rizzplaySkillsOf(options)))
+  const reminders = rizzplayReminderIds(options?.env ?? process.env)
+  const validAbilities = new Set(abilitiesOfRegistry(registry, rizzplaySkillsOf(options), reminders))
   for (const [name, list] of Object.entries(profiles)) {
     if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
       return `Invalid focus profile id "${name}".`
@@ -174,9 +178,9 @@ function validateFocusProfiles(
 /**
  * Check the entries the registry holds about the skills.
  *
- * The entry describes how the skill is served: its priority against the other skills, the
- * conditions under which it is needed now and the two forms that the full skill does not
- * answer. A broken entry would make the scheduler pace a skill nobody can serve.
+ * The entry describes how the skill is served: its priority against the other skills, its
+ * situation with the triggers that bring it, and the two forms that the full skill does not
+ * answer. A broken entry would leave a skill that nothing can bring.
  */
 function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefined {
   if (skills === undefined) return undefined
@@ -200,7 +204,7 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     }
     const nudgePathError = validateNoPlaybookPaths(entry.nudge, `nudge of skill "${id}"`)
     if (nudgePathError) return nudgePathError
-    const waitingError = refusalOfTriggers(entry.triggers, `the skill "${id}"`) ?? refusalOfSituation(entry, `the skill "${id}"`)
+    const waitingError = refusalOfTriggers(entry.triggers, `the skill "${id}"`, SKILL_CONDITIONS) ?? refusalOfSituation(entry, `the skill "${id}"`)
     if (waitingError) return waitingError
   }
   return undefined

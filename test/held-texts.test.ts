@@ -70,6 +70,28 @@ test("a text that changes while the session runs comes in full", () =>
     assert.deepEqual(textsOf(await listFiles(session)), [])
   }))
 
+test("a compaction that is still being prepared takes no text out of the context", () =>
+  inSession(async (session) => {
+    const first = textsOf(await ask(session, "Add the invoice page to the demo."))
+    assert.ok(first.includes("rule:target:shop full"), String(first))
+
+    // Claude Code writes the summary beside the session, and the agent goes on in its old context.
+    await session.at("compaction-before", {})
+    assert.deepEqual(textsOf(await listFiles(session)), [])
+    assert.deepEqual(textsOf(await ask(session, "Go on.")), [])
+
+    const back = textsOf(await session.at("compaction", {}))
+    assert.ok(back.includes("rule:target:shop full"), String(back))
+  }))
+
+test("the summary gets its instructions at every compaction, also when the one before it never ended", () =>
+  inSession(async (session) => {
+    const prepare = async () => (await session.at("compaction-before", {})).deliveries.map(({ id }) => id)
+    const first = await prepare()
+    assert.ok(first.includes("compaction-preservation"), String(first))
+    assert.deepEqual(await prepare(), first)
+  }))
+
 test("after a compaction every text comes back in full, and a conditional instruction with its moment", () =>
   inSession(async (session) => {
     const first = textsOf(await ask(session, "Add the invoice page to the demo."))

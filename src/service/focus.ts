@@ -85,6 +85,7 @@ export function publishManuals(
 export function abilitiesOfRegistry(
   registry: TargetRegistry | undefined,
   extraSkillIds: readonly string[] = [],
+  extraReminderIds: readonly string[] = [],
 ): string[] {
   if (!registry) return []
   const abilities: string[] = []
@@ -94,6 +95,7 @@ export function abilitiesOfRegistry(
     if (hasUsageManual(spec)) abilities.push(`use:${id}`)
   }
   for (const reminder of registry.general?.reminders ?? []) abilities.push(`reminder:${reminder.id}`)
+  for (const id of extraReminderIds) abilities.push(`reminder:${id}`)
   for (const id of registry.general?.alwaysSkills ?? []) abilities.push(`skill:${id}`)
   for (const id of registry.general?.skills ?? []) abilities.push(`skill:${id}`)
   for (const id of Object.keys(registry.skills ?? {})) abilities.push(`skill:${id}`)

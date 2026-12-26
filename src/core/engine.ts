@@ -1,4 +1,4 @@
-import { decideActivation, decideDelivery, factsOf, isCompactionEvent, isStepEvent, windowEnd } from "./activation.js"
+import { decideActivation, decideDelivery, factsOf, isStepEvent, windowEnd } from "./activation.js"
 import { forgetHeldTexts, isHeldByContext, noteHeldText } from "./known-text.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
@@ -174,7 +174,9 @@ export class RizzstructionsEngine {
     const delivered: DeliveredInstruction[] = []
 
     if (isStepEvent(event)) rt.steps += 1
-    if (isCompactionEvent(event)) forgetHeldTexts(rt.rules)
+    // Only a finished compaction empties the context: while the summary is written, the agent may go
+    // on for minutes in the context that holds every text.
+    if (event === "compaction") forgetHeldTexts(rt.rules)
     if (options?.observeOnly) {
       for (const instruction of matching) {
         if (instruction.surface === "silent" && instruction.when) await instruction.when(ctx)
@@ -243,7 +245,8 @@ export class RizzstructionsEngine {
         led.fires += 1
         led.lastFiredAt = now
         led.lastTurnFired = rt.turn
-        if (decision.form === "full") noteHeldText(led, forms.full)
+        // What is said before a compaction goes to the summary, not into the context of the session.
+        if (decision.form === "full" && event !== "compaction.before") noteHeldText(led, forms.full)
         const record: DeliveredInstruction = {
           sessionID,
           ruleId: instruction.id,

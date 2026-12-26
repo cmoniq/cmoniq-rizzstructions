@@ -1,5 +1,5 @@
 import { writeAbilityCatalog, type FocusProfiles } from "@cmoniq/cmoniq-ide-adapter"
-import { rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
+import { rizzplayReminderIds, rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { abilitiesOfRegistry } from "./focus.js"
 
@@ -34,7 +34,7 @@ export function publishAbilityCatalog(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   if (!registry) return undefined
-  const abilities = abilitiesOfRegistry(registry, rizzplaySkillIds(env))
+  const abilities = abilitiesOfRegistry(registry, rizzplaySkillIds(env), rizzplayReminderIds(env))
   const profiles = validFocusProfiles(registry.focusProfiles, new Set(abilities))
   return writeAbilityCatalog(abilities, env, profiles)
 }

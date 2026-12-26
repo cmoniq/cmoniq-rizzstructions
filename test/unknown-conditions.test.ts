@@ -91,13 +91,17 @@ test("the schema of the rizzdeck allows exactly the conditions that rizzstructio
 
 test("a rizz of a compiled rizzplay that names an unknown condition never speaks, and the others do", async () => {
   const skill = { title: "A skill", description: "A skill.", always: false, priority: "normal", emphasis: [], forms: { ...FORMS, full: "The skill." } }
+  const reminder = { title: "A reminder", situation: "you run the tests", priority: "normal", forms: { ...FORMS, full: "The reminder." } }
   const instruction = { title: "An instruction", on: "tool.after", priority: "normal", forms: FORMS }
   const rizzplay = {
     skills: [
       { ...skill, id: "newer", triggers: [{ commandMatches: "npm test" }, { focus: ["skill:x"] }] },
       { ...skill, id: "known", triggers: [{ commandMatches: "npm test" }] },
     ],
-    reminders: [],
+    reminders: [
+      { ...reminder, id: "newer", triggers: [{ focus: ["skill:x"] }] },
+      { ...reminder, id: "known", triggers: [{ commandMatches: "npm test" }] },
+    ],
     conditionalInstructions: [
       { ...instruction, id: "newer", ...openedBy({ focus: ["skill:x"] }) },
       { ...instruction, id: "known", ...openedBy({ commandMatches: "npm test" }) },
@@ -108,9 +112,9 @@ test("a rizz of a compiled rizzplay that names an unknown condition never speaks
 
   const spoken = await engine.evaluate("s1", "tool.after", { tool: "bash", command: "npm test", output: "ok" }, { pushTranscript: () => {} })
 
-  assert.deepEqual(spoken.map(({ ruleId }) => ruleId).sort(), ["rizzplay:shop:instruction:known", "rizzplay:shop:skill:known"])
+  assert.deepEqual(spoken.map(({ ruleId }) => ruleId).sort(), ["rizzplay:shop:instruction:known", "rizzplay:shop:reminder:known", "rizzplay:shop:skill:known"])
   const refused = engine.getTrace("s1").filter(({ action }) => action === "error")
-  assert.deepEqual(refused.map(({ ruleId }) => ruleId).sort(), ["rizzplay:shop:instruction:newer", "rizzplay:shop:skill:newer"])
+  assert.deepEqual(refused.map(({ ruleId }) => ruleId).sort(), ["rizzplay:shop:instruction:newer", "rizzplay:shop:reminder:newer", "rizzplay:shop:skill:newer"])
   for (const { reason } of refused) assert.match(reason ?? "", /"focus"/)
   for (const { detail } of undeliveredInstructions(refused, [], [], new Set())) assert.match(detail, /The way out: update rizzstructions .*shop/)
 })

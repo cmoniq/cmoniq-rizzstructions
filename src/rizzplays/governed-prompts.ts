@@ -145,6 +145,12 @@ export function rizzplaySkillIds(env: NodeJS.ProcessEnv = process.env): string[]
   return [...ids].sort()
 }
 
+/** The local ids of the reminders with a situation of every compiled rizzplay: a focus can name them. */
+export function rizzplayReminderIds(env: NodeJS.ProcessEnv = process.env): string[] {
+  const reminders = storedRizzplays(env).flatMap(({ rizzplay }) => rizzplay.reminders ?? [])
+  return [...new Set(reminders.filter(({ situation }) => situation !== undefined).map(({ id }) => id))].sort()
+}
+
 /**
  * The tool that governs an id, when the id names a prompt of a rizzplay of the machine.
  *

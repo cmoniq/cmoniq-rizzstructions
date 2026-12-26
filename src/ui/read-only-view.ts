@@ -194,6 +194,7 @@ function reminderCard(reminder: GeneralReminderSpec): string {
   return (
     '<div class="card ro-card">' +
     cardHead(reminder.title, reminder.id, marks) +
+    textRow("Needed when", reminder.situation) +
     textRow("Priority", reminder.priority) +
     formsBlock(reminder.forms) +
     "</div>"

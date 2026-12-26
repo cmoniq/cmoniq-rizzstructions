@@ -1,4 +1,5 @@
 import type {
+  PromptCondition,
   PromptForms,
   PromptPriority,
   PromptTrigger,
@@ -167,7 +168,7 @@ export interface TargetScopesConfig {
 
 /** One general reminder section (always-on long & optional condensed short form). */
 /**
- * A general reminder: an instruction that holds in every session.
+ * A general reminder: an instruction that holds in every session, from its situation on.
  *
  * The reminder is a prompt like every other one: it has three forms and a priority.
  * The old `long` text is the brief of the reminder, the old `short` text its nudge.
@@ -178,6 +179,13 @@ export interface GeneralReminderSpec {
   readonly enabled?: boolean
   /** The priority of the reminder. */
   readonly priority?: PromptPriority
+  /**
+   * When the work needs the reminder: the end of the sentence "You need it when ...". A reminder
+   * without a situation belongs to every session.
+   */
+  readonly situation?: string
+  /** The conditions that show that the situation begins; one that matches is enough. */
+  readonly triggers?: readonly PromptCondition[]
   /** The three required forms of the reminder (full, brief, and nudge). */
   readonly forms: PromptForms
 }

@@ -20,7 +20,7 @@ function stateDir(): string {
 }
 
 /** Write a minimal stored rizzplay file with the given skill ids into a test config dir. */
-function writeTestRizzplay(configDir: string, tool: string, skillIds: readonly string[]): void {
+function writeTestRizzplay(configDir: string, tool: string, skillIds: readonly string[], reminders: readonly object[] = []): void {
   const dir = join(configDir, ".generated", "rizzplays")
   mkdirSync(dir, { recursive: true })
   const stored = {
@@ -44,7 +44,7 @@ function writeTestRizzplay(configDir: string, tool: string, skillIds: readonly s
         triggers: [],
         forms: { full: id, brief: id, nudge: id },
       })),
-      reminders: [],
+      reminders,
       conditionalInstructions: [],
     },
   }
@@ -76,6 +76,24 @@ test("rizzstructions publishes the abilities of the registry", () => {
   assert.ok(abilities?.includes("reminder:reminder-one"))
   assert.ok(abilities?.includes("target:portal"))
   assert.equal(abilities?.includes("use:portal"), false, "the portal has no usage manual")
+})
+
+test("the catalog offers a reminder of a rizzplay only when the reminder waits for its situation", () => {
+  const configDir = stateDir()
+  const forms = { full: "f", brief: "b", nudge: "n" }
+  writeTestRizzplay(configDir, "shop-tool", [], [
+    { id: "at-once", title: "At once", priority: "normal", forms },
+    { id: "at-commit", title: "At commit", priority: "normal", situation: "you commit a change", triggers: [{ commandMatches: "git commit" }], forms },
+  ])
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: stateDir(), RIZZSTRUCTIONS_CONFIG_DIR: configDir } as NodeJS.ProcessEnv
+  const focusProfiles = { release: ["reminder:at-commit"] }
+  assert.ok(publishAbilityCatalog({ focusProfiles } as unknown as TargetRegistry, env))
+
+  assert.deepEqual(readAbilityCatalog(env)?.filter((ability) => ability.startsWith("reminder:")), ["reminder:at-commit"])
+  assert.deepEqual(readFocusProfiles(env)?.["release"], ["reminder:at-commit"], "a focus profile may name it")
+  const savedWith = (profile: string) => validateRegistryForSave({ focusProfiles: { release: [profile] } }, { env }).ok
+  assert.ok(savedWith("reminder:at-commit"))
+  assert.ok(!savedWith("reminder:at-once"), "a reminder that comes with the first message waits for no focus")
 })
 
 test("the catalog offers the name of a project only when the project has a handbook to deliver", () => {

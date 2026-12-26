@@ -5,7 +5,8 @@
  * lists it, and its trigger or the focus brings it. The list tells the agent what there is, so
  * that it can ask for a skill before the trigger answers.
  */
-import { refusalOfTriggers } from "../core/prompt-conditions.js"
+import { refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
+import { refusalOfSituation } from "../core/situation.js"
 import type { SkillRegistryEntry } from "./types.js"
 
 /** A skill that waits, as its scope names it. */
@@ -15,24 +16,13 @@ export interface WaitingSkill {
   readonly situation: string
 }
 
-/** Why a skill is refused because of its situation, or nothing when a trigger can bring the skill. */
-export function refusalOfSituation({ situation, triggers }: SkillRegistryEntry, owner: string): string | undefined {
-  if (situation === undefined) return undefined
-  if (typeof situation !== "string" || !situation.trim()) {
-    return `The situation of ${owner} must be a text: the end of the sentence "You need this skill when ...".`
-  }
-  const canBeBrought = Array.isArray(triggers) && triggers.some((trigger) => Object.keys(trigger ?? {}).length > 0)
-  if (canBeBrought) return undefined
-  return `The entry of ${owner} names a situation and no trigger, so nothing would ever bring the skill. Add a trigger, or remove the situation.`
-}
-
 /**
  * The situation of its own that a skill waits for; a skill without one shares the situation of its scope.
  *
  * A skill that no trigger can bring would wait for ever: it does not wait, it comes with its scope.
  */
 export function situationOf(entry: SkillRegistryEntry | undefined): string | undefined {
-  if (!entry || refusalOfSituation(entry, "") || refusalOfTriggers(entry.triggers, "")) return undefined
+  if (!entry || refusalOfSituation(entry, "") || refusalOfTriggers(entry.triggers, "", SKILL_CONDITIONS)) return undefined
   return entry.situation?.trim()
 }
 

@@ -1,8 +1,8 @@
 ---
 title: "UC-RIZ-003 — Keep my most important instructions in front of my agent"
 draft_state: ai-generated
-verified: 2026-12-10
-ai_reason: "Updated during Wave B3 requirements review (2026-12-10) from the retired 0.3 schedule to the 0.4 attention-budget, cadence, trigger, withdrawal, and adapter-delivery model."
+verified: 2026-12-26
+ai_reason: "Wording approved by Simon on 2026-12-26."
 ---
 
 # UC-RIZ-003 — Keep my most important instructions in front of my agent

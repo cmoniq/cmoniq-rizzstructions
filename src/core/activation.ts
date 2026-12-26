@@ -54,6 +54,22 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
   }
 }
 
+/** The phase of the request contract in which the agent works: the reading of the request is recorded. */
+const PHASE_AT_WORK = "working"
+
+/**
+ * Whether the trigger of a prompt matches the facts.
+ *
+ * Without a request contract nothing ever reports a phase, and a reminder that waits for the
+ * reading would never come. The work counts as begun there. A prompt that speaks only for the
+ * moment of a phase stays silent: that moment does not exist.
+ */
+function matchesTrigger(instruction: ConditionalInstruction, facts: PromptFacts): boolean {
+  if (!instruction.trigger) return false
+  const countsAsAtWork = facts.contractPhase === undefined && !speaksForMoment(instruction)
+  return matchesPromptTrigger(instruction.trigger, countsAsAtWork ? { ...facts, contractPhase: PHASE_AT_WORK } : facts)
+}
+
 /** Whether the focus of the session names the prompt. */
 function namedByFocus(instruction: ConditionalInstruction, facts: PromptFacts): boolean {
   return instruction.ability !== undefined && (facts.abilities ?? []).includes(instruction.ability)
@@ -74,7 +90,7 @@ export function decideActivation(
 ): Activation {
   if (led.expired) return INACTIVE
   const { trigger } = instruction
-  const matches = trigger !== undefined && matchesPromptTrigger(trigger, facts)
+  const matches = matchesTrigger(instruction, facts)
   const hasOpened = !led.active
   if (hasOpened) {
     if (trigger && !matches && !namedByFocus(instruction, facts)) return INACTIVE
@@ -93,7 +109,8 @@ export function decideActivation(
 /**
  * Whether a prompt speaks only for the moment that its trigger names.
  *
- * A skill waits for a trigger too, but from then on it is a text the session works with.
+ * A skill or a reminder with a situation waits for a trigger too, but from then on it is a text
+ * the session works with.
  */
 export function speaksForMoment(instruction: Pick<ConditionalInstruction, "trigger" | "ability">): boolean {
   return instruction.trigger !== undefined && instruction.ability === undefined
@@ -156,14 +173,4 @@ export function windowEnd(
 ): WindowEnd | undefined {
   if (droppedByFocus(instruction, led, facts)) return "focus"
   return windowRanOut(instruction, led, rt, facts) ? "until" : undefined
-}
-
-/**
- * The events a compaction speaks: the moment before the compaction and the moment after it.
- *
- * A compaction empties the context of the session, so both moments belong to it: the one
- * before hands the summarizer its instructions, the one after brings the prompts back.
- */
-export function isCompactionEvent(event: InstructionEvent): boolean {
-  return event === "compaction" || event === "compaction.before"
 }

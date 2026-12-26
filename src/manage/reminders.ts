@@ -279,6 +279,9 @@ function toReminder(
       title,
       enabled: enabled === undefined ? true : enabled,
       ...(priority ? { priority } : {}),
+      // The save path checks the situation and the triggers, as it checks the ones of the studio.
+      ...(document.situation !== undefined ? { situation: document.situation as GeneralReminderSpec["situation"] } : {}),
+      ...(document.triggers !== undefined ? { triggers: document.triggers as GeneralReminderSpec["triggers"] } : {}),
       forms: {
         full: String(record.full),
         brief: String(record.brief),

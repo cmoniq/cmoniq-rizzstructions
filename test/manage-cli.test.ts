@@ -53,6 +53,21 @@ test("the command line writes a reminder into the registry", () => {
   assert.equal(reminders[0].forms.brief, "The short rule.")
 })
 
+test("the command line keeps the situation of a reminder, and refuses one that nothing can bring", () => {
+  const dir = configDir()
+  const waiting = { ...REMINDER, situation: "you commit a change", triggers: [{ commandMatches: "git commit" }] }
+  const answer = run(["reminder", "set", "precise", "--json", JSON.stringify(waiting), "--config", dir])
+  assert.equal(answer.status, 0, answer.stderr)
+  const [written] = onDisk(dir).general?.reminders ?? []
+  assert.equal(written.situation, waiting.situation)
+  assert.deepEqual(written.triggers, waiting.triggers)
+
+  const lost = run(["reminder", "set", "lost", "--json", JSON.stringify({ ...REMINDER, situation: "you commit a change" }), "--config", dir])
+  assert.equal(lost.status, 1)
+  assert.match(lost.stderr, /names a situation and no trigger/)
+  assert.deepEqual(onDisk(dir).general?.reminders?.map(({ id }) => id), ["precise"])
+})
+
 test("the command line takes the document of a reminder from stdin", () => {
   const dir = configDir()
   const answer = run(["reminder", "set", "precise", "--stdin", "--config", dir], JSON.stringify(REMINDER))

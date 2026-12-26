@@ -63,12 +63,12 @@ function refusalOfConditions(conditions: unknown, place: string, known: readonly
   return `The condition "${wrong.name}" of ${place} is unknown. The known conditions: ${known.join(", ")}.`
 }
 
-/** Why a skill is refused because of its triggers, or nothing when they can be matched. */
-export function refusalOfTriggers(triggers: unknown, owner: string): string | undefined {
+/** Why a skill or a reminder is refused because of its triggers, or nothing when they can be matched. */
+export function refusalOfTriggers(triggers: unknown, owner: string, known: readonly string[]): string | undefined {
   if (triggers === undefined) return undefined
   if (!Array.isArray(triggers)) return `The triggers of ${owner} must be an array.`
   for (const trigger of triggers) {
-    const refusal = refusalOfConditions(trigger, `a trigger of ${owner}`, SKILL_CONDITIONS)
+    const refusal = refusalOfConditions(trigger, `a trigger of ${owner}`, known)
     if (refusal) return refusal
   }
   return undefined
