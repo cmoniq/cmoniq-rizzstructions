@@ -27,7 +27,6 @@ function untilOf(c) {
 function renderInstructionCard(c, cidx, scope) {
   const dis = c.enabled === false ? "disabled-card" : "";
   const priority = c.priority || "normal";
-  const cadence = c.cadence?.kind || "budgeted";
   const until = untilOf(c);
   const trigger = triggerOf(c);
   const forms = c.forms || {};
@@ -42,11 +41,6 @@ function renderInstructionCard(c, cidx, scope) {
           <select class="c-priority" style="max-width:110px;">
             \${PRIORITIES.map(p => \`<option value="\${p}" \${priority===p?"selected":""}>\${p}</option>\`).join("")}
           </select>
-          <select class="c-cadence" style="max-width:110px;">
-            <option value="budgeted" \${cadence==="budgeted"?"selected":""}>budgeted</option>
-            <option value="every-n" \${cadence==="every-n"?"selected":""}>every-n</option>
-          </select>
-          <input type="number" class="c-every-n" min="1" value="\${esc(c.cadence?.n ?? 5)}" style="max-width:64px;" title="every-n: the steps between two deliveries" />
           <span class="spacer"></span>
           <button class="small danger c-del">Remove</button>
         </div>
@@ -115,14 +109,6 @@ function bindInstructionCard(card, c, rerender) {
   card.querySelector(".c-id").addEventListener("input", e => { c.id = e.target.value; markDirty(); });
   card.querySelector(".c-label").addEventListener("input", e => { c.label = e.target.value; markDirty(); });
   card.querySelector(".c-priority").addEventListener("change", e => { c.priority = e.target.value; markDirty(); });
-  card.querySelector(".c-cadence").addEventListener("change", e => {
-    c.cadence = e.target.value === "every-n" ? { kind: "every-n", n: c.cadence?.n ?? 5 } : { kind: "budgeted" };
-    markDirty();
-  });
-  card.querySelector(".c-every-n").addEventListener("input", e => {
-    c.cadence = { kind: "every-n", n: Math.max(1, Number(e.target.value) || 1) };
-    markDirty();
-  });
   card.querySelector(".c-trigger-prompt").addEventListener("input", e => {
     const v = e.target.value.trim();
     if (v) trigger.when.promptMatches = v; else delete trigger.when.promptMatches;

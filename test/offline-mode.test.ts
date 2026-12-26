@@ -56,19 +56,24 @@ test("a sustained outage injects offline guidance naming since when and how to c
   const pushed: string[] = []
   const sink: DeliverySink = { pushTranscript: (text) => void pushed.push(text) }
 
-  // Advance past the sustained-outage threshold -> fires across working, validated, and accepted phases.
+  // Past the sustained-outage threshold the guidance fires in every phase: in full first, and with
+  // every later message in its nudge form, because the context holds the full one.
   now += DEFAULT_MIN_OUTAGE_MS + 5_000
-  for (const phase of ["working", "validated", "accepted"]) {
+  for (const [index, phase] of ["working", "validated", "accepted"].entries()) {
     pushed.length = 0
     engine.setState("ses-real", "contract", { phase, offline: true, offlineSince: outageStart })
     engine.noteUserPrompt("ses-real")
     await engine.evaluate("ses-real", "prompt", {}, sink)
     assert.equal(pushed.length, 1, `expected offline conditional instruction during phase=${phase}`)
-    assert.match(pushed[0]!, /local SQLite/)
     assert.match(pushed[0]!, /rattorney land/)
     assert.doesNotMatch(pushed[0]!, /rattorney land --local/)
-    assert.match(pushed[0]!, /rattorney worktree create <next> --from <current-branch>/)
-    assert.match(pushed[0]!, /single-line notice/)
+    if (index === 0) {
+      assert.match(pushed[0]!, /local SQLite/)
+      assert.match(pushed[0]!, /rattorney worktree create <next> --from <current-branch>/)
+      assert.match(pushed[0]!, /single-line notice/)
+    } else {
+      assert.match(pushed[0]!, /^Offline mode \(down since [^\n]+$/, "one line is enough while the context holds the guidance")
+    }
     assert.ok(pushed[0]!.includes(outageStart), "instruction must name since when the board is down")
     assert.ok(pushed[0]!.includes(BOARD_HEALTH_CHECK_COMMAND), "instruction must name how to check the board")
   }

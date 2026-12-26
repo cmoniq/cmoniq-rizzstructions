@@ -3,7 +3,7 @@ import { join } from "node:path"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { RuleSessionLedger } from "../core/ledger.js"
 import type { SessionRuntimeSnapshot } from "../core/session-store.js"
-import type { SkillScheduleState } from "../skills/scheduler.js"
+import type { HeldSkills } from "../skills/held-skills.js"
 import { ARCHIVE_AFTER_DAYS, MS_PER_DAY } from "./history-archive.js"
 import { mtimeOf } from "./history-file.js"
 
@@ -13,7 +13,8 @@ interface KeptSession {
   readonly savedAt: number
   /** The counters of the session, its scopes and the ledgers of the instructions that spoke. */
   readonly runtime: SessionRuntimeSnapshot
-  readonly skillState?: SkillScheduleState
+  /** What the context holds of the skills: the digest of the full form of each one. */
+  readonly heldSkills: readonly (readonly [string, string])[]
   readonly joinedSkills: readonly string[]
   readonly calledManuals: readonly string[]
   readonly recentPaths: readonly string[]
@@ -23,7 +24,7 @@ interface KeptSession {
 }
 
 /** The shape of the file. A build that changes the shape raises the number, and no build reads another shape. */
-const SCHEMA = 1
+const SCHEMA = 2
 
 /** The scopes of a session. The programs publish every other state again, or the service keeps it elsewhere. */
 const SCOPE_NAMESPACE = "target"
@@ -48,8 +49,8 @@ export class SessionMemory {
   readonly pendingCompaction = new Set<string>()
   /** The instructions already reported as missing in a session — one report is enough. */
   readonly reported = new Map<string, Set<string>>()
-  /** The accounts of the attention budget of every session — one per session of a program. */
-  readonly skillStates = new Map<string, SkillScheduleState>()
+  /** What the context of every session holds of its skills. */
+  readonly heldSkills = new Map<string, HeldSkills>()
   /** The skills of the general layer that joined a session by their trigger. */
   readonly joinedSkills = new Map<string, Set<string>>()
   /** The usage manuals that the tool calls of every session selected. */
@@ -75,7 +76,7 @@ export class SessionMemory {
     const kept = this.read(key)
     if (kept === undefined) return
     engine.importSessions([kept.runtime])
-    if (kept.skillState !== undefined) this.skillStates.set(key, kept.skillState)
+    this.heldSkills.set(key, new Map(kept.heldSkills))
     this.joinedSkills.set(key, new Set(kept.joinedSkills))
     this.calledManuals.set(key, new Set(kept.calledManuals))
     this.recentPaths.set(key, [...kept.recentPaths])
@@ -96,7 +97,7 @@ export class SessionMemory {
         state: runtime.state.filter(([namespace]) => namespace === SCOPE_NAMESPACE),
         rules: runtime.rules.filter(([, ledger]) => hasHistory(ledger)),
       },
-      skillState: this.skillStates.get(key),
+      heldSkills: [...(this.heldSkills.get(key) ?? [])],
       joinedSkills: [...(this.joinedSkills.get(key) ?? [])],
       calledManuals: [...(this.calledManuals.get(key) ?? [])],
       recentPaths: this.recentPaths.get(key) ?? [],
@@ -117,7 +118,7 @@ export class SessionMemory {
 
   /** A deleted session is not remembered any more. */
   forget(key: string): void {
-    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.skillStates, this.joinedSkills, this.calledManuals, this.advisedTargets]
+    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.calledManuals, this.advisedTargets]
     for (const note of notes) note.delete(key)
     if (this.dir !== undefined) removeFile(fileOf(this.dir, key))
   }

@@ -4,7 +4,6 @@ import type { SessionScopeIds } from "../targets/session-scopes.js"
 import {
   type InjectionActivePrompt,
   type InjectionDelivery,
-  type InjectionFillRatio,
   type InjectionForm,
   type InjectionReason,
   type InjectionScopes,
@@ -21,7 +20,7 @@ import type { ServiceDelivery, ServiceMoment } from "./protocol.js"
  */
 
 /** The reasons a delivery can have, as the engine names them. */
-const REASONS: readonly InjectionReason[] = ["activation", "trigger", "compaction", "budget", "every-n"]
+const REASONS: readonly InjectionReason[] = ["activation", "trigger", "compaction"]
 
 /** The ids of the prompts that are active in a session. */
 export function activeIdsOf(engine: RizzstructionsEngine, key: string): Set<string> {
@@ -33,7 +32,7 @@ export function activeIdsOf(engine: RizzstructionsEngine, key: string): Set<stri
   return ids
 }
 
-/** The prompts that are active in a session, with the budget they have earned. */
+/** The prompts that are active in a session. */
 export function activePromptsOf(engine: RizzstructionsEngine, key: string): InjectionActivePrompt[] {
   const snapshot = engine.exportSessions().find((entry) => entry.sessionID === key)
   const prompts: InjectionActivePrompt[] = []
@@ -44,9 +43,7 @@ export function activePromptsOf(engine: RizzstructionsEngine, key: string): Inje
       id,
       ...(rule?.scope ? { scope: rule.scope } : {}),
       priority: rule?.priority ?? "normal",
-      cadence: rule?.cadence?.kind ?? "budgeted",
       windowState: rule?.trigger ? "triggered" : "scope",
-      fillRatio: fillRatioOf(ledger.account, ledger.lengths),
     })
   }
   return prompts
@@ -136,17 +133,4 @@ function formOf(delivery: ServiceDelivery): InjectionForm {
 /** The reason of a delivery, when the engine named one. */
 function reasonOf(reason: string | undefined): InjectionReason {
   return REASONS.find((entry) => entry === reason) ?? "activation"
-}
-
-/** How much of the budget a prompt has earned, per form. */
-function fillRatioOf(
-  account: { full: number; brief: number; nudge: number },
-  lengths: { full: number; brief: number; nudge: number },
-): InjectionFillRatio {
-  const ratio = (earned: number, length: number): number => (length > 0 ? earned / length : 0)
-  return {
-    full: ratio(account.full, lengths.full),
-    brief: ratio(account.brief, lengths.brief),
-    nudge: ratio(account.nudge, lengths.nudge),
-  }
 }

@@ -30,8 +30,7 @@ export function formatReminder(title: string, text: string): string {
 /**
  * The prompts of the general reminders.
  *
- * Every reminder is a prompt of its own: it has its three forms, its priority and its cadence, so
- * that the attention budget can share it with the other prompts of the session.
+ * Every reminder is a prompt of its own, with its three forms and its priority.
  */
 export function compileGeneralReminderPrompts(
   registry: TargetRegistry,
@@ -55,6 +54,5 @@ export function compileGeneralReminderPrompts(
     }),
     when: (ctx) => focusAllowsScope(ctx, `reminder:${reminder.id}`),
     priority: reminder.priority ?? opts?.priority ?? REMINDER_PRIORITY,
-    cadence: { kind: "budgeted" },
   }))
 }

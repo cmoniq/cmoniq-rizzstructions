@@ -204,13 +204,34 @@ function terraformOrigins(text: string): string[] {
   return [...sections].map((section) => section[1] ?? "").sort()
 }
 
+/**
+ * Skills that are so long that the message of a prompt holds one of them and one terraform.
+ *
+ * The message has room for 7,500 bytes. Beside the body, it holds the marks and the title of the
+ * skill (380 bytes), the skill of every session (420 bytes) and one terraform (450 to 560 bytes).
+ */
+const WIDE_SKILLS = ["wide-1", "wide-2", "wide-3"]
+const WIDE_BODY = "x".repeat(5_900)
+
 /** A session of Claude Code on a service of its own: set its focus, send a prompt and read the message of the hook. */
 async function withClaudeCodeSession(
-  attention: TargetRegistry["attention"],
-  work: (focusOn: (...abilities: string[]) => Promise<unknown>, contextOf: (prompt: string) => Promise<string>) => Promise<void>,
+  work: (
+    focusOn: (...abilities: string[]) => Promise<unknown>,
+    contextOf: (prompt: string) => Promise<string>,
+    configDir: string,
+  ) => Promise<void>,
 ): Promise<void> {
   const fixture = writeFixture()
-  writeFileSync(join(fixture.configDir, "targets.json"), JSON.stringify({ ...REGISTRY, attention }))
+  const skills: Record<string, unknown> = { ...REGISTRY.skills }
+  for (const id of WIDE_SKILLS) {
+    skills[id] = { brief: `${id} in brief.`, nudge: `${id}.` }
+    mkdirSync(join(fixture.configDir, "general", "skills", id), { recursive: true })
+    writeFileSync(
+      join(fixture.configDir, "general", "skills", id, "SKILL.md"),
+      `---\nname: ${id}\ndescription: a long skill\n---\n${WIDE_BODY}`,
+    )
+  }
+  writeFileSync(join(fixture.configDir, "targets.json"), JSON.stringify({ ...REGISTRY, skills }))
   writeFileSync(
     join(fixture.configDir, "cmoniq-tools.json"),
     JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }),
@@ -228,6 +249,7 @@ async function withClaudeCodeSession(
         const payload = { hook_event_name: "UserPromptSubmit", session_id: "s1", prompt }
         return (await claudeCodeHook(fixture, payload, service.url)).output?.hookSpecificOutput?.additionalContext ?? ""
       },
+      fixture.configDir,
     )
   } finally {
     await service.close()
@@ -235,11 +257,24 @@ async function withClaudeCodeSession(
   }
 }
 
-/** A byte limit that holds no instruction and no second terraform. */
-const TIGHT_LIMIT = { promptBytes: 100 }
+/** The focus that makes every message full. */
+const WIDE_FOCUS = WIDE_SKILLS.map((id) => `skill:${id}`)
+
+test("a skill that changes while the session runs comes in full again", () =>
+  withClaudeCodeSession(async (_focusOn, contextOf, configDir) => {
+    assert.match(await contextOf("fix the landing page"), /The body of always-skill/)
+    assert.doesNotMatch(await contextOf("and the header"), /always-skill/)
+
+    writeFileSync(
+      join(configDir, "general", "skills", "always-skill", "SKILL.md"),
+      "---\nname: always-skill\ndescription: the skill of every session\n---\nThe new body",
+    )
+    assert.match(await contextOf("and the footer"), /SKILL: always-skill \(full\)\nThe new body/)
+    assert.doesNotMatch(await contextOf("and the menu"), /always-skill/)
+  }))
 
 test("every rizz that leaves with the focus speaks one terraform in Claude Code", () =>
-  withClaudeCodeSession({}, async (focusOn, contextOf) => {
+  withClaudeCodeSession(async (focusOn, contextOf) => {
     await focusOn("domain:web-design")
     assert.deepEqual(terraformOrigins(await contextOf("fix the landing page")), [])
 
@@ -252,11 +287,11 @@ test("every rizz that leaves with the focus speaks one terraform in Claude Code"
   }))
 
 test("a terraform the message has no room for is spoken with a later message, and only once", () =>
-  withClaudeCodeSession(TIGHT_LIMIT, async (focusOn, contextOf) => {
+  withClaudeCodeSession(async (focusOn, contextOf) => {
     await focusOn("domain:web-design")
     await contextOf("fix the landing page")
 
-    await focusOn("skill:always-skill")
+    await focusOn("skill:always-skill", ...WIDE_FOCUS)
     const spoken: string[][] = []
     for (const prompt of ["check the schema", "check the index", "check the query"]) {
       spoken.push(terraformOrigins(await contextOf(prompt)))
@@ -266,15 +301,15 @@ test("a terraform the message has no room for is spoken with a later message, an
   }))
 
 test("a terraform that waits is dropped when its rizz comes back", () =>
-  withClaudeCodeSession(TIGHT_LIMIT, async (focusOn, contextOf) => {
+  withClaudeCodeSession(async (focusOn, contextOf) => {
     await focusOn("domain:web-design")
     await contextOf("fix the landing page")
 
-    await focusOn("skill:always-skill")
+    await focusOn("skill:always-skill", ...WIDE_FOCUS)
     assert.equal(terraformOrigins(await contextOf("check the schema")).length, 1)
 
     // Spoken now, the terraform would take out the sections of a rizz that belongs again.
-    await focusOn("domain:web-design", "skill:always-skill")
+    await focusOn("domain:web-design", "skill:always-skill", ...WIDE_FOCUS)
     for (const prompt of ["back to the landing page", "and the header"]) {
       assert.deepEqual(terraformOrigins(await contextOf(prompt)), [])
     }

@@ -5,9 +5,7 @@ import { openRequestTexts } from "../core/open-requests.js"
 import { ContractStore, restoreContract } from "./contract-store.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
 import { SessionMemory } from "./session-memory.js"
-import { EMPTY_SCHEDULE_STATE, observeSkillStep } from "../skills/scheduler.js"
-import { stepSessionSkills } from "../skills/session.js"
-import { triggeredSkillIds } from "../skills/triggers.js"
+import { NO_SKILLS, stepSkills } from "../skills/held-skills.js"
 import { wrongHintsOf } from "../targets/match-hints.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
@@ -60,7 +58,7 @@ export interface ServiceSessionsOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
-/** Moments that advance the attention-budget clock for skills (`pre-tool` never double-steps). */
+/** The moments that can bring a skill: before a tool call, nothing is handed over. */
 const SKILL_STEP_MOMENTS = new Set<ServiceMoment>(["prompt", "post-tool", "compaction"])
 
 /**
@@ -299,24 +297,16 @@ export class ServiceSessions {
     const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, {
       published: scope, joined, recentPaths, focus, calledManuals, requests: openRequestTexts(contractState),
     })
-    const { budget, work } = resolved
-    engine.setBudget(budget)
 
     const before = engine.getTrace(key).length
     const payload = instructionPayload(facts)
     const due = await registryDeliveries(engine, key, effectiveRequest, payload)
 
     if (observeOnly) {
-      const isCompaction = request.moments.includes("compaction")
-      const isStep = request.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment))
-      if (isCompaction) this.memory.pendingCompaction.add(key)
-      if (isCompaction || isStep) {
-        const current = this.memory.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE
-        this.memory.skillStates.set(key, observeSkillStep(current, { step: isStep && !isCompaction, compacted: isCompaction }))
-      }
+      if (request.moments.includes("compaction")) this.memory.pendingCompaction.add(key)
       this.memory.keep(engine, key)
       outcomes.end({ engine, key, groups: due.groups, extra: [], identified })
-      return { ok: true, deliveries: [], missing: [], withdrawals: [], deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
+      return { ok: true, deliveries: [], missing: [], withdrawals: [] }
     }
 
     const withdrawals: ServiceWithdrawal[] = [...due.withdrawals]
@@ -332,14 +322,12 @@ export class ServiceSessions {
     let skillDeliveries: ServiceDelivery[] = []
     let skillReasons: Map<string, string> | undefined
     if (shouldStepSkills) {
-      const skills = deleted ? [] : resolved.skills
-      const stepped = stepSessionSkills(this.memory.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
-        skills,
-        triggered: triggeredSkillIds(skills, work),
+      const stepped = stepSkills(this.memory.heldSkills.get(key) ?? NO_SKILLS, {
+        skills: deleted ? [] : resolved.skills,
         compacted: effectiveRequest.moments.includes("compaction"),
       })
-      this.memory.skillStates.set(key, stepped.state)
-      const formattedSkills = formatSkillStepDeliveries(stepped.step, skills)
+      this.memory.heldSkills.set(key, stepped.held)
+      const formattedSkills = formatSkillStepDeliveries(stepped)
       withdrawals.push(...formattedSkills.withdrawals)
       skillDeliveries = formattedSkills.deliveries
       skillReasons = formattedSkills.reasons
@@ -375,6 +363,6 @@ export class ServiceSessions {
       this.memory.keep(engine, key)
     }
 
-    return { ok: true, deliveries: sortDeliveries(deliveries), missing, withdrawals, deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
+    return { ok: true, deliveries: sortDeliveries(deliveries), missing, withdrawals }
   }
 }

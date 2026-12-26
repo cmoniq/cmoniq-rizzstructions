@@ -1,8 +1,7 @@
-import { isWorkingText } from "../core/cadence.js"
 import { contextSectionText } from "../core/context-sections.js"
 import { terraformSection } from "../core/terraform.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
-import type { DeliverySink } from "../core/types.js"
+import type { DeliveredInstruction, DeliverySink } from "../core/types.js"
 import { activeIdsOf, reasonsOf } from "./history-record.js"
 import { MOMENT_EVENTS } from "./moments.js"
 import type { ServiceDelivery, ServiceEventRequest, ServiceMoment, ServiceWithdrawal } from "./protocol.js"
@@ -14,6 +13,16 @@ import type { ServiceDelivery, ServiceEventRequest, ServiceMoment, ServiceWithdr
  * adapter of the program writes it where the program reads it.
  */
 const TRANSCRIPT_SINK: DeliverySink = { pushTranscript: () => {} }
+
+/**
+ * The origin of the section of a prompt.
+ *
+ * A later section takes the place of an earlier one with the same origin. A nudge form is no
+ * replacement for the full form that the context holds, so it names itself.
+ */
+function originOf({ ruleId, form }: Pick<DeliveredInstruction, "ruleId" | "form">): string {
+  return form === "nudge" ? `${ruleId}:nudge` : ruleId
+}
 
 /** What one moment of a session produced. */
 export interface RegistryDeliveryGroup {
@@ -73,20 +82,17 @@ export async function registryDeliveries(
         // The engine does not carry the priority of a rule in its answer: the rules of the
         // session do.
         const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
-        const isNewToContext = instruction.reason === "activation" || instruction.reason === "compaction"
-        const isText = isWorkingText({ id: instruction.ruleId, ability: rule?.ability })
-        const arrives = isText && instruction.form === "full" && isNewToContext
         const delivery: ServiceDelivery = {
           id: instruction.ruleId,
           owner: instruction.owner,
           label: instruction.label,
           form: instruction.form,
-          shorter: instruction.shorter,
           text:
             instruction.form === "withdrawal"
               ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
-              : contextSectionText(instruction.ruleId, instruction.label.toUpperCase(), instruction.text),
-          ...(arrives ? { arrives } : {}),
+              : contextSectionText(originOf(instruction), instruction.label.toUpperCase(), instruction.text),
+          ...(instruction.brief ? { brief: instruction.brief } : {}),
+          ...(rule?.source ? { source: rule.source } : {}),
           ...(rule?.priority ? { priority: rule.priority } : {}),
           ...(rule?.scope ? { scope: rule.scope } : {}),
         }

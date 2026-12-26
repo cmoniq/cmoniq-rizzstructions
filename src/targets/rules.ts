@@ -71,6 +71,11 @@ function renderScopeForms(configDir: string, text: ScopeText, ruleId: string) {
   return { forms: { ...forms, full: `${forms.full.trimEnd()}\n\n${list}`, brief: `${forms.brief} ${names}` } }
 }
 
+/** The file that holds the rules of a scope, when it has one. */
+function ruleSource(configDir: string, { rules }: ScopeText): { readonly source?: string } {
+  return rules ? { source: join(configDir, rules) } : {}
+}
+
 /**
  * Compile project handbook, usage manual, and craft domain rule files into prompts.
  *
@@ -102,8 +107,8 @@ export function compileRulePrompts(
         purpose: "The rules of the project the session works on.",
         on: ["prompt", "tool.after", "compaction"],
         priority: RULE_PRIORITY,
-        cadence: { kind: "budgeted" },
         until: "scope-end",
+        ...ruleSource(configDir, develop),
         render: () => renderScopeForms(configDir, develop, ruleId),
         when: (ctx) => scopesOfSession(ctx).handbooks.includes(targetId),
       })
@@ -119,8 +124,8 @@ export function compileRulePrompts(
         purpose: "The manual of the project the session uses.",
         on: ["prompt", "tool.after", "compaction"],
         priority: RULE_PRIORITY,
-        cadence: { kind: "budgeted" },
         until: "scope-end",
+        ...ruleSource(configDir, use),
         render: () => renderScopeForms(configDir, use, ruleId),
         when: (ctx) => scopesOfSession(ctx).useTargets.includes(targetId),
       })
@@ -141,8 +146,8 @@ export function compileRulePrompts(
       purpose: "The craft of the domain the session works in.",
       on: ["prompt", "tool.after", "compaction"],
       priority: RULE_PRIORITY,
-      cadence: { kind: "budgeted" },
       until: "scope-end",
+      ...ruleSource(configDir, text),
       render: () => renderScopeForms(configDir, text, ruleId),
       when: (ctx) => scopesOfSession(ctx).domains.includes(domainId),
     })

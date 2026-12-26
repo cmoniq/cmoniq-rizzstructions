@@ -1,15 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import type { ServiceEventAnswer, TargetRegistry, TargetSessionSnapshot } from "../src/index.js"
-import {
-  broughtIn,
-  forms,
-  rulesOf,
-  runSession,
-  type FocusedSession,
-  type PublishedContract,
-  type TestPlaybook,
-} from "./focused-session.js"
+import type { ServiceEventAnswer } from "../src/index.js"
+import { broughtIn, forms, type FocusedSession, type PublishedContract } from "./focused-session.js"
+import { AT_WORK, BEFORE_READING, REGISTRY, SCOPES, ask, inSession, runTests } from "./invoice-session.js"
 
 /**
  * A restart of the service changes nothing for a session (SRQ-RIZ-012).
@@ -18,78 +11,6 @@ import {
  * must not say them once more. What the context lost, by a compaction, or never held, because
  * the text changed, comes in full.
  */
-
-const REGISTRY: TargetRegistry = {
-  general: {
-    description: "The rules that hold everywhere.",
-    skills: ["plan-work"],
-    reminders: [{ id: "stay-calm", title: "Stay calm", forms: forms("Stay calm") }],
-  },
-  skills: {
-    "plan-work": { brief: "Plan-work brief.", nudge: "Plan-work nudge.", triggers: [{ promptMatches: "invoice" }] },
-    "web-craft": { brief: "Web-craft brief.", nudge: "Web-craft nudge." },
-  },
-  targets: {
-    shop: { description: "The shop that is worked on.", scopes: { develop: { ...rulesOf("targets/shop"), skills: [] } } },
-  },
-  domains: {
-    "web-design": {
-      description: "The craft of a web interface.",
-      ...rulesOf("domains/web-design"),
-      skills: ["web-craft"],
-      conditionalInstructions: [
-        {
-          id: "read-the-failure",
-          label: "Read the failure",
-          on: ["tool.after"],
-          forms: forms("Read the failure"),
-          trigger: { when: { commandMatches: "npm test" }, followUpAction: "Read the first failure." },
-        },
-      ],
-    },
-  },
-}
-
-const PLAYBOOK: TestPlaybook = {
-  registry: REGISTRY,
-  ruleFolders: ["targets/shop", "domains/web-design"],
-  skillFolders: { "plan-work": "general", "web-craft": "domains/web-design" },
-  hasRattorney: true,
-}
-
-/** The work of the session selected the project handbook and the craft domain. */
-const SCOPES: TargetSessionSnapshot = {
-  handbooks: ["shop"],
-  derived: true,
-  unmatched: false,
-  skills: [],
-  lastPrompt: "Add the invoice page.",
-  useTargets: [],
-  activeDomains: [{ id: "web-design", source: "project", skills: ["web-craft"] }],
-}
-
-/** The agent recorded its reading and works on the request. */
-const AT_WORK: PublishedContract = {
-  phase: "working",
-  isChatOnly: false,
-  requests: [],
-  activeRequests: [{ meaning: "Add the invoice page", expectedResult: "the page shows an invoice", phase: "working" }],
-  settled: [],
-  paths: ["shop/invoice.ts"],
-}
-
-/** The agent has not recorded its reading of the message yet. */
-const BEFORE_READING: PublishedContract = { phase: "reading", isChatOnly: false, requests: [], activeRequests: [], settled: [], paths: [] }
-
-/** A session that works on the invoice page of the shop. */
-const inSession = (run: (session: FocusedSession) => Promise<void>, contract = AT_WORK) =>
-  runSession(PLAYBOOK, SCOPES, async (session) => {
-    await session.publishContract(contract)
-    await run(session)
-  })
-
-const ask = (session: FocusedSession, prompt: string) => session.at("prompt", { prompt, cwd: "/work" })
-const runTests = (session: FocusedSession) => session.at("post-tool", { tool: "bash", command: "npm test", output: "1 failed" })
 
 /** A piece of work with a compaction in it, step by step. */
 const WORK: readonly ((session: FocusedSession) => Promise<ServiceEventAnswer>)[] = [

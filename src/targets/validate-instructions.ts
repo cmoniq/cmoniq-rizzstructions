@@ -7,7 +7,7 @@ import { PROMPT_CONDITIONS, refusalOfWindow } from "../core/prompt-conditions.js
 import { validatePromptForms } from "../core/prompt.js"
 import type { TargetSpec } from "./types.js"
 
-/** The priorities a prompt may carry: the names the attention budget knows. */
+/** The priorities a prompt may carry. */
 export const VALID_PRIORITIES = new Set(["critical", "high", "normal", "low"])
 
 /** Canonical built-in instruction events spoken by the rizzstructions engine. */
@@ -116,9 +116,6 @@ export function validateInstructions(
     if (eventError) return eventError
     if (instruction.priority !== undefined && !VALID_PRIORITIES.has(instruction.priority)) {
       return `Invalid priority "${instruction.priority}" on conditional instruction "${ownerLabel}".`
-    }
-    if (instruction.cadence?.kind === "every-n" && !(Number(instruction.cadence.n) > 0)) {
-      return `The every-n cadence of conditional instruction "${ownerLabel}" needs an interval above zero.`
     }
     if (instruction.trigger !== undefined) {
       const triggerError = validateInstructionTrigger(instruction.trigger, ownerLabel)

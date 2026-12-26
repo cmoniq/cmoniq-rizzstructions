@@ -30,10 +30,10 @@
 
 ---
 
-**rizzstructions** (`@cmoniq/cmoniq-rizzstructions`) delivers conditional, event-driven reminders, project handbooks, craft domains, and skills across OpenCode, Claude Code, Codex, and Antigravity. Instead of dumping every rule into one static prompt, it matches the active repository, edited paths, hosts, and keywords deterministically and paces every instruction across `full`, `brief`, and `nudge` forms.
+**rizzstructions** (`@cmoniq/cmoniq-rizzstructions`) delivers conditional, event-driven reminders, project handbooks, craft domains, and skills across OpenCode, Claude Code, Codex, and Antigravity. Instead of dumping every rule into one static prompt, it matches the active repository, edited paths, hosts, and keywords deterministically and delivers every instruction in full when its situation begins, then stays silent while the context of the agent holds it.
 
 <!-- generated: public-kit.readme-glance -->
-- **Why** — Right rule at the right moment · 3-form pacing (`full` / `brief` / `nudge`) · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
+- **Why** — Right rule at the right moment · In full once, then silent · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
 - **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound · <img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" /> quotapus → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-rizzstructions` then `rizzstructions packs` → [Get Started](#get-started)
 - **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions onboard [dir]` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
@@ -48,19 +48,19 @@
 WITHOUT rizzstructions — static AGENTS.md either stays tiny or bloats every turn:
   all project rules + all skills pasted upfront -> context burned on irrelevant instructions
 
-WITH rizzstructions — deterministic routing + attention-budgeted pacing:
+WITH rizzstructions — deterministic routing + one full delivery per context:
   1. match       Layer 0 focus -> Layer 1 repo/path/host/keyword signals (<1 ms, zero LLM)
   2. window      opens conditional instructions on trigger, closes cleanly at turn-end or until-condition
-  3. pace        delivers full on activation/compaction, then brief or nudge inside the attention budget
+  3. deliver     brings the full text once, again after a compaction, and stays silent while the context holds it
   4. govern      compiles sibling rizzplays & selectively adopts native skills without touching IDE settings
 ```
 
-<p align="center"><sub><em>Event-driven instruction routing, 3-form pacing, and additive multi-IDE delivery.</em></sub></p>
+<p align="center"><sub><em>Event-driven instruction routing, one full text per context, and additive multi-IDE delivery.</em></sub></p>
 
 ## Why rizzstructions
 
 - **Right rule at the right moment** — routes project handbooks (`develop` and `use` scopes), craft domains, and triggered skills deterministically in under 1 ms with zero LLM calls on Layer 0/1.
-- **3-form pacing (`full` / `brief` / `nudge`)** — delivers the full text on activation, trigger match, or compaction, then steps down to `brief` or `nudge` under `budgeted` or `every-n` cadences.
+- **In full once, then silent** — delivers the full text when its situation begins and again after a compaction. While the context holds the text, only a conditional instruction whose trigger matches again speaks: as a one-line `nudge`, at most once per message of the developer.
 - **Zero-friction multi-IDE coexistence** — installs additive plugin slots for OpenCode, Claude Code, Codex, and Antigravity without modifying `opencode.json`, `~/.claude/settings.json`, or user-authored native skills.
 - **Selective `adopt` and Playbook Studio** — adopt any native `SKILL.md` or Cmoniq tool `rizzplay` into your playbook (`unadopt` restores standalone skills), validate via CLI, or inspect live context mix in `rizzstructions ui`.
 
@@ -163,7 +163,7 @@ rizzstructions doctor --json                   # 4. Verify playbook, registry, p
 | Document | What's Inside |
 | :--- | :--- |
 | **[Quickstart Guide](docs/quickstart.md)** | 5-minute install, copy-paste agent setup prompt, starter packs, target routing, and Studio UI |
-| **[Technical Reference](docs/reference.md)** | Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, target identification, rizzplays, and focus profiles |
+| **[Technical Reference](docs/reference.md)** | Complete CLI commands and flags, 3-form prompt model, delivery rules, activation windows, target identification, rizzplays, and focus profiles |
 | **[`llms.txt`](llms.txt)** | Compact machine-friendly entry point for coding agents |
 
 ## License

@@ -98,7 +98,7 @@ export type ServiceMoment =
 export interface ServiceEventRequest extends ServiceSession {
   /** The moments that happened. */
   readonly moments: readonly ServiceMoment[]
-  /** When true, the IDE cannot carry `say` on this event: update trackers/state without emitting or spending budget. */
+  /** When true, the IDE cannot carry `say` on this event: update trackers/state without emitting. */
   readonly observeOnly?: boolean
   /** The PID of the IDE process that owns this session and its MCP servers, when known. */
   readonly idePid?: number
@@ -160,9 +160,8 @@ export interface ServiceDelivery {
   readonly label: string
   /** The form of the prompt that is delivered (full, brief, nudge, withdrawal). */
   readonly form?: PromptDeliveryForm
-  readonly shorter?: { readonly brief: string; readonly nudge: string }
-  /** The full text of a scope or of a skill that was just brought into the session. */
-  readonly arrives?: boolean
+  /** The brief form, for a text that no message can hold. */
+  readonly brief?: string
   /** The file that holds the full form, for a text that no message can hold. */
   readonly source?: string
   /** The text of the instruction. */
@@ -182,12 +181,12 @@ export interface ServiceDelivery {
  * reported a failure as the state of its namespace, the program cannot carry the delivery out,
  * the program cannot take an instruction back (the transcript of Claude Code keeps what was
  * said), the machine has no model to ask (the identification of the work stayed open), the
- * instruction was refused because it lacks a form or names an unknown condition, or a hint of the
- * playbook was refused, so that what it should select may be missing.
+ * instruction was refused because it lacks a form or names an unknown condition, a hint of the
+ * playbook was refused, so that what it should select may be missing, or the brief form of the
+ * instruction is longer than a message.
  * A missing instruction is never found by comparing the deliveries with a list.
  */
 export type MissingReason =
-  | "delivery-budget"
   | "service-unreachable"
   | "published-error"
   | "transcript-unavailable"
@@ -195,6 +194,7 @@ export type MissingReason =
   | "model-unavailable"
   | "text-refused"
   | "hint-refused"
+  | "too-long"
 
 /** One instruction that did not reach the agent, and why. */
 export interface ServiceMissing {
@@ -249,8 +249,6 @@ export interface ServiceEventAnswer {
   readonly missing: readonly ServiceMissing[]
   /** The skills that stopped belonging to the session. */
   readonly withdrawals: readonly ServiceWithdrawal[]
-  /** Optional per-hook byte limits configured in the registry's `attention` settings. */
-  readonly deliveryBudget?: { readonly promptBytes: number; readonly toolBytes: number }
 }
 
 /** The answer of the service when the request itself is wrong. */

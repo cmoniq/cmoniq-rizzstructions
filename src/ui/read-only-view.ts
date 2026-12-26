@@ -162,7 +162,6 @@ function cardHead(title: string, id: string, marks: readonly string[]): string {
 /** A conditional instruction, as plain text. */
 function instructionCard(spec: TargetInstructionSpec): string {
   const on = Array.isArray(spec.on) ? spec.on : [spec.on]
-  const cadence = spec.cadence?.kind === "every-n" ? "every " + spec.cadence.n : spec.cadence?.kind
   const marks = spec.enabled === false ? ["disabled"] : []
   return (
     '<div class="card ro-card">' +
@@ -170,7 +169,6 @@ function instructionCard(spec: TargetInstructionSpec): string {
     textRow("Purpose", spec.purpose) +
     listRow("Speaks on", on) +
     textRow("Priority", spec.priority) +
-    textRow("Cadence", cadence) +
     textRow("When", triggerConditionsText(spec.trigger)) +
     textRow("Then", spec.trigger?.followUpAction) +
     textRow("Until", untilText(spec.until)) +

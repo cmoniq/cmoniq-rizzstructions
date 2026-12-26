@@ -117,7 +117,7 @@ export class SessionStore {
         state: new Map(snap.state),
         notes: new Map(snap.notes.map(([name, list]) => [name, [...list]])),
         // An older build may have written the snapshot: a field it did not know starts fresh.
-        rules: new Map(snap.rules.map(([id, led]) => [id, { ...freshLedger(), ...led, recalled: true }])),
+        rules: new Map(snap.rules.map(([id, led]) => [id, { ...freshLedger(), ...led }])),
       })
     }
   }

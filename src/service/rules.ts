@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { isPlainObject } from "@cmoniq/cmoniq-config"
 import { createAccountabilityInstructions } from "../conditional-instructions/accountability.js"
 import { createChainPropagationInstructions } from "../conditional-instructions/chain-propagation.js"
@@ -8,7 +9,6 @@ import { createRequirementIdentificationInstruction } from "../conditional-instr
 import { createResponseOpeningInstruction } from "../conditional-instructions/response-opening.js"
 import { createQuotaAdviceInstruction } from "../conditional-instructions/quota-advice.js"
 import { createStaleMcpServerInstruction } from "../conditional-instructions/stale-mcp-server.js"
-import { normalizeAttentionBudget } from "../core/budget.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import { refreshRizzplays } from "../rizzplays/refresh.js"
 import { toolPromptsByOwner } from "../rizzplays/tool-prompts.js"
@@ -59,17 +59,22 @@ export async function compileServiceRules(
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), ...instructions])
   }
 
+  // The rules of a scope have a file of their own; every other text of the playbook is in its registry.
+  const source = join(configDir, "targets.json")
+  const ofPlaybook = (instructions: readonly ConditionalInstruction[]) =>
+    instructions.map((instruction) => ({ source, ...instruction }))
+
   if (registry) {
-    add("project-handbooks", [
+    add("project-handbooks", ofPlaybook([
       ...compileTargetInstructions(registry, "project-handbooks", machineEnv),
       ...compileRulePrompts(registry, configDir, "project-handbooks", machineEnv),
-    ])
+    ]))
   }
 
   // The general reminders come from the registry, and the instruction of the compaction does
   // not: a session that has no registry still has a context to preserve.
   add("rizzstructions", [
-    ...(registry ? compileGeneralReminderPrompts(registry, { owner: "rizzstructions" }) : []),
+    ...(registry ? ofPlaybook(compileGeneralReminderPrompts(registry, { owner: "rizzstructions" })) : []),
     createCompactionPreservationInstruction({ owner: "rizzstructions" }),
     createStaleMcpServerInstruction({ owner: "rizzstructions" }),
   ])
@@ -98,7 +103,7 @@ export async function compileServiceRules(
       ...(requestsOn
         ? createAccountabilityInstructions({
             owner: "request-contract",
-            heartbeatInterval: normalizeAttentionBudget(registry?.attention).heartbeatInterval,
+            heartbeatInterval: registry?.attention?.heartbeatInterval,
           })
         : []),
     ])

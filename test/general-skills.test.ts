@@ -89,8 +89,7 @@ let generalTurn = 0
 /**
  * Say something in a session and let the model call happen.
  *
- * The returned array is the context of that model call: the forms the attention budget
- * paced are in it.
+ * The returned array is what the context of that model call got.
  */
 async function say(h: Harness, sessionID: string, text: string): Promise<string[]> {
   const before = h.transcript.length
@@ -116,13 +115,12 @@ test("a skill of the general layer joins the session when its trigger answers to
     const context = await say(h, "s1", "explore the new domain")
     assert.match(context.join("\n"), /The body of explore-and-archive/)
 
-    // The skill stays joined in the session even when the work changes (never withdrawn, and
-    // refreshes with a paced nudge after the append-only minSteps interval).
-    const after = await say(h, "s1", "now write the summary")
-    assert.doesNotMatch(after.join("\n"), /\[terraform\]/)
-    let refreshed = ""
-    for (let i = 0; i < 20; i++) refreshed += (await say(h, "s1", `keep writing section ${i}`)).join("\n")
-    assert.match(refreshed, /SKILL: explore-and-archive \(nudge\)/)
+    // The skill stays in the session when the work changes: nothing takes it out, and the context
+    // still holds it, so nothing brings it again.
+    for (let i = 0; i < 20; i++) {
+      const later = await say(h, "s1", `now write section ${i} of the summary`)
+      assert.doesNotMatch(later.join("\n"), /explore-and-archive/)
+    }
   } finally {
     await h.stop()
     await h.service.close()

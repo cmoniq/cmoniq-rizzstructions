@@ -19,9 +19,7 @@ export interface SessionState {
   told: string[]
   /** The terraforms that no message had room for yet: they go along with a later one. */
   waiting: Pick<ServiceDelivery, "id" | "text">[]
-  /** The rules and skills that the context got since the last compaction. */
-  arrived: string[]
-  /** The rules and skills that no message had room for yet, the oldest first. */
+  /** The prompts that no message had room for yet, the oldest first. */
   arriving: ServiceDelivery[]
   /** Whether the service was down at the last compaction and has not heard of it yet. */
   missedCompaction: boolean
@@ -38,7 +36,7 @@ function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): stri
 }
 
 function emptyState(): SessionState {
-  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [], arrived: [], arriving: [], missedCompaction: false }
+  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [], arriving: [], missedCompaction: false }
 }
 
 /** The state of a session — an empty one when nothing is known about it. */
@@ -58,9 +56,6 @@ export function readSessionState(ide: string, sessionId: string, env: NodeJS.Pro
         : [],
       waiting: Array.isArray(parsed.waiting)
         ? parsed.waiting.filter((entry) => typeof entry?.id === "string" && typeof entry?.text === "string")
-        : [],
-      arrived: Array.isArray(parsed.arrived)
-        ? parsed.arrived.filter((key): key is string => typeof key === "string")
         : [],
       arriving: Array.isArray(parsed.arriving)
         ? parsed.arriving.filter((entry) => typeof entry?.id === "string" && typeof entry?.text === "string")

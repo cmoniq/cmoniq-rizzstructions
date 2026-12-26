@@ -23,7 +23,7 @@ function recordOf(seq: number, deliveryId: string, promptId: string): Record<str
     step: seq,
     moment: "prompt",
     scopes: SCOPES,
-    activePrompts: [{ id: promptId, scope: "", priority: "normal", cadence: "", windowState: "scope" }],
+    activePrompts: [{ id: promptId, scope: "", priority: "normal", windowState: "scope" }],
     transitions: [],
     deliveries: [{ id: deliveryId, scope: "", form: "full", reason: "trigger", tokens: 10, text: "the rule" }],
   }

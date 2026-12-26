@@ -24,7 +24,7 @@ export function toolPromptsByOwner(
     if (file === undefined) continue
     const stored = readStoredRizzplay(file)
     if (stored === undefined) continue
-    const prompts = compileRizzplayPrompts(stored.rizzplay, tool.name)
+    const prompts = compileRizzplayPrompts(stored.rizzplay, tool.name).map((prompt) => ({ ...prompt, source: file }))
     if (prompts.length === 0) continue
     byOwner.set(tool.name, prompts)
   }

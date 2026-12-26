@@ -5,9 +5,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { OpenCodeProgramContext } from "@cmoniq/cmoniq-ide-adapter"
 import {
-  DEFAULT_ATTENTION_BUDGET,
   RizzstructionsEngine,
-  ZERO_MIN_STEPS,
   compileGeneralReminderPrompts,
   createProjectHandbooks,
   type TargetRegistry,
@@ -238,7 +236,7 @@ test("Fault 1: the skills of the assigned project handbook are pushed into the c
 })
 
 test("Fault 2a: a rewritten general reminder speaks with its new wording, and restored sessions reload rules", async () => {
-  const engine = new RizzstructionsEngine({ budget: { ...DEFAULT_ATTENTION_BUDGET, minSteps: ZERO_MIN_STEPS } })
+  const engine = new RizzstructionsEngine()
   const spoken: string[] = []
   const sink = {
     pushTranscript: async (text: string) => void spoken.push(text),
@@ -262,9 +260,9 @@ test("Fault 2a: a rewritten general reminder speaks with its new wording, and re
   assert.equal(first.length, 1)
   assert.match(spoken.join(" "), /Old long text/)
 
-  // The same step speaks the reminder once more: the attention budget pays for it again.
+  // The context holds the reminder: the next step says nothing about it.
   const second = await engine.evaluate("s1", "prompt", {}, sink)
-  assert.equal(second.length, 1)
+  assert.equal(second.length, 0)
 
   // Updated targets.json replaces the rules -> the running session gets the new wording with
   // the next step.

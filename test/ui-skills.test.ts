@@ -241,7 +241,7 @@ test("the preview names a skill that waits for its situation, and does not count
   }
 })
 
-test("the preview names the skills that would load and how often each form would be injected", async () => {
+test("the preview names the skills that come with the first message, and the length of each", async () => {
   const dir = makeConfigDir()
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
   try {
@@ -253,8 +253,7 @@ test("the preview names the skills that would load and how often each form would
     assert.equal(res.status, 200)
     const preview = (await res.json()) as {
       handbooks: string[]
-      steps: number
-      skills: Array<{ id: string; cadence: Record<string, number>; count: Record<string, number> }>
+      skills: Array<{ id: string; tokens: number }>
     }
 
     // The example leads to the project handbook, and its skills would be loaded.
@@ -263,13 +262,8 @@ test("the preview names the skills that would load and how often each form would
       "follow-simons-conventions",
       "talk-to-marvin",
     ])
-    // Every skill says how often each of its three forms would be injected.
-    for (const skill of preview.skills) {
-      assert.equal(Object.keys(skill.cadence).sort().join(","), "brief,full,nudge")
-      assert.equal(Object.keys(skill.count).sort().join(","), "brief,full,nudge")
-      // The full skill of a skill comes at the start of the session.
-      assert.ok(skill.count.full >= 1)
-    }
+    // The length is the one of the full form, so that nobody pays for a long skill unseen.
+    for (const { id, tokens } of preview.skills) assert.ok(tokens > 0, `${id}: ${tokens} tokens`)
   } finally {
     await ui.close()
     rmSync(dir, { recursive: true, force: true })

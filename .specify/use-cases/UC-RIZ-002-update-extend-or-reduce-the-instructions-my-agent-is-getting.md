@@ -36,7 +36,7 @@ The developer can edit the registry in rizzstructions studio.
 ## Basic flow
 
 1. The developer opens rizzstructions studio and inspects the prompt matrix showing condition, follow-up action, until, and text for every entry.
-2. The developer adds, changes, or removes a prompt or scope and its settings (forms, priority, cadence, trigger, follow-up action, until).
+2. The developer adds, changes, or removes a prompt or scope and its settings (forms, priority, trigger, follow-up action, until).
 3. The developer tests an example in rizzstructions studio to see which scopes fit, why each project handbook joined, and which fitting project handbooks did not join.
 4. The developer saves the change.
 5. rizzstructions validates that every prompt defines all three forms (`full`, `brief`, and `nudge`) and replaces the registry as a whole.

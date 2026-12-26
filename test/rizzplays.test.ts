@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { runDoctor } from "../src/lifecycle/doctor.js"
 import { rizzplayStoreDir } from "../src/rizzplays/store.js"
+import { toolPromptsByOwner } from "../src/rizzplays/tool-prompts.js"
 import {
   machine,
   pushCalls,
@@ -114,6 +115,25 @@ test("a changed config file calls the push function of the tool once", async () 
     assert.deepEqual(statusOf(await refresh(env), "demo"), ["pushed"])
     assert.equal(pushCalls(dir, "demo"), 2, "the push function of the tool was not called for the changed config")
     assert.deepEqual(statusOf(await refresh(env), "demo"), ["fresh"])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("every prompt of a stored rizzplay names the file that holds its full form", async () => {
+  const { env, dir } = machine()
+  try {
+    const deck = join(dir, "decks", "demo")
+    writeDeck(deck, "demo")
+    writeRegistry(env, {
+      rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
+      demo: { rizzdeck: deck, governedBy: "rizzstructions", pushFunction: pushEntry(dir, "demo") },
+    })
+    await refresh(env)
+
+    const prompts = toolPromptsByOwner(env, "claude-code").get("demo") ?? []
+    assert.ok(prompts.length > 0)
+    for (const { source } of prompts) assert.equal(source, join(rizzplayStoreDir(env), "demo.json"))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

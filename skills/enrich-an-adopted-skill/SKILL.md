@@ -36,7 +36,7 @@ file of a third party rarely answers them.
 | :--- | :--- | :--- |
 | `brief` | What is this skill for? | `--brief` |
 | `nudge` | What does the agent do now? | `--nudge` |
-| `priority` | How much of the attention of the session does it claim? | `--priority` |
+| `priority` | How early does it come when a message has no room for every text? | `--priority` |
 | `triggers` | Under which work is it needed? | `--trigger` |
 
 - The **brief** is one sentence about the work, not about the file: "write the release notes of

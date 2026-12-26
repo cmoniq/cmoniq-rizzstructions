@@ -176,7 +176,7 @@ let pushTurn = 0
 /**
  * Say something in a session and let the model call happen.
  *
- * The returned array is the transcript of that call: the forms the budget paced are in it.
+ * The returned array is what the transcript got with that call.
  */
 async function say(h: Harness, sessionID: string, text: string): Promise<string[]> {
   const before = h.transcript.length

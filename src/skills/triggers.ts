@@ -66,24 +66,6 @@ export function matchesSkillTrigger(trigger: SkillTrigger, work: SkillWork): boo
   return true
 }
 
-/**
- * The skills of the session whose trigger answers to the moment of this step.
- *
- * An open request is no moment: it holds until the request is closed. It brings a skill into the
- * session, and it does not say the skill again at every step that follows.
- */
-export function triggeredSkillIds(
-  skills: readonly SessionSkill[],
-  work: SkillWork,
-): string[] {
-  const moment: SkillWork = { ...work, requests: [] }
-  const ids: string[] = []
-  for (const skill of skills) {
-    if (skill.triggers.some((trigger) => matchesSkillTrigger(trigger, moment))) ids.push(skill.id)
-  }
-  return ids
-}
-
 /** A pattern that does not compile never matches: a broken trigger must not fire. */
 function matchesPattern(pattern: string, text: string): boolean {
   try {

@@ -17,8 +17,6 @@ import { inspectProjectDirectory, type ProjectInspection } from "./inspect.js"
 
 const VALID_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i
 const ONBOARD_USAGE = "rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]"
-const DEFAULT_POST_EDIT_CADENCE_STEPS = 20
-
 /** Ready-to-customize playbook templates emitted by `rizzstructions onboard`. */
 export interface OnboardTemplates {
   readonly rulesRelPath: string
@@ -116,7 +114,6 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
         label: `Verify ${projectId} edits with focused tests`,
         on: "tool.after",
         priority: "normal",
-        cadence: { kind: "every-n", n: DEFAULT_POST_EDIT_CADENCE_STEPS },
         trigger: {
           when: {
             tools: ["Edit", "Write"],
@@ -194,7 +191,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
     "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
     "- Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, `\"compaction\"`, `\"turn.ended\"`, or `\"idle\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
-    `- Pace \`tool.after\` conditional instructions with \`priority: "normal"\`, \`until: "turn-end"\`, and \`cadence: { "kind": "every-n", "n": ${DEFAULT_POST_EDIT_CADENCE_STEPS} }\` (never \`until: "step-end"\` on broad edit triggers, which would re-fire on every consecutive edit).`,
+    "- Give `tool.after` conditional instructions `priority: \"normal\"` and `until: \"turn-end\"`: the first match brings the full form, and a later one the nudge form, at most once per message (never `until: \"step-end\"` on broad edit triggers).",
     "- Keep post-edit verification rules scoped to narrow single-file or single-package tests and single-file linters — never instruct agents to run whole-monorepo test suites, full `make lint`, or full site builds inside a single-task edit-verify loop.",
     "",
     "## 3. Exact Playbook Write Commands",

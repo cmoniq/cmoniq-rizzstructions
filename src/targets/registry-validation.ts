@@ -300,7 +300,7 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
   return undefined
 }
 
-/** Validate optional `attention` budget settings such as `heartbeatInterval`. */
+/** Validate the optional `attention` settings. */
 function validateAttentionSettings(attention: TargetRegistry["attention"]): string | undefined {
   if (attention === undefined) return undefined
   if (!attention || typeof attention !== "object" || Array.isArray(attention)) {

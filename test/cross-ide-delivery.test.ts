@@ -28,7 +28,7 @@ import {
  * capability-driven observeOnly + deferred compaction recovery (SRQ-RIZ-037, SRQ-RIZ-067, SRQ-AIA-003).
  */
 
-test("Claude Code 30-step single-prompt session paces skills/reminders and fires accountability + domain rules mid-turn", async () => {
+test("Claude Code 30-step single-prompt session brings skills/reminders once and fires accountability + domain rules mid-turn", async () => {
   const fx = await startCrossIdeFixture()
   const session = "cc-30"
   const { tool, uncarried } = createSpiedRizzTool(fx.configDir, fx.env)
@@ -103,24 +103,15 @@ test("Claude Code 30-step single-prompt session paces skills/reminders and fires
     assert.equal(sawPostEditMirror, true, "post-edit-mirror must fire mid-turn on PostToolUse")
     assert.equal(sawDriftHeartbeat, true, "drift-heartbeat must fire mid-turn after 12 tool calls")
     assert.equal(sawDomainRulesMidTurn, true, "newly matched domain rules must deliver mid-turn on PostToolUse")
-    assert.equal(sawMidTurnReminder, true, "general reminders must pace mid-turn on long autonomous turns")
-
-    assert.ok(skillForms.length >= 2 && skillForms.length <= 5, `expected 2..5 paced skill deliveries in 30 steps, got ${JSON.stringify(skillForms)}`)
-    assert.equal(skillForms.filter((entry) => entry.form === "full").length, 1, `short skill must not spam full in 30 steps: ${JSON.stringify(skillForms)}`)
-    assert.ok(skillForms.some((entry) => entry.form === "nudge"), `expected decayed nudge refresh: ${JSON.stringify(skillForms)}`)
-    assert.ok(skillForms.some((entry) => entry.form === "brief"), `expected decayed brief refresh: ${JSON.stringify(skillForms)}`)
-    for (let i = 1; i < skillForms.length; i++) {
-      assert.ok(
-        skillForms[i]!.step - skillForms[i - 1]!.step >= 10,
-        `no back-to-back skill bursts allowed: ${JSON.stringify(skillForms)}`,
-      )
-    }
+    // The context holds the reminder and the skill since the first message: no step brings them again.
+    assert.equal(sawMidTurnReminder, false, "a reminder must not come again while the context holds it")
+    assert.deepEqual(skillForms, [{ step: 1, form: "full" }])
   } finally {
     await fx.cleanup()
   }
 })
 
-test("OpenCode V2 paces long single-prompt turns and brings its skills back in full on compaction.after", async () => {
+test("OpenCode V2 stays silent about a skill in a long turn and brings it back in full on compaction.after", async () => {
   const fx = await startCrossIdeFixture()
   const session = "oc-25"
   const transcript: string[] = []
@@ -149,7 +140,7 @@ test("OpenCode V2 paces long single-prompt turns and brings its skills back in f
     })
     assert.match(first, /SKILL: preact-workflow \(full\)/)
 
-    let sawMidTurnNudge = false
+    let sawSkillAgain = false
     let sawMirror = false
     for (let step = 2; step <= 22; step++) {
       const path = step === 2 ? "/work/preact-app/src/diff/index.js" : `/work/preact-app/src/diff/f-${step}.js`
@@ -165,11 +156,11 @@ test("OpenCode V2 paces long single-prompt turns and brings its skills back in f
         payload: { sessionID: session, messageID: "m1", tool: "edit", input: { path }, result: { output: "ok" } },
       })
       if (/Accountability check — newly modified file/.test(afterTool)) sawMirror = true
-      if (/SKILL: preact-workflow \(nudge\)/.test(afterTool)) sawMidTurnNudge = true
+      if (/SKILL: preact-workflow/.test(afterTool)) sawSkillAgain = true
     }
     assert.equal(uncarried.length, 0)
     assert.equal(sawMirror, true, "OpenCode must deliver post-edit-mirror on tool.after")
-    assert.equal(sawMidTurnNudge, true, "OpenCode must deliver decayed skill nudge mid-turn")
+    assert.equal(sawSkillAgain, false, "a skill must not come again while the context holds it")
 
     const afterCompact = await run({
       kind: "session.compaction.ended",
@@ -337,7 +328,7 @@ test("offline observeOnly tool hooks stay silent and write no phantom state file
   }
 })
 
-test("Claude Code 5-item session staggers mid-turn refreshes so toolBytes never starves lower-priority skills", async () => {
+test("a long Claude Code turn brings every text once and none of them again", async () => {
   const fx = await startCrossIdeFixture()
   const session = "cc-stagger"
   const { tool } = createSpiedRizzTool(fx.configDir, fx.env)
@@ -347,7 +338,7 @@ test("Claude Code 5-item session staggers mid-turn refreshes so toolBytes never 
 
   try {
     await publishWorkingContract(fx, "claude-code", session, [])
-    // Activate handbook + testing-craft domain + general reminder + both skills on Step 1 simultaneously.
+    // The handbook, the domain, the general reminder and both skills start with the first message.
     const step1 = await run({
       session_id: session,
       cwd: "/work/preact-app",
@@ -357,8 +348,7 @@ test("Claude Code 5-item session staggers mid-turn refreshes so toolBytes never 
     })
     assert.match(step1, /SKILL: preact-workflow/)
 
-    const omittedSteps: Array<{ step: number; notice: string }> = []
-    let skillRefreshes = 0
+    const spoken = [step1]
     for (let step = 2; step <= 35; step++) {
       const out = await run({
         session_id: session,
@@ -369,13 +359,14 @@ test("Claude Code 5-item session staggers mid-turn refreshes so toolBytes never 
         tool_input: { file_path: `/work/preact-app/test/f-${step}.test.js` },
         tool_response: {},
       })
-      const omit = out.match(/Omitted \(instruction budget\):[^\n]+/)
-      if (omit) omittedSteps.push({ step, notice: omit[0]! })
-      if (/SKILL: preact-workflow \((brief|nudge)\)/.test(out)) skillRefreshes += 1
+      spoken.push(out)
     }
 
-    assert.deepEqual(omittedSteps, [], `staggered refreshes must not crowd toolBytes: ${JSON.stringify(omittedSteps)}`)
-    assert.ok(skillRefreshes >= 2, `expected >= 2 mid-turn preact-workflow refreshes without starvation, got ${skillRefreshes}`)
+    const turn = spoken.join("\n")
+    for (const text of ["# Preact Rules", "# Testing Craft Rules", "# Preact Workflow", "Reproduce the bug in a failing test", "Pause before edits"]) {
+      assert.equal(turn.split(text).length - 1, 1, `"${text}" must come exactly once`)
+    }
+    assert.doesNotMatch(turn, /(brief|nudge): |Verify each edit|Stay aligned/, "no shorter form follows a text that the context holds")
   } finally {
     await fx.cleanup()
   }

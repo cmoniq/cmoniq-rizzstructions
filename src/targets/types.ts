@@ -1,12 +1,11 @@
 import type {
-  PromptCadence,
   PromptForms,
   PromptPriority,
   PromptTrigger,
   PromptUntil,
 } from "../core/prompt.js"
 import type { InstructionEvent, InstructionSurface } from "../core/types.js"
-import type { AttentionBudgetSettings, SkillRegistryEntry } from "../skills/types.js"
+import type { SkillRegistryEntry } from "../skills/types.js"
 
 export type TargetColourToken = "info" | "error" | "warning" | "success" | "accent" | "base"
 
@@ -49,10 +48,8 @@ export interface TargetInstructionSpec {
   readonly enabled?: boolean
   /** The events the prompt speaks on. */
   readonly on: InstructionEvent | readonly InstructionEvent[]
-  /** The priority of the prompt; it drives the share of the attention budget and the cadence. */
+  /** The priority of the prompt: which prompt comes first when an event has no room for every one. */
   readonly priority?: PromptPriority
-  /** The cadence of the prompt while it is active. */
-  readonly cadence?: PromptCadence
   /** The activation window of the prompt: it starts inactive and waits for its condition. */
   readonly trigger?: TargetInstructionTrigger
   /** The end of the activation window of the prompt. */
@@ -172,28 +169,24 @@ export interface TargetScopesConfig {
 /**
  * A general reminder: an instruction that holds in every session.
  *
- * The reminder is a prompt like every other one: it has three forms, a priority and a cadence.
+ * The reminder is a prompt like every other one: it has three forms and a priority.
  * The old `long` text is the brief of the reminder, the old `short` text its nudge.
  */
 export interface GeneralReminderSpec {
   readonly id: string
   readonly title: string
   readonly enabled?: boolean
-  /** The priority of the reminder; it drives the share of the attention budget. */
+  /** The priority of the reminder. */
   readonly priority?: PromptPriority
   /** The three required forms of the reminder (full, brief, and nudge). */
   readonly forms: PromptForms
 }
 
 export interface TargetRegistry {
-  /**
-   * The attention budget of the skills: the tokens all skills of a session may take in a fixed
-   * number of steps, and the share of the credit that goes to each form of a skill.
-   *
-   * Every number is optional: a number the registry does not name keeps the default the code
-   * carries.
-   */
-  readonly attention?: AttentionBudgetSettings
+  readonly attention?: {
+    /** How many tool calls pass between two checkpoints on the active requests. */
+    readonly heartbeatInterval?: number
+  }
   /**
    * What the registry says about the skills: the priority of each of them, the conditions on
    * the work under which they are needed now, and the forms beside the body of the skill.

@@ -69,8 +69,8 @@ export function readSkillEntry(id: string, native: NativeSkill, args: readonly s
 /**
  * The priority of the skill: the flag, or the middle of the road.
  *
- * The flag is refused when it names no priority of a skill: a priority the budget does not
- * know would pace the skill against nothing.
+ * The flag is refused when it names no priority of a skill: an unknown one would silently rank like
+ * a normal skill.
  */
 function readPriority(
   args: readonly string[],

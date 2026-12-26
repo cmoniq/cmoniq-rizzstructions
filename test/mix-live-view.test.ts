@@ -133,7 +133,7 @@ test("the mix draws one circle per prompt, for all its forms", () => {
       { id: "skill:playwright-cli:full", scope: "handbook", form: "full", reason: "trigger", tokens: 100 },
     ]),
     recordOf(2, [
-      { id: "skill:playwright-cli:brief", scope: "handbook", form: "brief", reason: "every-n", tokens: 40 },
+      { id: "skill:playwright-cli:brief", scope: "handbook", form: "brief", reason: "trigger", tokens: 40 },
     ]),
     recordOf(3, [{ id: "reminder:precise", scope: "", form: "nudge", reason: "trigger", tokens: 5 }]),
   ])

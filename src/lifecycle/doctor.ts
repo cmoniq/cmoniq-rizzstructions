@@ -15,6 +15,7 @@ import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
 import { damagedPlaybook } from "./damaged-playbook.js"
+import { findRetiredSettings } from "./retired-settings.js"
 import { readRizzstructionsTelemetryStatus } from "./telemetry.js"
 import { TOOL_NAME } from "./tools-registration.js"
 
@@ -103,7 +104,9 @@ function checkPlaybook(configDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
       remediation: `rizzstructions validate --config ${configDir}`,
     }
   }
-  return { name: "playbook", ok: true, detail: `the playbook of ${configDir} is valid` }
+  const retired = findRetiredSettings(registry)
+  const hint = retired.length > 0 ? `; these settings change nothing any more and can go: ${retired.join(", ")}` : ""
+  return { name: "playbook", ok: true, detail: `the playbook of ${configDir} is valid${hint}` }
 }
 
 /** The check of the registry of the tools of the machine: the entry and the build it names. */

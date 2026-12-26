@@ -3,8 +3,7 @@
  *
  * A rizzplay holds the prompts of a tool: its skills, its reminders and its conditional
  * instructions. They reach the sessions as prompts of the engine, under the owner of the tool,
- * so that the scheduler, the attention budget, the triggers and the studio treat them like any
- * other prompt.
+ * so that the triggers, the windows and the studio treat them like any other prompt.
  */
 import type { Rizzplay, RizzplayPrompt, RizzplaySkill } from "@cmoniq/cmoniq-rizzler"
 import { refusalOfWindow } from "../core/prompt-conditions.js"
@@ -16,9 +15,6 @@ const DEFAULT_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction"]
 
 /** The events a skill with a trigger speaks on: the work of the session answers to them. */
 const TRIGGERED_EVENTS: readonly InstructionEvent[] = ["prompt", "compaction", "tool.before", "tool.after"]
-
-/** The cadence of a prompt that names none: the attention budget paces it. */
-const BUDGETED_CADENCE = { kind: "budgeted" } as const
 
 /**
  * The id of a prompt of a tool.
@@ -81,7 +77,6 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
     on: prompt.on ?? DEFAULT_EVENTS,
     ...formsIn({ trigger, until: prompt.until }, prompt.id, prompt.forms),
     priority: prompt.priority,
-    cadence: prompt.cadence ?? BUDGETED_CADENCE,
     ...(trigger !== undefined ? { trigger } : {}),
     ...(prompt.until !== undefined ? { until: prompt.until } : {}),
   }
@@ -115,7 +110,6 @@ function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction
     on: triggered ? TRIGGERED_EVENTS : DEFAULT_EVENTS,
     ...formsIn({ trigger }, skill.id, skill.forms),
     priority: skill.priority,
-    cadence: BUDGETED_CADENCE,
     ...(trigger ? { trigger } : {}),
   }
 }

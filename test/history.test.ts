@@ -283,7 +283,7 @@ test("the stream of the steps begins after the last event id of the reader", asy
   }
 })
 
-test("skill deliveries record their scheduler reason (activation vs budget) in history", async () => {
+test("the history says why a skill came: with its start or after a compaction", async () => {
   const configDir = mkdtempSync(join(tmpdir(), "rizz-history-skill-reason-"))
   const historyDir = makeHistoryDir()
   const skillDir = join(configDir, "general", "skills", "demo-skill")
@@ -293,7 +293,6 @@ test("skill deliveries record their scheduler reason (activation vs budget) in h
     "---\nname: demo-skill\ndescription: Demo skill\n---\nFull demo skill body.",
   )
   const registry: TargetRegistry = {
-    attention: { tokensPerWindow: 20000, windowSteps: 1, minSteps: { full: 0, brief: 0, nudge: 0 } },
     general: {
       alwaysSkills: ["demo-skill"],
       reminders: [],
@@ -311,18 +310,15 @@ test("skill deliveries record their scheduler reason (activation vs budget) in h
   try {
     await ask(service, { program: "opencode", session: "s-skill", moments: ["prompt"], configDir })
     await ask(service, { program: "opencode", session: "s-skill", moments: ["post-tool"], configDir })
+    await ask(service, { program: "opencode", session: "s-skill", moments: ["compaction"], configDir })
 
     const records = readFileSync(join(historyDir, "opencode__s-skill.jsonl"), "utf8")
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as InjectionStepRecord)
-    assert.equal(records.length, 2)
-    const firstSkill = records[0].deliveries.find((d) => d.id.startsWith("skill:demo-skill:"))
-    const secondSkill = records[1].deliveries.find((d) => d.id.startsWith("skill:demo-skill:"))
-    assert.ok(firstSkill, "first step delivers the skill on start")
-    assert.equal(firstSkill.reason, "activation")
-    assert.ok(secondSkill, "second step delivers the skill from budget")
-    assert.equal(secondSkill.reason, "budget")
+    const reasons = records.map(({ deliveries }) =>
+      deliveries.filter(({ id }) => id.startsWith("skill:demo-skill:")).map(({ form, reason }) => `${form}: ${reason}`))
+    assert.deepEqual(reasons, [["full: activation"], [], ["full: compaction"]])
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })

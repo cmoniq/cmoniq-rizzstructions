@@ -1,15 +1,17 @@
-import { DEFAULT_HEARTBEAT_INTERVAL } from "../core/budget.js"
 import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
 import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./response-opening.js"
 
 /** The state that names the files a session had changed before the service started again. */
 export const FILES_BEFORE_RESTART_NAMESPACE = "files-before-restart"
 
+/** How many tool calls pass between two checkpoints when the playbook names no number. */
+const DEFAULT_HEARTBEAT_INTERVAL = 12
+
 export interface AccountabilityOptions {
   readonly owner?: string
   readonly namespace?: string
   /** Tool-call interval between Drift Heartbeat checkpoints (default: 12). */
-  readonly heartbeatInterval?: number
+  readonly heartbeatInterval?: number | undefined
 }
 
 interface SessionTracker {
@@ -24,6 +26,8 @@ interface SessionTracker {
 const MAX_FULL_PATHS = 6
 const MAX_BRIEF_PATHS = 3
 const MAX_PATH_LABEL_CHARS = 64
+/** The longest row of the brief card: the card of a session with many requests still fits into a message. */
+const MAX_BRIEF_ROW_CHARS = 160
 
 function compactPathLabel(path: string): string {
   if (path.length <= MAX_PATH_LABEL_CHARS) return path
@@ -36,6 +40,11 @@ function formatPathSummary(paths: readonly string[] | undefined, limit: number):
   const shown = paths.slice(0, limit).map(compactPathLabel)
   const extra = paths.length - shown.length
   return extra > 0 ? `${shown.join(", ")} (+${extra} more)` : shown.join(", ")
+}
+
+/** A row of the card, cut to the length of the brief card. */
+function shortenRow(row: string): string {
+  return row.length <= MAX_BRIEF_ROW_CHARS ? row : `${row.slice(0, MAX_BRIEF_ROW_CHARS - 1)}…`
 }
 
 function summarizeToolAction(payload: Record<string, unknown>): string {
@@ -214,7 +223,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
         return {
           forms: {
             full,
-            brief: `Active requests (${rows.length}): ${rows.join(" | ")}.${contextBrief} Files changed: ${filesBrief}. Validate with observed evidence before replying.`,
+            brief: `Active requests (${rows.length}): ${rows.map(shortenRow).join(" | ")}.${contextBrief} Files changed: ${filesBrief}. Validate with observed evidence before replying.`,
             nudge: `Active requests (${rows.length}); call "validate_request" before replying.`,
           },
           summary: `Active requests card (${rows.length} active).`,

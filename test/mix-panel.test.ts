@@ -25,7 +25,7 @@ function recordsOfSession(): Record<string, unknown>[] {
       moment: "prompt",
       work: { tool: "bash", command: "ls" },
       scopes: SCOPES,
-      activePrompts: [{ id: "precise", scope: "handbook", priority: "high", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "precise", scope: "handbook", priority: "high", windowState: "scope" }],
       transitions: [
         { id: "precise", kind: "refreshed", reason: "trigger", followUpAction: "read the file again" },
       ],
@@ -41,7 +41,7 @@ function recordsOfSession(): Record<string, unknown>[] {
       step: 2,
       moment: "post-tool",
       scopes: SCOPES,
-      activePrompts: [{ id: "precise", scope: "handbook", priority: "high", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "precise", scope: "handbook", priority: "high", windowState: "scope" }],
       transitions: [{ id: "precise", kind: "deactivated", reason: "until", followUpAction: "read the file again" }],
       deliveries: [
         { id: "precise", scope: "handbook", form: "notice", reason: "withdrawal", tokens: 0, text: "the rule leaves" },
@@ -55,9 +55,9 @@ function recordsOfSession(): Record<string, unknown>[] {
       step: 3,
       moment: "prompt",
       scopes: SCOPES,
-      activePrompts: [{ id: "other", scope: "", priority: "normal", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "other", scope: "", priority: "normal", windowState: "scope" }],
       transitions: [],
-      deliveries: [{ id: "other", scope: "", form: "nudge", reason: "every-n", tokens: 8, text: "a nudge" }],
+      deliveries: [{ id: "other", scope: "", form: "nudge", reason: "trigger", tokens: 8, text: "a nudge" }],
     },
   ]
 }
@@ -77,9 +77,9 @@ function freshRecord(): Record<string, unknown> {
     step: 4,
     moment: "prompt",
     scopes: SCOPES,
-    activePrompts: [{ id: "fresh", scope: "", priority: "normal", cadence: "", windowState: "scope" }],
+    activePrompts: [{ id: "fresh", scope: "", priority: "normal", windowState: "scope" }],
     transitions: [],
-    deliveries: [{ id: "fresh", scope: "", form: "nudge", reason: "every-n", tokens: 8, text: "a nudge" }],
+    deliveries: [{ id: "fresh", scope: "", form: "nudge", reason: "trigger", tokens: 8, text: "a nudge" }],
   }
 }
 

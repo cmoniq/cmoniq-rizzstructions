@@ -38,8 +38,15 @@ test("until: 'step-end' fires only on matching steps and stays quiet on unrelate
   await engine.evaluate("s1", "tool.before", { tool: "shell", command: "ls -la" }, sink)
   assert.equal(texts.length, 1)
 
-  // 3. Another matching command in the same turn re-activates cleanly.
-  await engine.evaluate("s1", "tool.before", { tool: "shell", command: "git worktree add ../wt feat" }, sink)
+  // 3. Another matching command in the same message brings nothing: the agent has just read the text.
+  const secondMatch = { tool: "shell", command: "git worktree add ../wt feat" }
+  await engine.evaluate("s1", "tool.before", secondMatch, sink)
+  assert.equal(texts.length, 1)
+
+  // 4. With the next message, a match brings the nudge form, once.
+  engine.noteUserPrompt("s1")
+  await engine.evaluate("s1", "tool.before", secondMatch, sink)
+  await engine.evaluate("s1", "tool.before", secondMatch, sink)
   assert.equal(texts.length, 2)
-  assert.match(texts[1], /FULL WORKTREE GUARD/)
+  assert.equal(texts[1], "NUDGE")
 })

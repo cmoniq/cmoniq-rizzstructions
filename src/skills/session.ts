@@ -1,18 +1,9 @@
-import {
-  normalizeAttentionBudget,
-  readSkillBody,
-  resolveSessionSkill,
-} from "./registry.js"
-import {
-  stepSkills,
-  type ScheduledSkillDelivery,
-  type SkillScheduleState,
-} from "./scheduler.js"
+import { readSkillBody, resolveSessionSkill } from "./registry.js"
 import { refusalOfTriggers } from "../core/prompt-conditions.js"
 import { PromptFormValidationError } from "../core/prompt.js"
 import { declaredScopes } from "./declared-scopes.js"
 import { situationOf, waitingSkills, type WaitingSkill } from "./skill-list.js"
-import type { AttentionBudget, SessionSkill, SkillScope } from "./types.js"
+import type { SessionSkill, SkillScope } from "./types.js"
 import { matchesSkillTrigger, type SkillWork } from "./triggers.js"
 import { normalizeDomain, normalizeTargetScopes } from "../targets/registry.js"
 import type { SessionScopeIds } from "../targets/session-scopes.js"
@@ -189,7 +180,7 @@ export function readSessionSkillBody(
 }
 
 /**
- * The skills of a session, with the texts the scheduler paces.
+ * The skills of a session with their texts.
  *
  * A skill whose body cannot be found is left out: there is nothing to inject. A skill that lacks
  * its brief or its nudge, or whose trigger names an unknown condition, is refused by name, and the
@@ -199,10 +190,8 @@ export function resolveSessionSkills(
   configDir: string,
   registry: TargetRegistry,
   scopes: SessionScopeIds,
-  budget?: AttentionBudget,
   context?: SessionSkillContext,
 ): SessionSkills {
-  const settings = normalizeAttentionBudget(registry.attention)
   const wanted = sessionSkillScopes(registry, scopes, context)
   const skills: SessionSkill[] = []
   const refused: RefusedSkill[] = []
@@ -215,40 +204,11 @@ export function resolveSessionSkills(
       continue
     }
     try {
-      skills.push(resolveSessionSkill(entry.id, registry.skills?.[entry.id], body, budget ?? settings))
+      skills.push(resolveSessionSkill(entry.id, registry.skills?.[entry.id], body))
     } catch (error) {
       if (!(error instanceof PromptFormValidationError)) throw error
       refused.push({ id: entry.id, cause: error.message })
     }
   }
   return { skills, refused, scopes: wanted }
-}
-
-/** One step of the scheduler of a session, with the skills that left. */
-export interface SessionSkillStep {
-  readonly deliveries: readonly ScheduledSkillDelivery[]
-  /** The ids of the skills that belonged to the session and do not belong to it any more. */
-  readonly withdrawn: readonly string[]
-}
-
-/**
- * One step of a session: the forms that are due and the skills that stopped belonging.
- *
- * The step is the clock of the attention budget: a prompt, a tool call or a compaction. The
- * scheduler decides which forms are due; the skills that are not in the session any more are
- * named, so that the program can take them out of the context.
- */
-export function stepSessionSkills(
-  state: SkillScheduleState,
-  budget: AttentionBudget,
-  input: {
-    readonly skills: readonly SessionSkill[]
-    readonly triggered?: readonly string[]
-    readonly compacted?: boolean
-  },
-): { state: SkillScheduleState; step: SessionSkillStep } {
-  const result = stepSkills(state, budget, input)
-  const current = new Set(input.skills.map((skill) => skill.id))
-  const withdrawn = state.known.filter((id) => !current.has(id))
-  return { state: result.state, step: { deliveries: result.deliveries, withdrawn } }
 }

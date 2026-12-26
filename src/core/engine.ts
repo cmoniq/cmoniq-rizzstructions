@@ -1,33 +1,15 @@
-import { DEFAULT_ATTENTION_BUDGET, ZERO_MIN_STEPS, type AttentionBudget } from "./budget.js"
-import {
-  DEFAULT_PRIORITY,
-  activePrompts,
-  chargeForm,
-  decideActivation,
-  earnStep,
-  factsOf,
-  formOf,
-  isCompactionEvent,
-  isStepEvent,
-  resetCompactionBudgets,
-  staggerOffset,
-  windowEnd,
-  type Activation,
-  type CadenceReason,
-} from "./cadence.js"
-import { digestText, holdsOlderWording } from "./known-text.js"
+import { decideActivation, decideDelivery, factsOf, isCompactionEvent, isStepEvent, windowEnd } from "./activation.js"
+import { forgetHeldTexts, isHeldByContext, noteHeldText } from "./known-text.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
 import {
-  PROMPT_PRIORITY_WEIGHTS,
   eventList,
   matchesEnvFilter,
-  promptFormLengths,
+  priorityRank,
   resolvePromptForms,
   selectPromptForm,
   type PromptFacts,
   type PromptFormKind,
-  type PromptPriority,
 } from "./prompt.js"
 import { announceWithdrawal, closeWindow, type WindowEnd } from "./withdrawal.js"
 import type { InstructionContext, ConditionalInstruction, InstructionEvent, DeliveredInstruction, DeliverySink, TraceEntry } from "./types.js"
@@ -38,8 +20,6 @@ export interface RizzstructionsEngineOptions {
   now?: () => number
   /** Maximum in-memory trace entries kept in the ring buffer (default: 500). */
   maxTrace?: number
-  /** The budget of the attention of a session. */
-  budget?: AttentionBudget
   /** The environment of the machine the engine runs on (for example `wsl`). */
   env?: readonly string[]
   /** Called every time a prompt is delivered. */
@@ -52,9 +32,9 @@ export interface RizzstructionsEngineOptions {
  * The engine of rizzstructions.
  *
  * It holds the prompts of every owner, the state of every session, the activation windows of the
- * prompts, the pacing of the attention budget and an inspectable audit trace. It is host-agnostic:
- * the text of a prompt always leaves the engine through the one way a program carries a prompt out
- * — into the transcript of the session.
+ * prompts, what the context of every session holds and an inspectable audit trace. It is
+ * host-agnostic: the text of a prompt always leaves the engine through the one way a program
+ * carries a prompt out — into the transcript of the session.
  */
 export class RizzstructionsEngine {
   private readonly rules = new Map<string, ConditionalInstruction>()
@@ -64,7 +44,6 @@ export class RizzstructionsEngine {
   private readonly maxTrace: number
   private readonly deliverListeners = new Set<(delivered: DeliveredInstruction) => void>()
   private readonly traceListeners = new Set<(entry: TraceEntry) => void>()
-  private budget: AttentionBudget
   private machineEnv: readonly string[]
   private attachedCount = 0
 
@@ -72,15 +51,9 @@ export class RizzstructionsEngine {
     this.nowFn = options.now ?? (() => Date.now())
     this.sessions = new SessionStore(this.nowFn)
     this.maxTrace = options.maxTrace ?? 500
-    this.budget = options.budget ?? DEFAULT_ATTENTION_BUDGET
     this.machineEnv = options.env ?? []
     if (options.onDeliver) this.deliverListeners.add(options.onDeliver)
     if (options.onTrace) this.traceListeners.add(options.onTrace)
-  }
-
-  /** The budget of the attention of a session. */
-  setBudget(budget: AttentionBudget): void {
-    this.budget = budget
   }
 
   /** The environment of the machine the engine runs on. */
@@ -139,7 +112,7 @@ export class RizzstructionsEngine {
   unregister(id: string): boolean { return this.rules.delete(id) }
 
   listRules(): ConditionalInstruction[] {
-    return [...this.rules.values()].sort((a, b) => priorityWeight(b.priority) - priorityWeight(a.priority))
+    return [...this.rules.values()].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority))
   }
 
   private session(sessionID: string): SessionRuntime { return this.sessions.runtime(sessionID) }
@@ -174,8 +147,8 @@ export class RizzstructionsEngine {
   /**
    * Evaluate every prompt subscribed to `event` for `sessionID` and deliver the ones that speak.
    *
-   * A prompt speaks when its activation window is open and its cadence allows it; the text leaves
-   * the engine through the sink, which is the transcript of the session.
+   * A prompt speaks when it belongs to the session and the context of the session does not hold it;
+   * the text leaves the engine through the sink, which is the transcript of the session.
    */
   async evaluate(
     sessionID: string,
@@ -199,18 +172,9 @@ export class RizzstructionsEngine {
     const facts = factsOf(ctx, this.machineEnv)
     const matching = this.listRules().filter((instruction) => eventList(instruction.on).includes(event))
     const delivered: DeliveredInstruction[] = []
-    const isStep = isStepEvent(event)
 
-    if (isStep) {
-      rt.steps += 1
-      const active = activePrompts(this.rules.values(), rt)
-      for (const prompt of active) {
-        this.ledger(rt, prompt.id).steps += 1
-      }
-      earnStep(rt.rules, active, this.budget)
-    }
-
-    if (isCompactionEvent(event)) resetCompactionBudgets(rt.rules)
+    if (isStepEvent(event)) rt.steps += 1
+    if (isCompactionEvent(event)) forgetHeldTexts(rt.rules)
     if (options?.observeOnly) {
       for (const instruction of matching) {
         if (instruction.surface === "silent" && instruction.when) await instruction.when(ctx)
@@ -253,7 +217,7 @@ export class RizzstructionsEngine {
       if (!window.applies) continue
       try {
         const activation = decideActivation(instruction, led, rt, facts)
-        if (activation.kind === "quiet") {
+        if (!activation.isActive) {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: instruction.trigger ? "not-triggered" : "expired" })
           continue
         }
@@ -264,13 +228,10 @@ export class RizzstructionsEngine {
           continue
         }
         const forms = resolvePromptForms(rendered?.forms ?? instruction.forms, instruction.id)
-        led.lengths = promptFormLengths(forms)
-        const minSteps = this.budget.minSteps ?? ZERO_MIN_STEPS
-        const isNewWording = holdsOlderWording(instruction, led, forms.full)
-        if (!isNewWording) led.recalled = false
-        const decision = isNewWording ? NEW_WORDING : formOf(instruction, led, activation, event, rt.steps, minSteps)
+        const isHeld = isHeldByContext(led, forms.full)
+        const decision = decideDelivery(instruction, led, activation, isHeld, rt.turn)
         if (!decision) {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "cadence" })
+          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "held" })
           continue
         }
         const text = selectPromptForm(forms, decision.form, instruction.id)
@@ -279,15 +240,10 @@ export class RizzstructionsEngine {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "transcript-unavailable" })
           continue
         }
-        const anchorOffset =
-          decision.reason === "activation" || decision.reason === "compaction"
-            ? staggerOffset(instruction.id, minSteps.nudge)
-            : 0
-        chargeForm(led, decision.form, rt.steps, anchorOffset)
         led.fires += 1
         led.lastFiredAt = now
         led.lastTurnFired = rt.turn
-        if (decision.form === "full" || led.knownText === undefined) led.knownText = digestText(forms.full)
+        if (decision.form === "full") noteHeldText(led, forms.full)
         const record: DeliveredInstruction = {
           sessionID,
           ruleId: instruction.id,
@@ -298,7 +254,7 @@ export class RizzstructionsEngine {
           form: decision.form,
           reason: decision.reason,
           text,
-          shorter: { brief: forms.brief, nudge: forms.nudge },
+          brief: forms.brief,
           summary: rendered?.summary ?? text.slice(0, 160),
           detail: rendered?.detail,
           at: now,
@@ -374,12 +330,4 @@ export class RizzstructionsEngine {
     await sink.pushTranscript(text, { harness: instruction.owner, instruction: instruction.id, form })
     return true
   }
-}
-
-/** A text that changed while the service was down is new to the session. */
-const NEW_WORDING = { form: "full", reason: "activation" } as const
-
-/** The weight of the priority of a prompt in the attention budget; the stronger prompt speaks first. */
-function priorityWeight(priority: PromptPriority | undefined): number {
-  return PROMPT_PRIORITY_WEIGHTS[priority ?? DEFAULT_PRIORITY]
 }

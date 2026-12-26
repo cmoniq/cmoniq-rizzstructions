@@ -2,9 +2,9 @@
  * The unified prompt model of rizzstructions.
  *
  * Every prompt class — a general reminder, a rule, a skill, a conditional instruction — speaks the
- * same language: three forms (full, brief, nudge), one priority ladder, one activation window
- * (trigger + until) and one cadence. One scheduler can therefore pace all of them, and one matrix
- * can show all of them.
+ * same language: three forms (full, brief, nudge), one priority ladder and one activation window
+ * (trigger + until). One rule therefore decides when each of them speaks, and one matrix can show
+ * all of them.
  */
 
 import type { InstructionEvent } from "./types.js"
@@ -12,13 +12,13 @@ import type { InstructionEvent } from "./types.js"
 /** The forms a prompt takes, from the strongest to the weakest. */
 export type PromptFormKind = "full" | "brief" | "nudge"
 
-/** The forms of a prompt, in the order the scheduler tries them. */
+/** The forms of a prompt, from the strongest to the weakest. */
 export const PROMPT_FORM_KINDS: readonly PromptFormKind[] = ["full", "brief", "nudge"]
 
 /** The form a delivery carries: a form of a prompt, or the notice of a withdrawal. */
 export type PromptDeliveryForm = PromptFormKind | "withdrawal"
 
-/** The priority of a prompt. The priority drives the share of the attention budget and the cadence. */
+/** The priority of a prompt: which prompt comes first when an event has no room for every due one. */
 export type PromptPriority = "critical" | "high" | "normal" | "low"
 
 /** The priorities, from the strongest to the weakest. */
@@ -27,33 +27,12 @@ export const PROMPT_PRIORITIES: readonly PromptPriority[] = ["critical", "high",
 /**
  * The rank of a priority in the ladder, from the strongest to the weakest.
  *
- * A priority that is not one of the known ones ranks like a normal prompt: it must never
- * jump to the front of the context.
+ * A prompt without a priority, or with one that is not known, ranks like a normal prompt: it must
+ * never jump to the front of the context.
  */
-export function priorityRank(priority: string): number {
+export function priorityRank(priority: string | undefined): number {
   const rank = PROMPT_PRIORITIES.indexOf(priority as PromptPriority)
   return rank >= 0 ? rank : PROMPT_PRIORITIES.indexOf("normal")
-}
-
-/** The weight of a priority in the attention budget: the critical prompt takes eight shares. */
-export const PROMPT_PRIORITY_WEIGHTS: Record<PromptPriority, number> = {
-  critical: 8,
-  high: 4,
-  normal: 2,
-  low: 1,
-}
-
-/**
- * The multiples of the every-n interval at which a prompt rises to the brief and the full form.
- *
- * The first multiple carries the nudge, the second multiple the brief, the fourth the full form: the
- * stronger the prompt, the more often it speaks in full.
- */
-export const EVERY_N_MULTIPLES: Record<PromptPriority, { readonly brief: number; readonly full: number }> = {
-  critical: { brief: 2, full: 4 },
-  high: { brief: 3, full: 6 },
-  normal: { brief: 4, full: 8 },
-  low: { brief: 5, full: 10 },
 }
 
 /** The three required forms of a prompt: every prompt must define all three explicitly. */
@@ -108,9 +87,6 @@ export interface PromptTrigger {
 /** The end of the activation window of a prompt. */
 export type PromptUntil = "step-end" | "turn-end" | "scope-end" | PromptCondition
 
-/** The cadence of a prompt while it is active. */
-export type PromptCadence = { readonly kind: "budgeted" } | { readonly kind: "every-n"; readonly n: number }
-
 /** The facts of one moment, used to match a condition against the work. */
 export interface PromptFacts {
   readonly tool?: string
@@ -127,17 +103,12 @@ export interface PromptFacts {
   readonly env: readonly string[]
 }
 
-/**
- * The length of a text in tokens.
- *
- * The cheap estimate of four characters per token is good enough to pace the forms: the budget is
- * a rate, not a bill.
- */
 /** The events a prompt subscribes to: one event, or a list of them. */
 export function eventList(on: InstructionEvent | readonly InstructionEvent[]): readonly InstructionEvent[] {
   return typeof on === "string" ? [on] : on
 }
 
+/** The length of a text in tokens, by the cheap estimate of four characters per token. */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4)
 }
@@ -223,15 +194,6 @@ export function selectPromptForm(
   return resolved[form as PromptFormKind]
 }
 
-/** The length of every form of a prompt, in tokens. */
-export function promptFormLengths(forms: Record<PromptFormKind, string>): Record<PromptFormKind, number> {
-  return {
-    full: estimateTokens(forms.full),
-    brief: estimateTokens(forms.brief),
-    nudge: estimateTokens(forms.nudge),
-  }
-}
-
 /** Whether a pattern matches a text; a pattern that is not a regular expression matches nothing. */
 function matchesPattern(pattern: string, text: string): boolean {
   try {
@@ -295,16 +257,4 @@ export function matchesPromptTrigger(trigger: PromptTrigger, facts: PromptFacts)
 export function matchesEnvFilter(filter: readonly string[] | undefined, machineEnv: readonly string[]): boolean {
   if (!filter || filter.length === 0) return true
   return filter.some((entry) => machineEnv.includes(entry))
-}
-
-/**
- * The form an every-n prompt speaks on its n-th step.
- *
- * The first multiple of the interval carries the nudge, the multiples the priority names carry the
- * brief and the full form.
- */
-export function everyNForm(priority: PromptPriority, multiples: number): PromptFormKind {
-  if (multiples % EVERY_N_MULTIPLES[priority].full === 0) return "full"
-  if (multiples % EVERY_N_MULTIPLES[priority].brief === 0) return "brief"
-  return "nudge"
 }

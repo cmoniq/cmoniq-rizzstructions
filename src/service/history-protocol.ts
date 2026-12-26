@@ -1,4 +1,4 @@
-import type { PromptCadence, PromptPriority } from "../core/prompt.js"
+import type { PromptPriority } from "../core/prompt.js"
 
 /**
  * The protocol of the injection history: the neutral record of what rizzstructions did.
@@ -13,7 +13,7 @@ import type { PromptCadence, PromptPriority } from "../core/prompt.js"
 export type InjectionForm = "full" | "brief" | "nudge" | "notice"
 
 /** Why a prompt spoke. */
-export type InjectionReason = "activation" | "trigger" | "compaction" | "budget" | "every-n" | "withdrawal"
+export type InjectionReason = "activation" | "trigger" | "compaction" | "withdrawal"
 
 /** Whether a prompt belongs to its scope or waits for its trigger. */
 export type InjectionWindowState = "scope" | "triggered"
@@ -34,13 +34,6 @@ export interface InjectionScopes {
   readonly craftDomains: readonly string[]
 }
 
-/** How much of the attention budget a prompt has earned, per form. */
-export interface InjectionFillRatio {
-  readonly full: number
-  readonly brief: number
-  readonly nudge: number
-}
-
 /** A prompt that is active in the session. */
 export interface InjectionActivePrompt {
   /** The id of the prompt. */
@@ -49,12 +42,8 @@ export interface InjectionActivePrompt {
   readonly scope?: string
   /** The priority of the prompt. */
   readonly priority: PromptPriority
-  /** The cadence of the prompt. */
-  readonly cadence: PromptCadence["kind"]
   /** Whether the prompt belongs to its scope or waits for its trigger. */
   readonly windowState: InjectionWindowState
-  /** How much of the budget the prompt has earned. */
-  readonly fillRatio: InjectionFillRatio
 }
 
 /** A prompt that came into the session or left it. */

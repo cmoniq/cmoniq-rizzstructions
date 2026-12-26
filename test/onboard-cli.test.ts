@@ -293,7 +293,7 @@ test("onboard scaffolds paced post-edit conditional instructions and warns again
 
     const guideRes = run(["onboard", repo])
     assert.equal(guideRes.status, 0, guideRes.stderr)
-    assert.match(guideRes.stdout, /every-n/i, "onboard guide should explain cadence pacing for tool.after rules")
+    assert.match(guideRes.stdout, /at most once per message/i, "onboard guide should say how often a tool.after rule speaks")
     assert.match(guideRes.stdout, /whole-monorepo|full repo|single-file/i, "onboard guide should warn against whole-monorepo verification loops")
 
     const jsonRes = run(["onboard", repo, "--json"])
@@ -306,7 +306,6 @@ test("onboard scaffolds paced post-edit conditional instructions and warns again
             id: string
             priority?: string
             until?: string
-            cadence?: { kind: string; n?: number }
           }>
         }
       }
@@ -314,7 +313,6 @@ test("onboard scaffolds paced post-edit conditional instructions and warns again
     const ci = report.templates.targetDocument.conditionalInstructions[0]!
     assert.equal(ci.priority, "normal")
     assert.equal(ci.until, "turn-end")
-    assert.deepEqual(ci.cadence, { kind: "every-n", n: 20 })
 
     // Verify with real engine: 5 consecutive edits + 10 reads in one turn fire post-edit-verify ONLY once
     const registry = {

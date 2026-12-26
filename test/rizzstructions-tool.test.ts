@@ -363,13 +363,13 @@ test("rizzstructions runs after state-publishing tools on prompt events and sees
   }
 })
 
-test("gates context-section marks on squirrelevant being enabled and logs post-fitDeliveries tokens", async () => {
+test("gates context-section marks on squirrelevant being enabled and logs the tokens of the message", async () => {
   const fixture = writeFixture()
   const toolsFile = join(fixture.configDir, "cmoniq-tools.json")
   const logNoSq = join(fixture.configDir, "logs-no-sq")
   const logWithSq = join(fixture.configDir, "logs-with-sq")
   try {
-    // 1. Without squirrelevant registered -> no landmark prose emitted, ask log records post-fit tokens
+    // 1. Without squirrelevant registered -> no landmark prose emitted, ask log records the tokens of the message
     writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { rattorney: { enabled: true } } }), "utf8")
     const envNoSq = { ...fixture.env, CMONIQ_TOOLS_FILE: toolsFile }
     const noSqRes = await runHook({
@@ -397,7 +397,7 @@ test("gates context-section marks on squirrelevant being enabled and logs post-f
     assert.match(withSqCtx, /holds the rizzstructions\.instruction of validate-after-edit within your context/)
     assert.ok(noSqCtx.length < withSqCtx.length, "stripped output must be smaller than marked output")
 
-    // 3. Both ask logs record post-fitDeliveries `tokens=<n>` and stripped tokens < marked tokens
+    // 3. Both ask logs record `tokens=<n>` of the message and stripped tokens < marked tokens
     const readAskTokens = (dir: string): number => {
       const text = readdirSync(dir)
         .filter((f) => f.endsWith(".log"))
@@ -415,7 +415,7 @@ test("gates context-section marks on squirrelevant being enabled and logs post-f
   }
 })
 
-test("logs post-fitDeliveries ask tokens to session archive inside cli-daemon context when logDir is omitted, and stays silent when logDir is null", async () => {
+test("logs the tokens of the message to session archive inside cli-daemon context when logDir is omitted, and stays silent when logDir is null", async () => {
   closeLogger()
   assert.equal(optionalLogger(), undefined, "precondition: no module-level rizzstructions logger (matches cli-daemon process)")
   const fixture = writeFixture()

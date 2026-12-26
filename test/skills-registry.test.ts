@@ -4,33 +4,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
-  DEFAULT_ATTENTION_BUDGET,
   PromptFormValidationError,
   estimateTokens,
-  normalizeAttentionBudget,
   readSkillBody,
   resolveSessionSkill,
   type SkillRegistryEntry,
 } from "../src/index.js"
-
-/**
- * The budget of the tests: the one Simon approved on 2026-12-05.
- */
-const BUDGET = DEFAULT_ATTENTION_BUDGET
 
 // --- The registry: what it says about a skill -------------------------------------------------
 
 test("a skill with all three forms defaults to priority normal when priority is omitted", () => {
   const entry: SkillRegistryEntry = { brief: "plain brief", nudge: "plain nudge" }
   const body = { path: "/tmp/SKILL.md", name: "plain", description: "desc", content: "plain full" }
-  const skill = resolveSessionSkill("plain", entry, body, BUDGET)
+  const skill = resolveSessionSkill("plain", entry, body)
   assert.equal(skill.priority, "normal")
-  assert.equal(skill.weight, 2)
   assert.deepEqual(skill.triggers, [])
-})
-
-test("the priorities weigh 8, 4, 2 and 1", () => {
-  assert.deepEqual(BUDGET.priorityWeights, { critical: 8, high: 4, normal: 2, low: 1 })
 })
 
 test("the registry names the priority, the triggers and the forms of a skill", () => {
@@ -41,10 +29,9 @@ test("the registry names the priority, the triggers and the forms of a skill", (
     nudge: "the one-line form",
   }
   const body = { path: "/tmp/SKILL.md", name: "a", description: "the description", content: "the body" }
-  const skill = resolveSessionSkill("a-skill", entry, body, BUDGET)
+  const skill = resolveSessionSkill("a-skill", entry, body)
 
   assert.equal(skill.priority, "high")
-  assert.equal(skill.weight, 4)
   assert.deepEqual(skill.triggers, [{ tools: ["edit"] }])
   assert.equal(skill.forms.full, "the body")
   assert.equal(skill.forms.brief, "the short form")
@@ -54,20 +41,20 @@ test("the registry names the priority, the triggers and the forms of a skill", (
 test("a skill missing any of full, brief, or nudge fails loudly instead of falling back", () => {
   const body = { path: "/tmp/SKILL.md", name: "a", description: "the description", content: "the body" }
   assert.throws(
-    () => resolveSessionSkill("a-skill", undefined, body, BUDGET),
+    () => resolveSessionSkill("a-skill", undefined, body),
     (err: unknown) =>
       err instanceof PromptFormValidationError &&
       /skill:a-skill/.test(err.message) &&
       /brief, nudge/.test(err.message),
   )
   assert.throws(
-    () => resolveSessionSkill("a-skill", { brief: "short only" }, body, BUDGET),
+    () => resolveSessionSkill("a-skill", { brief: "short only" }, body),
     (err: unknown) =>
       err instanceof PromptFormValidationError &&
       /nudge/.test(err.message),
   )
   assert.throws(
-    () => resolveSessionSkill("a-skill", { brief: "short", nudge: "nudge" }, undefined, BUDGET),
+    () => resolveSessionSkill("a-skill", { brief: "short", nudge: "nudge" }, undefined),
     (err: unknown) =>
       err instanceof PromptFormValidationError &&
       /full/.test(err.message),
@@ -154,20 +141,4 @@ test("the skills of a project handbook and of a domain are read from their own p
   } finally {
     rmSync(configDir, { recursive: true, force: true })
   }
-})
-
-// --- The budget ---------------------------------------------------------------------------------
-
-test("the budget is 5000 tokens per 10 steps and the forms split 50/30/20", () => {
-  assert.equal(BUDGET.tokensPerWindow, 5000)
-  assert.equal(BUDGET.windowSteps, 10)
-  assert.deepEqual(BUDGET.formSplit, { full: 0.5, brief: 0.3, nudge: 0.2 })
-})
-
-test("a setting of the registry replaces the default it names and keeps the rest", () => {
-  const budget = normalizeAttentionBudget({ tokensPerWindow: 1000, formSplit: { full: 1 } })
-  assert.equal(budget.tokensPerWindow, 1000)
-  assert.equal(budget.windowSteps, 10)
-  assert.deepEqual(budget.formSplit, { full: 1, brief: 0.3, nudge: 0.2 })
-  assert.deepEqual(budget.priorityWeights, { critical: 8, high: 4, normal: 2, low: 1 })
 })

@@ -1,5 +1,4 @@
 import type {
-  PromptCadence,
   PromptDeliveryForm,
   PromptForms,
   PromptPriority,
@@ -50,7 +49,7 @@ export interface InstructionContext {
  * One prompt of the engine.
  *
  * The prompt speaks on the events it names, it is active while its activation window is open, and
- * its cadence decides in which form it speaks.
+ * it speaks in full when the context of the session does not hold it.
  */
 export interface ConditionalInstruction {
   readonly id: string
@@ -64,10 +63,8 @@ export interface ConditionalInstruction {
   readonly forms?: PromptForms
   /** The forms of the prompt, when they depend on the state of the session. */
   readonly render?: (ctx: InstructionContext) => InstructionRendered | null | undefined | Promise<InstructionRendered | null | undefined>
-  /** The priority of the prompt; it drives the share of the attention budget and the cadence. */
+  /** The priority of the prompt: which prompt comes first when an event has no room for every one. */
   readonly priority?: PromptPriority
-  /** The cadence of the prompt while it is active. */
-  readonly cadence?: PromptCadence
   /** The activation window of the prompt: it starts inactive and waits for its condition. */
   readonly trigger?: PromptTrigger
   /** The end of the activation window of the prompt. */
@@ -95,6 +92,8 @@ export interface ConditionalInstruction {
    * A prompt the focus names belongs to the session at once: it does not wait for its trigger.
    */
   readonly ability?: string
+  /** The file that holds the full form, for a text that no message can hold. */
+  readonly source?: string
   /** Whether the prompt belongs to the session now. */
   readonly when?: (ctx: InstructionContext) => boolean | Promise<boolean>
 }
@@ -108,11 +107,12 @@ export interface DeliveredInstruction {
   readonly surface: InstructionSurface
   readonly event: InstructionEvent
   readonly form: PromptDeliveryForm
-  /** Why the prompt speaks now: its activation, its trigger or its cadence. */
+  /** Why the prompt speaks now: its activation, its trigger or a compaction. */
   readonly reason?: string
   readonly text: string
   readonly summary: string
-  readonly shorter?: Pick<PromptForms, "brief" | "nudge">
+  /** The brief form, for a text that no message can hold. */
+  readonly brief?: string
   readonly detail?: string
   readonly at: number
 }

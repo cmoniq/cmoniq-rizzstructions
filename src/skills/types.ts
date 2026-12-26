@@ -1,39 +1,22 @@
 /**
- * The types of the skills of a session: what the registry says about them, the three forms
- * they come in, and the attention budget that paces them.
+ * The types of the skills of a session: what the registry says about them and the three forms
+ * they come in.
  *
  * The module knows nothing of a host: the same types serve the OpenCode adapter, the Claude
- * Code adapter and the service, so that every program paces the skills the same way. The forms
+ * Code adapter and the service, so that every program brings the skills the same way. The forms
  * and the priority are the ones of the unified prompt model, so that a skill is a prompt like
  * every other.
  */
 
 import { PROMPT_FORM_KINDS, type PromptFormKind, type PromptPriority } from "../core/prompt.js"
 
-export {
-  DEFAULT_ATTENTION_BUDGET,
-  DEFAULT_MIN_STEPS,
-  ZERO_MIN_STEPS,
-  normalizeAttentionBudget,
-  type AttentionBudget,
-  type AttentionBudgetSettings,
-  type FormSplit,
-  type MinSteps,
-  type PriorityWeights,
-} from "../core/budget.js"
-
-/**
- * How much of the agent's attention a skill claims against the other skills of the session.
- *
- * The priority is a name and not a number: the weight behind it belongs to the budget, so
- * that the pace of the forms can be tuned without touching the code.
- */
+/** The priority of a skill: which one comes first when an event has no room for every due text. */
 export type SkillPriority = PromptPriority
 
 /** The three forms of a skill, from the strongest to the weakest. */
 export type SkillFormKind = PromptFormKind
 
-/** The forms in the order of their strength: the strongest form of a step wins. */
+/** The forms in the order of their strength. */
 export const SKILL_FORM_KINDS = PROMPT_FORM_KINDS
 
 /**
@@ -97,18 +80,12 @@ export interface SkillForms {
   readonly nudge: string
 }
 
-/** The length of the three forms of a skill, in tokens. */
-export type SkillFormLengths = Readonly<Record<SkillFormKind, number>>
-
-/** A skill of a session, with everything the scheduler needs to pace it. */
+/** A skill of a session with its texts. */
 export interface SessionSkill {
   readonly id: string
   readonly priority: SkillPriority
-  /** The weight of the priority in the share of the budget (a setting of the budget). */
-  readonly weight: number
   readonly triggers: readonly SkillTrigger[]
   readonly forms: SkillForms
-  readonly lengths: SkillFormLengths
   /** The file that holds the full form. */
   readonly path?: string
 }

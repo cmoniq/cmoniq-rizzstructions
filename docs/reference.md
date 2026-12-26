@@ -8,10 +8,10 @@
 
 # rizzstructions Technical Reference
 
-Complete CLI commands and flags, 3-form prompt model, attention-budget cadences, activation windows, 3-layer target identification, scopes, `rizzplay` governance, focus profiles, and Studio UI for `@cmoniq/cmoniq-rizzstructions`.
+Complete CLI commands and flags, 3-form prompt model, delivery rules, activation windows, 3-layer target identification, scopes, `rizzplay` governance, focus profiles, and Studio UI for `@cmoniq/cmoniq-rizzstructions`.
 
 <!-- generated: public-kit.reference-jump -->
-> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model, Cadences & Activation Windows](#prompt-model-cadences--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Live State Service API (POST /state)](#live-state-service-api-post-state) · [Delivery Across IDEs](#delivery-across-ides)
+> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model & Activation Windows](#prompt-model--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Live State Service API (POST /state)](#live-state-service-api-post-state) · [Delivery Across IDEs](#delivery-across-ides)
 <!-- /generated -->
 
 ---
@@ -78,22 +78,35 @@ Installed tools and single-owner skill governance (`governedBy: "self"` vs. `"ri
 
 ---
 
-## Prompt Model, Cadences & Activation Windows
+## Prompt Model & Activation Windows
 
 Every reminder, rule file, skill, and conditional instruction shares three forms:
-- **`full`** — complete instruction delivered on activation, on a trigger match, and after a compaction.
-- **`brief`** — compact mid-session reminder. After a compaction, a reminder that is not `critical` speaks it too.
-- **`nudge`** — single-line hint when attention budget is tight.
+- **`full`** — the complete instruction. It comes when the instruction starts to belong to the session, and again after a compaction.
+- **`brief`** — the short version. It comes only when no message can hold the full text, and names the file that does.
+- **`nudge`** — one line that points back to a full text the context still holds.
 
-A text that lacks one of its forms, or whose `trigger` or `until` names an unknown condition, is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete.
+A text that lacks one of its forms, or whose `trigger` or `until` names an unknown condition, is refused, and only that text (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete. A text whose `brief` is longer than a message is left out and named in the same way (`missing="too-long"`).
 
 The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. The triggers of a skill may name every condition except `contractPhases`.
 
-Two pacing cadences control repeat delivery based on priority (`critical`, `high`, `normal`, `low`):
-- **`budgeted` (default):** allocates step credit by priority weights (`8 / 4 / 2 / 1`) with append-only minimum step spacing (`attention.minSteps`, default `{ full: 40, brief: 20, nudge: 10 }`), downward cascade charging so stronger forms reset weaker form accounts, and configurable drift-heartbeat cadence (`attention.heartbeatInterval`, default `12` tool calls).
-- **`every-n`:** emits `nudge`, `brief`, and `full` at priority-derived turn intervals (`critical`: 2 / 4, `high`: 3 / 6, `normal`: 4 / 8, `low`: 5 / 10).
+### When an instruction speaks
 
-Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), compact repeated same-turn post-edit accountability mirrors (`SRQ-RIZ-005`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
+An instruction comes in full once for every context. While the context holds it, the number of steps that pass changes nothing (`SRQ-RIZ-047`):
+
+| What happens | What comes |
+|---|---|
+| The instruction starts to belong to the session | its `full` text |
+| The `trigger` of a conditional instruction matches again | its `nudge`, at most once per message of the developer |
+| The full text changes | the new `full` text |
+| The context is compacted | every instruction of the session in `full`; a conditional instruction waits for its next match |
+
+One message holds up to 9,500 bytes at a tool call and 7,500 bytes at a message of the developer (`SRQ-RIZ-037`). When it has no room for every due text, the stronger `priority` goes first (`critical`, `high`, `normal`, `low`) and the others wait for the next message. A text is never cut.
+
+The settings that paced the instructions up to version 0.11 change nothing any more: `tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes` and `toolBytes` of `attention`, and the `cadence` of an instruction. `rizzstructions doctor` names the ones that a playbook still holds.
+
+### Activation windows
+
+Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), compact repeated same-turn post-edit accountability mirrors (`SRQ-RIZ-005`), set a checkpoint on the active requests after every 12 tool calls (`attention.heartbeatInterval`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
 
 ### Skills that wait for their situation
 
@@ -115,10 +128,6 @@ A domain or a project handbook brings its skills along, or it only lists them. T
 - **A situation without a usable trigger** is refused. A running session then brings the skill along instead of losing it.
 
 `rizzstructions adopt <SKILL.md> --domain <id> --situation "<when>" --trigger '<json>'` writes such an entry.
-
-### How rules and skills arrive
-
-The rules of a domain or handbook and every skill arrive in full, once for every context: when they join the session, and again after a compaction. The texts of one message take up to 9,500 bytes at a tool call and 7,500 at a prompt. What does not fit waits for the next message. A text that no message can hold arrives as its `brief` with the path of its file. The limits that keep reminders short do not apply to these texts.
 
 ---
 

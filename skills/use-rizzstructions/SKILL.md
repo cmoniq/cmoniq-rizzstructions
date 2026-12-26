@@ -52,7 +52,7 @@ rizzstructions reminder set <id> --stdin <<'JSON'
   "priority": "normal",
   "forms": {
     "full": "Full instruction text read once on entry.",
-    "brief": "Compressed instruction for mid-session reminders.",
+    "brief": "Short version for a text that no message can hold.",
     "nudge": "One-line nudge."
   }
 }

@@ -15,8 +15,7 @@
     "codex",
     "agent-governance",
     "just-in-time-rules",
-    "multi-ide",
-    "attention-budget"
+    "multi-ide"
   ],
   "license": "Apache-2.0",
   "repository": {

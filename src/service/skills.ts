@@ -1,13 +1,12 @@
 import { contextSectionText } from "../core/context-sections.js"
 import { namedIds, type FocusState } from "../core/focus.js"
 import { terraformSection, terraformText } from "../core/terraform.js"
-import { normalizeAttentionBudget } from "../skills/registry.js"
+import type { SkillStep } from "../skills/held-skills.js"
 import {
   joinCalledSkills,
   resolveSessionSkills,
   type RefusedSkill,
   type SessionSkillContext,
-  type SessionSkillStep,
 } from "../skills/session.js"
 import type { SkillWork } from "../skills/triggers.js"
 import type { SessionSkill } from "../skills/types.js"
@@ -24,16 +23,12 @@ import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./
  * skills and the entries that hold them.
  */
 
-/** The skills of a session and the budget that paces them. */
+/** The skills of a session. */
 export interface ServiceSkills {
   /** The skills that belong to the session. */
   readonly skills: readonly SessionSkill[]
   /** The skills the session has to go without, because they cannot be served. */
   readonly refused: readonly RefusedSkill[]
-  /** The budget the forms of the skills are paced by. */
-  readonly budget: ReturnType<typeof normalizeAttentionBudget>
-  /** The work of the moment, as the triggers of the skills answer to it. */
-  readonly work: SkillWork
   /** The skills whose trigger brought them into the session. */
   readonly joined: readonly string[]
 }
@@ -103,10 +98,9 @@ export function resolveServiceSkills(
   configDir: string,
   { published, joined, recentPaths = [], focus, calledManuals = [], requests }: ServiceSkillSession,
 ): ServiceSkills {
-  const budget = normalizeAttentionBudget(registry?.attention)
-  const work = workOfFacts(request.overrides, requests)
-  if (!registry) return { skills: [], refused: [], budget, work, joined: [...joined] }
+  if (!registry) return { skills: [], refused: [], joined: [...joined] }
 
+  const work = workOfFacts(request.overrides, requests)
   const facts = request.overrides ?? {}
   const selected = published
     ? selectedScopes(published)
@@ -132,15 +126,12 @@ export function resolveServiceSkills(
     joined: [...joined],
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
-  const { skills, refused } = resolveSessionSkills(configDir, registry, scopes, budget, context)
-  return { skills, refused, budget, work, joined: [...joined] }
+  const { skills, refused } = resolveSessionSkills(configDir, registry, scopes, context)
+  return { skills, refused, joined: [...joined] }
 }
 
-/** Format the withdrawals and deliveries produced by one skill scheduler step. */
-export function formatSkillStepDeliveries(
-  step: SessionSkillStep,
-  skills: readonly SessionSkill[],
-): {
+/** The withdrawals and deliveries that one step of the skills brings. */
+export function formatSkillStepDeliveries(step: SkillStep): {
   readonly withdrawals: ServiceWithdrawal[]
   readonly deliveries: ServiceDelivery[]
   readonly reasons: Map<string, string>
@@ -159,20 +150,18 @@ export function formatSkillStepDeliveries(
     })
   }
   const reasons = new Map<string, string>()
-  for (const delivery of step.deliveries) {
-    const skill = skills.find((entry) => entry.id === delivery.skillId)
-    const id = `skill:${delivery.skillId}:${delivery.form}`
-    const isNewToContext = delivery.reason === "start" || delivery.reason === "compaction"
-    const arrives = delivery.form === "full" && isNewToContext
-    reasons.set(id, delivery.reason === "start" ? "activation" : delivery.reason)
+  for (const { skill, reason } of step.deliveries) {
+    const id = `skill:${skill.id}:full`
+    reasons.set(id, reason)
     deliveries.push({
       id,
       owner: "skills",
-      label: `${delivery.skillId} (${delivery.form} skill)`,
-      form: delivery.form,
-      text: contextSectionText(`skill:${delivery.skillId}`, `SKILL: ${delivery.skillId} (${delivery.form})`, delivery.text),
-      ...(arrives ? { arrives, ...(skill?.path ? { source: skill.path } : {}) } : {}),
-      ...(skill ? { priority: skill.priority, shorter: { brief: skill.forms.brief, nudge: skill.forms.nudge } } : {}),
+      label: `${skill.id} (full skill)`,
+      form: "full",
+      text: contextSectionText(`skill:${skill.id}`, `SKILL: ${skill.id} (full)`, skill.forms.full),
+      brief: skill.forms.brief,
+      ...(skill.path ? { source: skill.path } : {}),
+      priority: skill.priority,
     })
   }
   return { withdrawals, deliveries, reasons }

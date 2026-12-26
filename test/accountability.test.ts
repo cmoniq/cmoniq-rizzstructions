@@ -9,7 +9,7 @@ import {
   type DeliverySink,
   type ServiceDelivery,
 } from "../src/index.js"
-import { fitDeliveries } from "../src/tools/delivery-budget.js"
+import { fillMessage } from "../src/tools/fill-message.js"
 /**
  * Proves TST-RIZ-001, TST-RIZ-005, TST-RIZ-021, TST-RIZ-022 — the system requirements whose proof this suite carries.
  */
@@ -121,7 +121,7 @@ test("observeOnly tool.after (canSay: false) queues post-edit mirror and drift h
   assert.match(combined, /Accountability checkpoint \(3 tool calls\)/)
 })
 
-test("post-edit-mirror and accountability-card bound long modified-file lists so delivery budget never omits them", async () => {
+test("post-edit-mirror and accountability-card bound long modified-file lists so that a message always holds them", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
@@ -136,13 +136,13 @@ test("post-edit-mirror and accountability-card bound long modified-file lists so
       label: item.label,
       form: item.form,
       text: item.text,
-      shorter: item.shorter,
+      brief: item.brief,
       priority: "high",
     })
   })
   const sink: DeliverySink = { pushTranscript: () => {} }
   const manyPaths = Array.from(
-    { length: 25 },
+    { length: 200 },
     (_, i) => `.worktrees/de59e91b-dbba-49d6-b0b9-db3500fb79cf/08_devOps_projects/rizzstructions/src/module-${i}.ts`,
   )
   engine.setState("s-many", "contract", {
@@ -163,16 +163,34 @@ test("post-edit-mirror and accountability-card bound long modified-file lists so
   assert.ok(mirror, "post-edit-mirror delivered")
   assert.ok(card, "accountability-card delivered")
 
-  // Even on tool.after (1800 B budget), post-edit-mirror must fit cleanly and never be omitted.
-  const fittedTool = fitDeliveries([mirror], "tool.after", "")
-  assert.deepEqual(fittedTool.omitted, [], `post-edit-mirror must not overflow toolBytes: ${mirror.text.length}B`)
-  assert.equal(fittedTool.fresh.length, 1)
-  assert.match(mirror.text, /\+19 more/)
+  // An unbounded list of these paths would take 20 kB: neither text could come in full.
+  const fill = (event: string, prompts: ServiceDelivery[]) =>
+    fillMessage(event, { prompts, withdrawals: [], reports: [] }, { waited: [], includeContextMarks: true })
+  assert.deepEqual(fill("tool.after", [mirror]).prompts.map(({ id, form }) => [id, form]), [["post-edit-mirror", "full"]])
+  assert.match(mirror.text, /\+194 more/)
+  assert.deepEqual(fill("prompt", [card, mirror]).waitingPrompts, [])
+  assert.match(card.text, /\+194 more/)
+})
 
-  // Both card and mirror together must fit comfortably in promptBytes with room to spare.
-  const fittedPrompt = fitDeliveries([card, mirror], "prompt", "")
-  assert.deepEqual(fittedPrompt.omitted, [])
-  assert.match(card.text, /\+19 more/)
+test("the card of a session with many long requests names every one of them in one message", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", createAccountabilityInstructions({ heartbeatInterval: 6 }))
+  const names = Array.from({ length: 14 }, (_, index) => `Request number ${index + 1}`)
+  engine.setState("s-long", "contract", {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: names.map((name) => ({ meaning: `${name}: ${"a long description ".repeat(30)}`, expectedResult: "it works ".repeat(40), phase: "working" })),
+    paths: [],
+    settled: [],
+  } satisfies ContractOpeningSnapshot)
+
+  const [card] = await engine.evaluate("s-long", "prompt", {}, { pushTranscript: () => {} })
+  assert.equal(card.ruleId, "accountability-card")
+  const prompt: ServiceDelivery = { id: card.ruleId, owner: card.owner, label: card.label, form: card.form, text: card.text, brief: card.brief, priority: "high" }
+  const message = fillMessage("prompt", { prompts: [prompt], withdrawals: [], reports: [] }, { waited: [], includeContextMarks: true })
+  assert.deepEqual([message.prompts.length, message.waitingPrompts, message.reports], [1, [], []])
+  for (const name of names) assert.ok(message.text.includes(`${name}:`), `${name} is missing`)
 })
 
 test("The card speaks again after a compaction: the requests in flight survive the summary", async () => {

@@ -7,7 +7,6 @@ import {
   resolvePromptForms,
   selectPromptForm,
   validatePromptForms,
-  type AttentionBudget,
   type DeliverySink,
   type ContractOpeningSnapshot,
 } from "../src/index.js"
@@ -15,22 +14,14 @@ import {
  * Proves TST-RIZ-001, TST-RIZ-020 — the system requirements whose proof this suite carries.
  */
 
-/** A budget small enough that the pacing of the forms is observable in a few steps. */
-const SMALL_BUDGET: AttentionBudget = {
-  tokensPerWindow: 100,
-  windowSteps: 10,
-  formSplit: { full: 0.5, brief: 0.3, nudge: 0.2 },
-  priorityWeights: { critical: 8, high: 4, normal: 2, low: 1 },
-}
-
 /** Collects what the engine writes into the transcript of a session. */
 function transcriptSink(): { sink: DeliverySink; texts: string[] } {
   const texts: string[] = []
   return { sink: { pushTranscript: (text) => void texts.push(text) }, texts }
 }
 
-test("the budgeted cadence speaks the full form on activation and paces the weaker forms after it", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+test("a prompt speaks its full form once, and time alone brings no form of it again", async () => {
+  const engine = new RizzstructionsEngine()
   const { sink, texts } = transcriptSink()
 
   engine.register({
@@ -50,19 +41,17 @@ test("the budgeted cadence speaks the full form on activation and paces the weak
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.deepEqual(texts, ["FULL REMINDER BODY LONGER THAN ONE STEP"])
 
-  // The budget paces the forms: the credit of a step buys the brief form, not the full one.
+  // The context holds the text now: neither a step nor a new message brings any form of it.
   texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["BRIEF"])
-
-  // Two steps of credit buy the full form again.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["FULL REMINDER BODY LONGER THAN ONE STEP"])
+  for (let step = 0; step < 40; step += 1) {
+    engine.noteUserPrompt("s1")
+    await engine.evaluate("s1", "prompt", {}, sink)
+  }
+  assert.deepEqual(texts, [])
 })
 
 test("a triggered prompt stays quiet until its trigger matches and speaks its full form then", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const engine = new RizzstructionsEngine()
   const { sink, texts } = transcriptSink()
 
   engine.register({
@@ -88,7 +77,7 @@ test("a triggered prompt stays quiet until its trigger matches and speaks its fu
 })
 
 test("an until window closes the prompt for good and the closing is announced in the transcript", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const engine = new RizzstructionsEngine()
   const { sink, texts } = transcriptSink()
 
   engine.register({
@@ -124,7 +113,7 @@ test("an until window closes the prompt for good and the closing is announced in
 })
 
 test("the closing of one prompt can open another one in the same moment", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const engine = new RizzstructionsEngine()
   const { sink, texts } = transcriptSink()
 
   engine.register({
@@ -158,54 +147,8 @@ test("the closing of one prompt can open another one in the same moment", async 
   assert.equal(texts[1], "NEW WINDOW")
 })
 
-test("the every-n cadence speaks a nudge every n steps and rises on the multiples of the priority", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
-  const { sink, texts } = transcriptSink()
-
-  engine.register({
-    id: "nagger",
-    owner: "test",
-    label: "nagger",
-    on: "prompt",
-    priority: "critical",
-    cadence: { kind: "every-n", n: 2 },
-    forms: { full: "FULL", brief: "BRIEF", nudge: "NUDGE" },
-  })
-
-  // The first step activates the prompt: it speaks the full form.
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["FULL"])
-
-  // The second step is the first multiple of the interval: the nudge form.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["NUDGE"])
-
-  // The third step is not a multiple of the interval: it stays quiet.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, [])
-
-  // The fourth step is the second multiple: a critical prompt rises to the brief form.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["BRIEF"])
-
-  // The sixth step is the third multiple: the nudge form again.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["NUDGE"])
-
-  // The eighth step is the fourth multiple: the full form.
-  texts.length = 0
-  await engine.evaluate("s1", "prompt", {}, sink)
-  await engine.evaluate("s1", "prompt", {}, sink)
-  assert.deepEqual(texts, ["FULL"])
-})
-
 test("a prompt with an environment filter stays out of a session on another machine environment", async () => {
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET, env: ["linux"] })
+  const engine = new RizzstructionsEngine({ env: ["linux"] })
   const { sink, texts } = transcriptSink()
 
   engine.register({
@@ -234,7 +177,7 @@ test("a prompt with an environment filter stays out of a session on another mach
 test("priority ordering and the replacement of the rules of an owner", async () => {
   // The service compiles the rules of every owner and hands them to an engine: the rules of
   // an owner are replaced as a whole, so that a rule that is gone does not speak any more.
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const engine = new RizzstructionsEngine()
 
   engine.replaceOwnerRules("plugin-x", [
     { id: "high", owner: "plugin-x", label: "high", on: "prompt", priority: "critical", forms: { full: "SECOND", brief: "Second.", nudge: "2nd" } },
@@ -365,7 +308,7 @@ test("SRQ-RIZ-044: missing forms or unknown form requests fail loudly with no si
   )
 
   // Registering a static prompt without all three forms throws loudly at registration time.
-  const engine = new RizzstructionsEngine({ budget: SMALL_BUDGET })
+  const engine = new RizzstructionsEngine()
   assert.throws(
     () => engine.register({ id: "incomplete-static", owner: "test", label: "incomplete", on: "prompt", forms: { full: "only full" } as any }),
     PromptFormValidationError,

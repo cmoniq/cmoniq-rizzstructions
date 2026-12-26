@@ -35,7 +35,7 @@ function recordsOfSession(): Record<string, unknown>[] {
       moment: "prompt",
       work: { tool: "bash", command: "ls" },
       scopes: SCOPES,
-      activePrompts: [{ id: "skill:playwright-cli", scope: "handbook", priority: "high", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "skill:playwright-cli", scope: "handbook", priority: "high", windowState: "scope" }],
       transitions: [
         { id: "skill:playwright-cli", kind: "activated", reason: "trigger", followUpAction: "read the file again" },
       ],
@@ -58,14 +58,14 @@ function recordsOfSession(): Record<string, unknown>[] {
       step: 2,
       moment: "post-tool",
       scopes: SCOPES,
-      activePrompts: [{ id: "skill:playwright-cli", scope: "handbook", priority: "high", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "skill:playwright-cli", scope: "handbook", priority: "high", windowState: "scope" }],
       transitions: [],
       deliveries: [
         {
           id: "skill:playwright-cli:brief",
           scope: "handbook",
           form: "brief",
-          reason: "cadence",
+          reason: "trigger",
           tokens: 20,
           text: "the brief rule",
         },
@@ -79,9 +79,9 @@ function recordsOfSession(): Record<string, unknown>[] {
       step: 3,
       moment: "prompt",
       scopes: SCOPES,
-      activePrompts: [{ id: "reminder:precise", scope: "", priority: "normal", cadence: "", windowState: "scope" }],
+      activePrompts: [{ id: "reminder:precise", scope: "", priority: "normal", windowState: "scope" }],
       transitions: [],
-      deliveries: [{ id: "reminder:precise", scope: "", form: "nudge", reason: "every-n", tokens: 8, text: "a nudge" }],
+      deliveries: [{ id: "reminder:precise", scope: "", form: "nudge", reason: "trigger", tokens: 8, text: "a nudge" }],
     },
   ]
 }

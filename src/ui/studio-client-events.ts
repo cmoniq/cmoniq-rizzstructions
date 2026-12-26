@@ -81,7 +81,7 @@ export const STUDIO_CLIENT_EVENTS = `function bindEvents() {
 
     document.querySelector(".d-add-instruction")?.addEventListener("click", () => {
       const instructions = (d.conditionalInstructions || []).slice();
-      instructions.push({ id: "instruction-" + (instructions.length + 1), label: selectedDomain + " reminder", enabled: true, on: "context", priority: "normal", cadence: { kind: "budgeted" }, trigger: { when: {}, followUpAction: "" }, forms: { full: "" } });
+      instructions.push({ id: "instruction-" + (instructions.length + 1), label: selectedDomain + " reminder", enabled: true, on: "context", priority: "normal", trigger: { when: {}, followUpAction: "" }, forms: { full: "" } });
       d.conditionalInstructions = instructions;
       markDirty(); render();
     });
@@ -196,7 +196,7 @@ export const STUDIO_CLIENT_EVENTS = `function bindEvents() {
       btn.addEventListener("click", () => {
         const kind = btn.dataset.scope;
         const instructions = (scopeValue(t, kind, "conditionalInstructions", []) || []).slice();
-        instructions.push({ id: "instruction-" + (instructions.length + 1), label: selectedTarget + " reminder", enabled: true, on: "context", priority: "normal", cadence: { kind: "budgeted" }, trigger: { when: {}, followUpAction: "" }, forms: { full: "" } });
+        instructions.push({ id: "instruction-" + (instructions.length + 1), label: selectedTarget + " reminder", enabled: true, on: "context", priority: "normal", trigger: { when: {}, followUpAction: "" }, forms: { full: "" } });
         setScopeValue(t, kind, "conditionalInstructions", instructions);
         markDirty(); render();
       });

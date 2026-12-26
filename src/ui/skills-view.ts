@@ -181,20 +181,11 @@ function skillsStatePreviewText(preview) {
     " · use: " + (preview.use.join(", ") || "none") +
     " · domains: " + (preview.domains.join(", ") || "none") +
     "\\n" + preview.skills.map((s) =>
-      s.id + " (" + skillScopeLabel(s.scope) + ", " + s.priority + ")\\n" +
-      "  full: " + skillCadence(s.cadence.full, s.count.full) +
-      " · brief: " + skillCadence(s.cadence.brief, s.count.brief) +
-      " · nudge: " + skillCadence(s.cadence.nudge, s.count.nudge)).join("\\n");
+      s.id + " (" + skillScopeLabel(s.scope) + ", " + s.priority + ") · " + s.tokens + " tokens").join("\\n");
   if (preview.waiting.length) {
     text += "\\nlisted until needed:\\n" + preview.waiting.map((s) => "  " + s.id + ": when " + s.situation).join("\\n");
   }
   return text;
-}
-
-function skillCadence(cadence, count) {
-  if (!count) return "never";
-  if (!cadence) return "once";
-  return "every " + cadence + " steps";
 }
 
 async function loadSkills() {

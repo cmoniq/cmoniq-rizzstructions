@@ -1,5 +1,4 @@
-import { fitArrivals, sortArrivals } from "./arrivals.js"
-import { deliveryKey, fitDeliveries, fitTerraforms } from "./delivery-budget.js"
+import { collectDue, deliveryKey, fillMessage } from "./fill-message.js"
 import { createHash } from "node:crypto"
 import { currentContext } from "@cmoniq/cmoniq-logging"
 import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
@@ -13,7 +12,7 @@ import { ASK_SUBJECT } from "../logging/events.js"
 import { createRizzstructionsLogger, optionalLogger } from "../logging/logger.js"
 import { askServiceForMoments, publishServiceState } from "../service/client.js"
 import { isCmoniqToolEnabled } from "../service/cmoniq-tools.js"
-import { MISSING_SERVICE_DETAIL, renderMissingReports } from "../service/missing.js"
+import { MISSING_SERVICE_DETAIL } from "../service/missing.js"
 import {
   isEventAnswer,
   type HookFactOverrides,
@@ -193,7 +192,7 @@ async function handleEvent(
     case "compaction.after": {
       // The summary dropped what the hooks said: reset local fallback tracking and tell the service.
       // A text that still waits for its message was not said yet, so it goes on waiting.
-      state = { ...state, injected: [], told: [], waiting: [], arrived: [] }
+      state = { ...state, injected: [], told: [], waiting: [] }
       facts = turnFacts(state)
       moments = ["compaction"]
       break
@@ -283,27 +282,22 @@ async function handleEvent(
 
   // What left is not in the session any more: it speaks again when it comes back.
   const left = new Set(terraforms.map((terraform) => deliveryKey(terraform.id)))
-  const { queue, reminders, arrived } = sortArrivals(spoken, left, state)
 
   const reports = missing.filter((report) => !state.told.includes(missingId(report)))
-  const deliveryBudget = answer && isEventAnswer(answer) ? answer.deliveryBudget : undefined
-  // The live service owns append-only pacing and decay; alreadySpoken() applies only to stateless offline fallback.
-  const candidates = reachable ? reminders : reminders.filter((delivery) => !alreadySpoken(delivery, state))
-  const fitted = fitDeliveries(
-    candidates,
+  // The service knows what the context holds. Without it, a prompt speaks once per message of the developer.
+  const news = reachable ? spoken : spoken.filter((delivery) => !alreadySpoken(delivery, state))
+  const prompts = collectDue(state.arriving, news, left)
+  // What is due again is back: a terraform spoken after it would take its new section out too.
+  const back = new Set(prompts.map(({ id }) => deliveryKey(id)))
+  const leaving = [...state.waiting, ...terraforms].filter(({ id }) => !back.has(deliveryKey(id)))
+  const message = fillMessage(
     event.kind,
-    renderMissingReports(reports),
-    {
-      ...deliveryBudget,
-      includeContextMarks,
-    },
+    { prompts, withdrawals: leaving, reports },
+    { waited: state.arriving, includeContextMarks },
   )
-  const { omitted } = fitted
-  const arrivals = fitArrivals(queue, state.arriving.length, fitted.context, event.kind, includeContextMarks)
-  state.arrived = [...arrived, ...arrivals.due.map(({ id }) => deliveryKey(id))]
-  state.arriving = [...arrivals.waiting]
-  const fresh = [...fitted.fresh, ...arrivals.due]
-  const context = [fitted.context, ...arrivals.due.map(({ text }) => text)].filter(Boolean).join("\n\n")
+  state.arriving = [...message.waitingPrompts]
+  state.waiting = message.waitingWithdrawals.map(({ id, text }) => ({ id, text }))
+  const { prompts: fresh, text: context } = message
   for (const delivery of fresh) {
     if (!state.injected.includes(delivery.id)) state.injected.push(delivery.id)
     state.counts[delivery.id] = (state.counts[delivery.id] ?? 0) + 1
@@ -318,19 +312,13 @@ async function handleEvent(
       delivery.label,
     )
   }
-  for (const report of reports) state.told.push(missingId(report))
+  for (const report of message.reports) state.told.push(missingId(report))
 
   state.injected = state.injected.filter((id) => !left.has(deliveryKey(id)))
-  // What is due again is back: a terraform spoken after it would take its new section out too.
-  const back = new Set(spoken.map((delivery) => deliveryKey(delivery.id)))
-  const leaving = [...state.waiting, ...terraforms].filter(({ id }) => !back.has(deliveryKey(id)))
-  const { due, waiting } = fitTerraforms(leaving, context, deliveryBudget?.promptBytes)
-  state.waiting = waiting.map(({ id, text }) => ({ id, text }))
   if (event.kind === "session.end") forgetSessionState(event.ide, event.sessionId, env)
   else writeSessionState(event.ide, event.sessionId, state, env)
 
-  const missingReasons = [...new Set(missing.map((report) => report.reason))]
-  if (omitted.length) missingReasons.push("delivery-budget")
+  const missingReasons = [...new Set([...missing, ...message.reports].map((report) => report.reason))]
   // The program shows whether the service answered, and what is missing because it did not.
   options.publishStatus?.(event.sessionId, {
     state: reachable ? "reachable" : "unreachable",
@@ -357,7 +345,7 @@ async function handleEvent(
     actions.push({ kind: "inform-compaction", text: preservationText(preservation) })
   }
   if (context.length > 0) actions.push({ kind: "say", text: context })
-  for (const { id, text } of due) actions.push({ kind: "withdraw", id, text })
+  for (const { id, text } of message.withdrawals) actions.push({ kind: "withdraw", id, text })
   return actions
 }
 

@@ -1,13 +1,11 @@
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { estimateTokens, resolvePromptForms } from "../core/prompt.js"
+import { resolvePromptForms } from "../core/prompt.js"
 import { readSkill } from "../targets/helpers.js"
 import {
   DEFAULT_SKILL_PRIORITY,
-  type AttentionBudget,
   type SessionSkill,
   type SkillForms,
-  type SkillPriority,
   type SkillRegistryEntry,
   type SkillScope,
 } from "./types.js"
@@ -30,12 +28,6 @@ export interface SkillBody {
   readonly content: string
 }
 
-/**
- * The length of a text in tokens.
- *
- * The cheap estimate of four characters per token is good enough to pace the forms: the
- * budget is a rate, not a bill.
- */
 export { estimateTokens } from "../core/prompt.js"
 
 /** The entries the registry holds about the skills. */
@@ -44,14 +36,6 @@ export function readSkillEntries(
 ): Record<string, SkillRegistryEntry> {
   return { ...(registry?.skills ?? {}) }
 }
-
-/**
- * The budget with every number made explicit.
- *
- * A setting of the registry replaces the default it names; a setting that names nothing keeps
- * the default approved for the attention budget.
- */
-export { normalizeAttentionBudget } from "../core/budget.js"
 
 /**
  * The file a skill lives in.
@@ -145,30 +129,18 @@ export function resolveSkillForms(
 }
 
 /**
- * A skill of a session, with everything the scheduler needs to pace it.
- *
- * The weight comes from the budget: the priority is a name, the budget says what it is worth
- * against the other skills of the session.
+ * A skill of a session with its texts.
  */
 export function resolveSessionSkill(
   id: string,
   entry: SkillRegistryEntry | undefined,
   body: SkillBody | undefined,
-  budget: AttentionBudget,
 ): SessionSkill {
-  const priority: SkillPriority = entry?.priority ?? DEFAULT_SKILL_PRIORITY
-  const forms = resolveSkillForms(entry, body, id)
   return {
     id,
-    priority,
-    weight: budget.priorityWeights[priority],
+    priority: entry?.priority ?? DEFAULT_SKILL_PRIORITY,
     triggers: entry?.triggers ?? [],
-    forms,
-    lengths: {
-      full: estimateTokens(forms.full),
-      brief: estimateTokens(forms.brief),
-      nudge: estimateTokens(forms.nudge),
-    },
+    forms: resolveSkillForms(entry, body, id),
     ...(body ? { path: body.path } : {}),
   }
 }

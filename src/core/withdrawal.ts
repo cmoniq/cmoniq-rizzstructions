@@ -1,4 +1,5 @@
 import { matchesPromptTrigger, type PromptFacts } from "./prompt.js"
+import { forgetWithdrawnText } from "./known-text.js"
 import { terraformText } from "./terraform.js"
 import type { RuleSessionLedger } from "./ledger.js"
 import type { InstructionContext, ConditionalInstruction, DeliveredInstruction, DeliverySink } from "./types.js"
@@ -45,7 +46,7 @@ export function announceWithdrawal(
   delivered: DeliveredInstruction[],
 ): void {
   if (led.fires === 0) return
-  led.knownText = undefined
+  forgetWithdrawnText(led)
   const text = terraformText(instruction.id, instruction.label)
   sink.pushTranscript?.(text, { harness: instruction.owner, instruction: instruction.id, form: "withdrawal" })
   delivered.push({
