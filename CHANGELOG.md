@@ -2,6 +2,31 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.11.0 - 2026-12-26
+
+### Added
+
+- Deliver low-noise, dismissible in-chat subscription-switch nudges from `quotapus` via machine-wide `POST /state` (`namespace: "quota-advice"`).
+- Support situation-triggered skills that wait for matching conditions and arrive once in full, plus alternative trigger conditions on session prompts.
+- Select usage manuals automatically from a session's active tool calls.
+- Add a `Restart=always` `systemd --user` unit installer for `rizzstructions ui`.
+
+### Changed
+
+- Decouple compaction preservation from hardcoded `squirrelevant` recall pointers so compaction summaries track active scopes and open requests cleanly.
+- Judge writes without an active focus using `@cmoniq/cmoniq-ide-adapter`'s shared shell-command inspector, and list projects in the catalog only when they have deliverables.
+
+### Fixed
+
+- Preserve open requests across session compactions and service restarts.
+- Leave existing playbook files untouched during `rizzstructions init`, and report damaged playbook errors clearly without suggesting destructive replacement.
+- Skip incomplete instruction files gracefully instead of failing the session, and refuse unknown trigger conditions or malformed match hints loudly.
+- Ensure active session focus delivers exactly the abilities it names while letting changed files select the matching project.
+
+### Documentation
+
+- Document the `POST /state` API, the live-state push and in-chat nudges protocol, situation-triggered skills, saved contracts, and the `rizzstructions ui` systemd unit installer.
+
 ## 0.10.1 - 2026-12-24
 
 ### Fixed
