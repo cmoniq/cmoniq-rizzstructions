@@ -1,8 +1,10 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import {
   RizzstructionsEngine,
-  compileServiceRules,
   createAccountabilityInstructions,
   createResponseOpeningInstruction,
   type ContractOpeningSnapshot,
@@ -15,11 +17,11 @@ import { fillMessage } from "../src/tools/fill-message.js"
  */
 
 
-test("Accountability Loop: multi-request card, post-edit mirror (once per new file), and drift heartbeat", async () => {
+test("Accountability Loop: multi-request card and post-edit mirror (once per new file)", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 3 }),
+    ...createAccountabilityInstructions(),
   ])
 
   const pushed: string[] = []
@@ -38,13 +40,12 @@ test("Accountability Loop: multi-request card, post-edit mirror (once per new fi
   }
   engine.setState("s1", "contract", workingSnap)
 
-  // 1. Live Contract Card lists BOTH active requests + Files changed: none
+  // 1. Live Contract Card lists BOTH active requests
   engine.noteUserPrompt("s1")
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1)
   assert.match(pushed[0], /Diagnose WSL DNS stalls → expected: root cause reported/)
   assert.match(pushed[0], /Check WireGuard keepalive → expected: config verified/)
-  assert.match(pushed[0], /Files changed so far: none/)
 
   // 2. Agent edits a file -> Post-Edit Sanity Mirror fires ONCE immediately on tool.after
   engine.setState("s1", "contract", { ...workingSnap, paths: ["src/dns.ts"] })
@@ -58,17 +59,17 @@ test("Accountability Loop: multi-request card, post-edit mirror (once per new fi
   engine.noteUserPrompt("s1")
   await engine.evaluate("s1", "prompt", {}, sink)
   assert.equal(pushed.length, 1) // card only
+  assert.match(pushed[0], /Diagnose WSL DNS stalls.*Check WireGuard keepalive/, "the short form names every request")
+  assert.doesNotMatch(pushed[0], /root cause reported/, "the context holds the full card")
 
-  // 3. After 2 more tool calls (total 3 = heartbeatInterval) -> Drift Heartbeat fires immediately on tool.after
+  // 3. Time alone brings nothing: no checkpoint, however many tool calls pass
   pushed.length = 0
-  await engine.evaluate("s1", "tool.after", { tool: "read", input: { filePath: "a.ts" } }, sink)
-  assert.equal(pushed.length, 0)
-  await engine.evaluate("s1", "tool.after", { tool: "shell", input: { command: "git status" } }, sink)
-  assert.equal(pushed.length, 1) // drift heartbeat mid-turn
-  assert.match(pushed[0], /Accountability checkpoint \(3 tool calls\)/)
-  assert.match(pushed[0], /shell\(git status\)/)
+  for (let call = 1; call <= 40; call++) {
+    await engine.evaluate("s1", "tool.after", { tool: "read", input: { filePath: `src/f${call}.ts` } }, sink)
+  }
+  assert.deepEqual(pushed, [])
 
-  // 4. Validated phase -> card/heartbeat stop, response-opening fires WITH modified files mirror
+  // 4. Validated phase -> the card stops, response-opening fires WITH modified files mirror
   engine.setState("s1", "contract", {
     ...workingSnap,
     phase: "validated",
@@ -83,11 +84,11 @@ test("Accountability Loop: multi-request card, post-edit mirror (once per new fi
   assert.match(pushed[0], /Files modified in this session.*src\/dns\.ts/)
 })
 
-test("observeOnly tool.after (canSay: false) queues post-edit mirror and drift heartbeat until the next prompt", async () => {
+test("observeOnly tool.after (canSay: false) queues the post-edit mirror until the next prompt", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 3 }),
+    ...createAccountabilityInstructions(),
   ])
 
   const pushed: string[] = []
@@ -105,27 +106,26 @@ test("observeOnly tool.after (canSay: false) queues post-edit mirror and drift h
   await engine.evaluate("s-obs", "prompt", {}, sink)
   pushed.length = 0
 
-  // Three observeOnly tool calls emit nothing during tool.after while tracking new paths and tool count.
+  // Three observeOnly tool calls emit nothing during tool.after while tracking new paths.
   engine.setState("s-obs", "contract", { ...workingSnap, paths: ["src/queued.ts"] })
   await engine.evaluate("s-obs", "tool.after", { tool: "edit", input: { filePath: "src/queued.ts" } }, sink, { observeOnly: true })
   await engine.evaluate("s-obs", "tool.after", { tool: "read", input: { filePath: "src/a.ts" } }, sink, { observeOnly: true })
   await engine.evaluate("s-obs", "tool.after", { tool: "shell", input: { command: "git status" } }, sink, { observeOnly: true })
   assert.equal(pushed.length, 0)
 
-  // Next speakable prompt flushes active card, post-edit mirror, and drift heartbeat together.
+  // Next speakable prompt flushes the active card and the post-edit mirror together.
   engine.noteUserPrompt("s-obs")
   await engine.evaluate("s-obs", "prompt", {}, sink)
   const combined = pushed.join("\n")
   assert.match(combined, /Verify observer queueing/)
   assert.match(combined, /Accountability check — newly modified file\(s\): src\/queued\.ts/)
-  assert.match(combined, /Accountability checkpoint \(3 tool calls\)/)
 })
 
-test("post-edit-mirror and accountability-card bound long modified-file lists so that a message always holds them", async () => {
+test("post-edit-mirror bounds a long list of files so that a message always holds it", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 6 }),
+    ...createAccountabilityInstructions(),
   ])
 
   const delivered: ServiceDelivery[] = []
@@ -163,18 +163,17 @@ test("post-edit-mirror and accountability-card bound long modified-file lists so
   assert.ok(mirror, "post-edit-mirror delivered")
   assert.ok(card, "accountability-card delivered")
 
-  // An unbounded list of these paths would take 20 kB: neither text could come in full.
+  // An unbounded list of these paths would take 20 kB: the text could not come in full.
   const fill = (event: string, prompts: ServiceDelivery[]) =>
     fillMessage(event, { prompts, withdrawals: [], reports: [] }, { waited: [], includeContextMarks: true })
   assert.deepEqual(fill("tool.after", [mirror]).prompts.map(({ id, form }) => [id, form]), [["post-edit-mirror", "full"]])
   assert.match(mirror.text, /\+194 more/)
   assert.deepEqual(fill("prompt", [card, mirror]).waitingPrompts, [])
-  assert.match(card.text, /\+194 more/)
 })
 
 test("the card of a session with many long requests names every one of them in one message", async () => {
   const engine = new RizzstructionsEngine()
-  engine.replaceOwnerRules("request-contract", createAccountabilityInstructions({ heartbeatInterval: 6 }))
+  engine.replaceOwnerRules("request-contract", createAccountabilityInstructions())
   const names = Array.from({ length: 14 }, (_, index) => `Request number ${index + 1}`)
   engine.setState("s-long", "contract", {
     phase: "working",
@@ -197,7 +196,7 @@ test("The card speaks again after a compaction: the requests in flight survive t
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 3 }),
+    ...createAccountabilityInstructions(),
   ])
 
   const pushed: string[] = []
@@ -231,7 +230,7 @@ test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/s
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
     createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 6 }),
+    ...createAccountabilityInstructions(),
   ])
 
   const pushed: string[] = []
@@ -297,131 +296,79 @@ test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/s
   assert.doesNotMatch(pushed[0]!, /restore confidence in commit checks/)
 })
 
-test("drift-heartbeat defaults to 12 tool calls (silent at 6 and 11, fires at 12)", async () => {
+/** A session with two active requests, and what the instructions say in it. */
+function startSession() {
   const engine = new RizzstructionsEngine()
-  engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions(),
-  ])
-
-  const pushed: string[] = []
-  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
-  engine.setState("s-default-hb", "contract", {
-    phase: "working",
-    isChatOnly: false,
-    requests: [],
-    activeRequests: [{ meaning: "Tune drift heartbeat cadence", expectedResult: "fires at 12 calls", phase: "working" }],
-    paths: [],
-    settled: [],
-  } satisfies ContractOpeningSnapshot)
-
-  for (let i = 1; i <= 11; i++) {
-    await engine.evaluate("s-default-hb", "tool.after", { tool: "read", input: { filePath: `src/f${i}.ts` } }, sink)
-  }
-  assert.equal(pushed.length, 0, "default drift-heartbeat must stay silent before 12 tool calls")
-
-  await engine.evaluate("s-default-hb", "tool.after", { tool: "read", input: { filePath: "src/f12.ts" } }, sink)
-  assert.equal(pushed.length, 1, "default drift-heartbeat must fire on the 12th tool call")
-  assert.match(pushed[0]!, /Accountability checkpoint \(12 tool calls\)/)
-})
-
-test("compileServiceRules passes targets.json attention.heartbeatInterval into drift-heartbeat", async () => {
-  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs")
-  const { tmpdir } = await import("node:os")
-  const { join } = await import("node:path")
-  const dir = mkdtempSync(join(tmpdir(), "rizz-hb-cfg-"))
-  try {
-    const toolsFile = join(dir, "cmoniq-tools.json")
-    writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { rattorney: { enabled: true } } }), "utf8")
-    mkdirSync(join(dir, "cfg"), { recursive: true })
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), CMONIQ_TOOLS_FILE: toolsFile }
-    const rules = await compileServiceRules({ attention: { heartbeatInterval: 4 } }, join(dir, "cfg"), [], env, "claude-code")
-    const engine = new RizzstructionsEngine()
-    engine.replaceOwnerRules("request-contract", rules.byOwner.get("request-contract") ?? [])
-
-    const pushed: string[] = []
-    const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
-    engine.setState("s-cfg-hb", "contract", {
-      phase: "working",
-      isChatOnly: false,
-      requests: [],
-      activeRequests: [{ meaning: "Configured heartbeat", expectedResult: "fires at 4 calls", phase: "working" }],
-      paths: [],
-      settled: [],
-    } satisfies ContractOpeningSnapshot)
-
-    for (let i = 1; i <= 3; i++) {
-      await engine.evaluate("s-cfg-hb", "tool.after", { tool: "read", input: { filePath: `src/a${i}.ts` } }, sink)
-    }
-    assert.equal(pushed.length, 0, "configured heartbeatInterval=4 must stay silent before 4 calls")
-    await engine.evaluate("s-cfg-hb", "tool.after", { tool: "read", input: { filePath: "src/a4.ts" } }, sink)
-    assert.equal(pushed.length, 1, "configured heartbeatInterval=4 must fire on call 4")
-    assert.match(pushed[0]!, /Accountability checkpoint \(4 tool calls\)/)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("post-edit-mirror emits full check on first new file in a turn, compact brief on subsequent files, and full again next turn", async () => {
-  const engine = new RizzstructionsEngine()
-  engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
-    ...createAccountabilityInstructions({ heartbeatInterval: 20 }),
-  ])
-
-  const pushed: string[] = []
-  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
-  const baseSnap: ContractOpeningSnapshot = {
+  engine.replaceOwnerRules("request-contract", createAccountabilityInstructions())
+  const contract: ContractOpeningSnapshot = {
     phase: "working",
     isChatOnly: false,
     requests: [],
     activeRequests: [
-      {
-        meaning: "Implement ref cleanup callback support across core diff and unmount",
-        expectedResult: "All 26 F2P and P2P Karma tests pass with clean mangle.json mapping",
-        higherGoal: "Match React 19 ref cleanup semantics without inflating Preact bundle size",
-        phase: "working",
-      },
+      { meaning: "Repair the invoice", expectedResult: "the total is right", phase: "working" },
+      { meaning: "Translate the page", expectedResult: "the page is in French", phase: "working" },
     ],
     paths: [],
     settled: [],
   }
+  const publish = (change: Partial<ContractOpeningSnapshot>) => engine.setState("s1", "contract", { ...contract, ...change })
+  const say = async (event: "prompt" | "tool.after") => {
+    if (event === "prompt") engine.noteUserPrompt("s1")
+    return (await engine.evaluate("s1", event, {}, { pushTranscript: () => {} })).map(({ ruleId, text }) => ({ ruleId, text }))
+  }
+  return { publish, say }
+}
 
-  engine.setState("s-mirror-tier", "contract", baseSnap)
-  engine.noteUserPrompt("s-mirror-tier")
-  await engine.evaluate("s-mirror-tier", "prompt", {}, sink)
-  pushed.length = 0
+test("every message of the developer shows the active requests, whatever state it is in", async () => {
+  const { publish, say } = startSession()
+  for (const phase of ["reading", "working", "unvalidated", "validated", "reported", "blocked", "question", "accepted"]) {
+    publish({ phase })
+    const [card] = await say("prompt")
+    assert.equal(card?.ruleId, "accountability-card", phase)
+    assert.match(card.text, /Repair the invoice[^]*Translate the page/, phase)
+  }
+  publish({ phase: "reading", activeRequests: [] })
+  assert.deepEqual(await say("prompt"), [], "no request is active")
+})
 
-  // 1st newly modified file in turn 1 -> full accountability check
-  engine.setState("s-mirror-tier", "contract", { ...baseSnap, paths: ["src/diff/index.js"] })
-  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "src/diff/index.js" } }, sink)
-  assert.equal(pushed.length, 1)
-  const firstMirror = pushed[0]!
-  assert.match(firstMirror, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
-  assert.match(firstMirror, /Compare directly against:/)
+test("the check after an edit names only files of a repository, each one once", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "rizz-mirror-"))
+  try {
+    mkdirSync(join(folder, "other/.git"), { recursive: true })
+    // A linked worktree holds a file with this name, not a folder.
+    mkdirSync(join(folder, "linked"), { recursive: true })
+    writeFileSync(join(folder, "linked/.git"), "gitdir: elsewhere")
+    const { publish, say } = startSession()
+    const named = async (paths: string[]) => {
+      publish({ paths })
+      return (await say("tool.after")).map(({ text }) => text)
+    }
 
-  // 2nd newly modified file in the SAME turn -> compact brief check (does not repeat full request wall)
-  pushed.length = 0
-  engine.setState("s-mirror-tier", "contract", { ...baseSnap, paths: ["src/diff/index.js", "src/diff/children.js"] })
-  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "src/diff/children.js" } }, sink)
-  assert.equal(pushed.length, 1)
-  const secondMirror = pushed[0]!
-  assert.match(secondMirror, /src\/diff\/children\.js/)
-  assert.doesNotMatch(secondMirror, /Compare directly against:/)
-  assert.doesNotMatch(secondMirror, /Match React 19 ref cleanup semantics/)
-  assert.ok(secondMirror.length < firstMirror.length / 2, `expected compact follow-up mirror, got ${secondMirror.length} vs ${firstMirror.length}`)
+    const notes = join(folder, "notes.txt")
+    assert.deepEqual(await named([notes]), [], "no repository holds a scratch file")
 
-  // 1st newly modified file in turn 2 -> full accountability check returns
-  pushed.length = 0
-  engine.noteUserPrompt("s-mirror-tier")
-  await engine.evaluate("s-mirror-tier", "prompt", {}, sink)
-  pushed.length = 0
-  engine.setState("s-mirror-tier", "contract", {
-    ...baseSnap,
-    paths: ["src/diff/index.js", "src/diff/children.js", "mangle.json"],
-  })
-  await engine.evaluate("s-mirror-tier", "tool.after", { tool: "edit", input: { filePath: "mangle.json" } }, sink)
-  assert.equal(pushed.length, 1)
-  assert.match(pushed[0]!, /Accountability check — newly modified file\(s\): mangle\.json/)
-  assert.match(pushed[0]!, /Compare directly against:/)
+    const [first, ...rest] = await named([notes, "src/invoice.ts"])
+    assert.deepEqual(rest, [])
+    assert.match(first ?? "", /newly modified file\(s\): src\/invoice\.ts\. Does an active request need this change\?/)
+    assert.doesNotMatch(first ?? "", /Repair the invoice/, "the card shows the requests")
+    assert.deepEqual(await named([notes, "src/invoice.ts"]), [], "the file was named before")
+
+    const elsewhere = [join(folder, "other/src/a.ts"), join(folder, "linked/b.ts")]
+    const [second] = await named([notes, "src/invoice.ts", ...elsewhere])
+    assert.match(second ?? "", /other\/src\/a\.ts.*linked\/b\.ts/)
+    assert.doesNotMatch(second ?? "", /invoice|notes/)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test("a file that changes while no request is active is not named, now or later; a chat that changes one is asked", async () => {
+  const { publish, say } = startSession()
+  publish({ phase: "accepted", activeRequests: [], paths: ["src/a.ts"] })
+  assert.deepEqual(await say("tool.after"), [])
+  publish({ paths: ["src/a.ts"] })
+  assert.deepEqual(await say("tool.after"), [])
+
+  publish({ activeRequests: [], isChatOnly: true, paths: ["src/a.ts", "src/b.ts"] })
+  assert.match((await say("tool.after"))[0]?.text ?? "", /src\/b\.ts/)
 })

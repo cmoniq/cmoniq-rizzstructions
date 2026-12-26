@@ -191,10 +191,8 @@ export interface GeneralReminderSpec {
 }
 
 export interface TargetRegistry {
-  readonly attention?: {
-    /** How many tool calls pass between two checkpoints on the active requests. */
-    readonly heartbeatInterval?: number
-  }
+  /** Settings of earlier versions: nothing reads them, and the doctor names each one. */
+  readonly attention?: Readonly<Record<string, unknown>>
   /**
    * What the registry says about the skills: the priority of each of them, the conditions on
    * the work under which they are needed now, and the forms beside the body of the skill.

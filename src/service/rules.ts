@@ -101,10 +101,7 @@ export async function compileServiceRules(
         : []),
       ...(offlineCacheOn ? [createOfflineModeInstruction()] : []),
       ...(requestsOn
-        ? createAccountabilityInstructions({
-            owner: "request-contract",
-            heartbeatInterval: registry?.attention?.heartbeatInterval,
-          })
+        ? createAccountabilityInstructions({ owner: "request-contract" })
         : []),
     ])
   }

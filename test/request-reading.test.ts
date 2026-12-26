@@ -73,3 +73,27 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   assert.match(withSession.forms.brief ?? "", new RegExp(rawUuid))
   assert.match(withSession.forms.nudge ?? "", new RegExp(rawUuid))
 })
+
+test("the demand for a reading holds the whole contract: in full once for each context, and as one line after that", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("request-contract", [createRequestReadingInstruction()])
+  engine.setState("s1", "contract", { phase: "reading", isChatOnly: false })
+  const ask = async () => {
+    engine.noteUserPrompt("s1")
+    const [demand] = await engine.evaluate("s1", "prompt", {}, { pushTranscript: () => {} })
+    return demand
+  }
+  const wholeContract = [/before (changing anything|the first change)/, /one (entry|request) per (deliverable|task)/, /wait for the answer/, /validate every request.*observed evidence/]
+
+  const full = await ask()
+  assert.equal(full?.form, "full")
+  const line = await ask()
+  assert.equal(line?.form, "nudge")
+  assert.ok(!line.text.includes("\n"), line.text)
+  for (const part of wholeContract) {
+    assert.match(full.text, part)
+    assert.match(line.text, part)
+  }
+  await engine.evaluate("s1", "compaction", {}, { pushTranscript: () => {} })
+  assert.equal((await ask())?.form, "full")
+})

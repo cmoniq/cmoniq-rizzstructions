@@ -104,11 +104,17 @@ The texts come back after the compaction. While the IDE still prepares it, the a
 
 One message holds up to 9,500 bytes at a tool call and 7,500 bytes at a message of the developer (`SRQ-RIZ-037`). When it has no room for every due text, the stronger `priority` goes first (`critical`, `high`, `normal`, `low`) and the others wait for the next message. A text is never cut.
 
-The settings that paced the instructions up to version 0.11 change nothing any more: `tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes` and `toolBytes` of `attention`, and the `cadence` of an instruction. `rizzstructions doctor` names the ones that a playbook still holds.
+The settings that paced the instructions up to version 0.11 change nothing any more: `tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes`, `toolBytes` and `heartbeatInterval` of `attention`, and the `cadence` of an instruction. `rizzstructions doctor` names the ones that a playbook still holds.
 
 ### Activation windows
 
-Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), compact repeated same-turn post-edit accountability mirrors (`SRQ-RIZ-005`), set a checkpoint on the active requests after every 12 tool calls (`attention.heartbeatInterval`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
+With rattorney, rizzstructions keeps the work in step with its requests:
+
+- **A new message without a reading** brings the request contract: in full once for each context, and as one line after that (`SRQ-RIZ-080`).
+- **Every message** shows the active requests (`SRQ-RIZ-005`).
+- **A file of a repository** that the session changes for the first time is named once, with the question whether an active request needs the change. Files outside a repository are not named.
+
+Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
 
 ### Skills that wait for their situation
 

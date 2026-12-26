@@ -41,6 +41,7 @@ test("a playbook that still names the budget and a cadence stays valid, and the 
     "attention.windowSteps",
     "attention.promptBytes",
     "attention.toolBytes",
+    "attention.heartbeatInterval",
     "general.conditionalInstructions[1].cadence",
     "targets.cadence.conditionalInstructions[0].cadence",
   ])
@@ -49,7 +50,6 @@ test("a playbook that still names the budget and a cadence stays valid, and the 
 
 test("the doctor says nothing of retired settings when the playbook names none", async () => {
   const { ok, detail } = await playbookCheckOf({
-    attention: { heartbeatInterval: 12 },
     general: { conditionalInstructions: [INSTRUCTION] },
   })
 

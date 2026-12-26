@@ -120,8 +120,6 @@ export function validateRegistryForSave(
   }
   const [wrongHint] = wrongHintsOf(reg)
   if (wrongHint) return { ok: false, error: wrongHint.cause }
-  const attentionError = validateAttentionSettings(reg.attention)
-  if (attentionError) return { ok: false, error: attentionError }
   const skillError = validateSkillEntries(reg.skills)
   if (skillError) return { ok: false, error: skillError }
   const namedSkillError = validateNamedSkills(reg, options)
@@ -300,24 +298,6 @@ function validateScopes(spec: TargetSpec, id: string): string | undefined {
     }
     const instructionError = validateInstructions(scope.conditionalInstructions, `${id}:${kind}`)
     if (instructionError) return instructionError
-  }
-  return undefined
-}
-
-/** Validate the optional `attention` settings. */
-function validateAttentionSettings(attention: TargetRegistry["attention"]): string | undefined {
-  if (attention === undefined) return undefined
-  if (!attention || typeof attention !== "object" || Array.isArray(attention)) {
-    return "attention must be an object."
-  }
-  if (attention.heartbeatInterval !== undefined) {
-    if (
-      typeof attention.heartbeatInterval !== "number" ||
-      !Number.isInteger(attention.heartbeatInterval) ||
-      attention.heartbeatInterval < 1
-    ) {
-      return `attention.heartbeatInterval must be a positive integer (got ${JSON.stringify(attention.heartbeatInterval)}).`
-    }
   }
   return undefined
 }

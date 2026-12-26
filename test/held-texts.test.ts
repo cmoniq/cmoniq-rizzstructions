@@ -10,7 +10,7 @@ import { ask, inSession, runTests } from "./invoice-session.js"
  */
 
 /** The checks of the request contract speak by a rule of their own. */
-const CHECKS = /^(accountability-card|post-edit-mirror|drift-heartbeat|request-reading|response-opening)$/
+const CHECKS = /^(accountability-card|post-edit-mirror|request-reading|response-opening)$/
 
 /** The texts of the playbook that an answer brings, with their forms. */
 const textsOf = (answer: ServiceEventAnswer): string[] =>

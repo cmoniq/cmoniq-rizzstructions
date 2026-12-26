@@ -53,7 +53,7 @@ test("Claude Code 30-step single-prompt session brings skills/reminders once and
 
     const skillForms: Array<{ step: number; form: string }> = [{ step: 1, form: "full" }]
     let sawPostEditMirror = false
-    let sawDriftHeartbeat = false
+    let sawCheckpoint = false
     let sawDomainRulesMidTurn = false
     let sawMidTurnReminder = false
 
@@ -91,7 +91,7 @@ test("Claude Code 30-step single-prompt session brings skills/reminders once and
         tool_response: {},
       })
       if (/Accountability check — newly modified file/.test(afterText)) sawPostEditMirror = true
-      if (/Accountability checkpoint \(12 tool calls\)/.test(afterText)) sawDriftHeartbeat = true
+      if (/checkpoint/i.test(afterText)) sawCheckpoint = true
       if (/# Testing Craft Rules/.test(afterText)) sawDomainRulesMidTurn = true
       if (/BREATH & ALIGN/.test(afterText)) sawMidTurnReminder = true
 
@@ -101,7 +101,7 @@ test("Claude Code 30-step single-prompt session brings skills/reminders once and
 
     assert.equal(uncarried.length, 0, `unexpected uncarried actions: ${JSON.stringify(uncarried)}`)
     assert.equal(sawPostEditMirror, true, "post-edit-mirror must fire mid-turn on PostToolUse")
-    assert.equal(sawDriftHeartbeat, true, "drift-heartbeat must fire mid-turn after 12 tool calls")
+    assert.equal(sawCheckpoint, false, "no number of tool calls brings a checkpoint")
     assert.equal(sawDomainRulesMidTurn, true, "newly matched domain rules must deliver mid-turn on PostToolUse")
     // The context holds the reminder and the skill since the first message: no step brings them again.
     assert.equal(sawMidTurnReminder, false, "a reminder must not come again while the context holds it")
@@ -231,7 +231,7 @@ test("Codex defers PostCompact recovery (canSay: false) with zero uncarried drop
   }
 })
 
-test("Antigravity observes tool hooks silently (canSay: false) and flushes mirror, heartbeat, and domain on next prompt", async () => {
+test("Antigravity observes tool hooks silently (canSay: false) and flushes the mirror and the domain on the next prompt", async () => {
   const fx = await startCrossIdeFixture()
   const session = "ag-observe"
   const adapter = createAntigravityAdapter()
@@ -280,7 +280,7 @@ test("Antigravity observes tool hooks silently (canSay: false) and flushes mirro
     }
     assert.equal(allUncarried.length, 0)
 
-    // Next PreInvocation (canSay: true) flushes mirror, heartbeat, and testing-craft domain observed on PostToolUse.
+    // Next PreInvocation (canSay: true) flushes the mirror and the testing-craft domain observed on PostToolUse.
     const turn2 = await run({
       hookEventName: "PreInvocation",
       conversationId: session,
@@ -288,7 +288,7 @@ test("Antigravity observes tool hooks silently (canSay: false) and flushes mirro
       lastUserInput: "Continue with the remaining verification",
     })
     assert.match(turn2.text, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
-    assert.match(turn2.text, /Accountability checkpoint \(12 tool calls\)/)
+    assert.doesNotMatch(turn2.text, /checkpoint/i)
     assert.match(turn2.text, /SKILL: tdd-skill \(full\)/)
     assert.match(turn2.text, /# Testing Craft Rules/)
   } finally {

@@ -76,8 +76,11 @@ test("after a restart of the service only the files that the session changes fro
   await inSession(async (session) => {
     const edit = (path: string) => session.hookMessage("PostToolUse", { tool_name: "Edit", tool_input: { file_path: path }, tool_response: "ok" })
     const known = ["src/heartbeat.ts", "test/heartbeat.test.ts"]
-    await session.publishContract({ ...withOpenRequest("working"), paths: known })
-    await edit(known[0]!)
+    // One message for each file: a message that names both again would be a new text after the restart.
+    for (const count of [1, 2]) {
+      await session.publishContract({ ...withOpenRequest("working"), paths: known.slice(0, count) })
+      assert.match(await edit(known[count - 1]!), /newly modified/)
+    }
     await session.restart()
     assert.doesNotMatch(await edit(known[0]!), /newly modified/)
     await session.publishContract({ paths: [...known, "docs/heartbeat.md"] })

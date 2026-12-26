@@ -163,16 +163,6 @@ test("validateRegistryForSave refuses playbook-internal paths inside rulesBrief,
   assert.equal(clean.ok, true)
 })
 
-test("validateRegistryForSave validates attention.heartbeatInterval as a positive integer", () => {
-  assert.equal(validateRegistryForSave({ attention: { heartbeatInterval: 12 } }).ok, true)
-  assert.equal(validateRegistryForSave({ attention: { heartbeatInterval: 1 } }).ok, true)
-  for (const bad of [0, -5, 2.5, "12", null]) {
-    const res = validateRegistryForSave({ attention: { heartbeatInterval: bad as unknown as number } })
-    assert.equal(res.ok, false, `expected heartbeatInterval=${String(bad)} to be refused`)
-    assert.match(res.error, /heartbeatInterval/)
-  }
-})
-
 test("validateRegistryForSave enforces canonical conditionalInstruction on events and trigger.when shape", () => {
   const validForms = { full: "Run focused tests.", brief: "Run focused tests.", nudge: "Run tests." }
 

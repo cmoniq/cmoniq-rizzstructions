@@ -8,7 +8,7 @@ import type { TargetRegistry } from "../targets/types.js"
  * instructions.
  */
 
-/** The settings of the block `attention` that change nothing any more. */
+/** The settings of the block `attention`: none of them changes anything any more. */
 const RETIRED_ATTENTION: ReadonlySet<string> = new Set([
   "tokensPerWindow",
   "windowSteps",
@@ -17,6 +17,7 @@ const RETIRED_ATTENTION: ReadonlySet<string> = new Set([
   "minSteps",
   "promptBytes",
   "toolBytes",
+  "heartbeatInterval",
 ])
 
 /** The lists of the playbook whose entries could name a cadence. */
