@@ -15,6 +15,7 @@ import {
   type Activation,
   type CadenceReason,
 } from "./cadence.js"
+import { digestText, holdsOlderWording } from "./known-text.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
 import {
@@ -193,6 +194,7 @@ export class RizzstructionsEngine {
       toolCalls: rt.toolCalls,
       now,
       state: <T = unknown>(ns: string) => rt.state.get(ns) as T | undefined,
+      notes: rt.notes,
     }
     const facts = factsOf(ctx, this.machineEnv)
     const matching = this.listRules().filter((instruction) => eventList(instruction.on).includes(event))
@@ -264,7 +266,9 @@ export class RizzstructionsEngine {
         const forms = resolvePromptForms(rendered?.forms ?? instruction.forms, instruction.id)
         led.lengths = promptFormLengths(forms)
         const minSteps = this.budget.minSteps ?? ZERO_MIN_STEPS
-        const decision = formOf(instruction, led, activation, event, rt.steps, minSteps)
+        const isNewWording = holdsOlderWording(instruction, led, forms.full)
+        if (!isNewWording) led.recalled = false
+        const decision = isNewWording ? NEW_WORDING : formOf(instruction, led, activation, event, rt.steps, minSteps)
         if (!decision) {
           this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "cadence" })
           continue
@@ -283,7 +287,7 @@ export class RizzstructionsEngine {
         led.fires += 1
         led.lastFiredAt = now
         led.lastTurnFired = rt.turn
-        led.lastText = text
+        if (decision.form === "full" || led.knownText === undefined) led.knownText = digestText(forms.full)
         const record: DeliveredInstruction = {
           sessionID,
           ruleId: instruction.id,
@@ -371,6 +375,9 @@ export class RizzstructionsEngine {
     return true
   }
 }
+
+/** A text that changed while the service was down is new to the session. */
+const NEW_WORDING = { form: "full", reason: "activation" } as const
 
 /** The weight of the priority of a prompt in the attention budget; the stronger prompt speaks first. */
 function priorityWeight(priority: PromptPriority | undefined): number {

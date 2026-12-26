@@ -189,6 +189,8 @@ Every hint is a list of names, also for a single one (`"hosts": ["personal-herme
 
 The service keeps the last `contract` of every session in `contracts.json` beside `service.json`, for two days after its publication. So a restart of the service loses neither the open requests nor the focus of a running session.
 
+It also writes down which texts the context of a session already holds: one file per session in `session-memory/`, kept for two days after the last event of the session. So a restart does not bring a text a second time. A handbook or an instruction that changed in the meantime comes in full, and so does every text after a compaction that happened while the service was down.
+
 Built-in state-driven rules include `rattorney`'s session contract and task focus (`namespace: "contract"`, `"work-focus"`) and `quotapus`'s dismissible low-noise subscription-switch nudge (`scope: "machine"`, `namespace: "quota-advice"`, `SRQ-RIZ-079`). Full wire specification: `https://cmoniq.eu/docs/interoperability/live-state-and-nudges/`.
 
 ---

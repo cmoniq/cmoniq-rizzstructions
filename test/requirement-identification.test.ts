@@ -201,6 +201,7 @@ test("the service reads the ontology of the workspace of the requirements", asyn
       turn: 1,
       toolCalls: 0,
       now: 0,
+      notes: new Map(),
       state: <T = unknown>() =>
         snapshot({
           governing: [{ id: "SRQ-RIZ-075" }],

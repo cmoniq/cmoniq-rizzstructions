@@ -25,8 +25,10 @@ export interface RuleSessionLedger {
   lastFiredAt: number
   /** The turn the prompt was delivered in last. */
   lastTurnFired: number
-  /** The text the prompt was delivered with last. */
-  lastText?: string
+  /** The digest of the full form whose wording the context of the session holds. */
+  knownText?: string
+  /** Whether the ledger outlived a restart: the text of the prompt may have changed since then. */
+  recalled?: boolean
   /** Whether the prompt belongs to the session now. */
   active: boolean
   /** Whether the prompt reached the end of its activation window. */
@@ -59,6 +61,8 @@ export interface SessionRuntime {
   /** The steps of the session: a prompt or a tool call. */
   steps: number
   state: Map<string, unknown>
+  /** The lists the prompts keep for later moments of the session, by name. */
+  notes: Map<string, string[]>
   rules: Map<string, RuleSessionLedger>
 }
 

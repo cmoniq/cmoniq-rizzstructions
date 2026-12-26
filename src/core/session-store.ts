@@ -17,6 +17,7 @@ export interface SessionRuntimeSnapshot {
   readonly toolCalls: number
   readonly steps: number
   readonly state: ReadonlyArray<readonly [string, unknown]>
+  readonly notes: ReadonlyArray<readonly [string, readonly string[]]>
   readonly rules: ReadonlyArray<readonly [string, RuleSessionLedger]>
 }
 
@@ -35,7 +36,7 @@ export class SessionStore {
   runtime(sessionID: string): SessionRuntime {
     let rt = this.sessions.get(sessionID)
     if (!rt) {
-      rt = { createdAt: this.nowFn(), turn: 0, toolCalls: 0, steps: 0, state: new Map(), rules: new Map() }
+      rt = { createdAt: this.nowFn(), turn: 0, toolCalls: 0, steps: 0, state: new Map(), notes: new Map(), rules: new Map() }
       this.sessions.set(sessionID, rt)
     }
     return rt
@@ -98,6 +99,7 @@ export class SessionStore {
         toolCalls: rt.toolCalls,
         steps: rt.steps,
         state: [...rt.state.entries()],
+        notes: [...rt.notes.entries()].map(([name, list]) => [name, [...list]]),
         rules: [...rt.rules.entries()].map(([id, led]) => [id, { ...led }]),
       })
     }
@@ -113,7 +115,9 @@ export class SessionStore {
         toolCalls: snap.toolCalls,
         steps: snap.steps,
         state: new Map(snap.state),
-        rules: new Map(snap.rules.map(([id, led]) => [id, { ...led }])),
+        notes: new Map(snap.notes.map(([name, list]) => [name, [...list]])),
+        // An older build may have written the snapshot: a field it did not know starts fresh.
+        rules: new Map(snap.rules.map(([id, led]) => [id, { ...freshLedger(), ...led, recalled: true }])),
       })
     }
   }

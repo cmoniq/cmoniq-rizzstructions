@@ -65,6 +65,7 @@ function momentOf(payload: Record<string, unknown>): InstructionContext {
     toolCalls: 1,
     now: 0,
     state: () => undefined,
+    notes: new Map(),
   }
 }
 

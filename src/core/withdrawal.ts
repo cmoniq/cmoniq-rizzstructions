@@ -45,7 +45,7 @@ export function announceWithdrawal(
   delivered: DeliveredInstruction[],
 ): void {
   if (led.fires === 0) return
-  led.lastText = undefined
+  led.knownText = undefined
   const text = terraformText(instruction.id, instruction.label)
   sink.pushTranscript?.(text, { harness: instruction.owner, instruction: instruction.id, form: "withdrawal" })
   delivered.push({

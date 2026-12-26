@@ -16,7 +16,11 @@ import type { MachineStatePublication, ServiceDelivery } from "./protocol.js"
 /** Keeps machine-wide quotapus advice snapshots separate from `ServiceSessions` routing. */
 export class SessionQuotaAdviceState {
   private latestAdvice: QuotaAdviceSnapshot | undefined
-  private readonly nudgedBySession = new Map<string, string>()
+
+  constructor(
+    /** The recommendation every session heard last. */
+    private readonly nudgedBySession: Map<string, string>,
+  ) {}
 
   /** Record machine-wide `quota-advice` publications from quotapus. */
   publishMachineState(publication: MachineStatePublication): void {
@@ -60,10 +64,5 @@ export class SessionQuotaAdviceState {
     if (targetKey) {
       this.nudgedBySession.set(sessionKey, targetKey)
     }
-  }
-
-  /** Forget per-session dedup state when a session ends. */
-  deleteSession(sessionKey: string): void {
-    this.nudgedBySession.delete(sessionKey)
   }
 }

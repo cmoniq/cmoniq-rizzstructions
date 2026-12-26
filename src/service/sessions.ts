@@ -4,8 +4,8 @@ import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/response-o
 import { openRequestTexts } from "../core/open-requests.js"
 import { ContractStore, restoreContract } from "./contract-store.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
-import { loadPersistedSkillState, savePersistedSkillState } from "./skill-persistence.js"
-import { EMPTY_SCHEDULE_STATE, observeSkillStep, type SkillScheduleState } from "../skills/scheduler.js"
+import { SessionMemory } from "./session-memory.js"
+import { EMPTY_SCHEDULE_STATE, observeSkillStep } from "../skills/scheduler.js"
 import { stepSessionSkills } from "../skills/session.js"
 import { triggeredSkillIds } from "../skills/triggers.js"
 import { wrongHintsOf } from "../targets/match-hints.js"
@@ -48,8 +48,8 @@ import type { ModelAccess } from "./model-access.js"
 export interface ServiceSessionsOptions {
   /** The directory the registry of the rules is read from. */
   readonly configDir: string
-  /** Optional path to persist skill scheduler state across service restarts. */
-  readonly stateFile?: string
+  /** The directory that remembers the sessions over a restart; without it they live in memory. */
+  readonly memoryDir?: string
   /** The file that keeps the contracts of the sessions over a restart; without it they live in memory. */
   readonly contractFile?: string
   /** Optional model access used only when deterministic signals do not decide. */
@@ -71,22 +71,11 @@ const SKILL_STEP_MOMENTS = new Set<ServiceMoment>(["prompt", "post-tool", "compa
  * even when they carry the same id.
  */
 export class ServiceSessions {
-  /** Recently touched file paths per session, preventing path-matched domains from flapping on non-path steps. */
-  private readonly recentPaths = new Map<string, string[]>()
-  /** Sessions whose compaction happened on an observeOnly event and awaits flush on the next speakable event. */
-  private readonly pendingCompaction = new Set<string>()
-
   private readonly engines = new Map<string, RizzstructionsEngine>()
   /** The sessions the service holds, with the program that owns them. */
   private readonly live = new Map<string, ServiceSession>()
-  /** The instructions already reported as missing in a session — one report is enough. */
-  private readonly reported = new Map<string, Set<string>>()
-  /** The accounts of the attention budget of every session — one per session of a program. */
-  private readonly skillStates = new Map<string, SkillScheduleState>()
-  /** The skills of the general layer that joined a session by their trigger. */
-  private readonly joinedSkills = new Map<string, Set<string>>()
-  /** The usage manuals that the tool calls of every session selected. */
-  private readonly calledManuals = new Map<string, Set<string>>()
+  /** What the service knows about the sessions: it outlives the service. */
+  private readonly memory: SessionMemory
   /** The environment of the machine the service runs on. */
   private readonly machineEnv: readonly string[]
   /** The rules of the service, compiled once per directory and set of channels. */
@@ -102,7 +91,7 @@ export class ServiceSessions {
   /** Session-to-IDE PID links and machine-wide stale MCP server state. */
   private readonly ideMcp = new SessionIdeMcpState()
   /** Machine-wide quota-advice snapshots pushed by quotapus and per-session dedup state. */
-  private readonly quotaAdvice = new SessionQuotaAdviceState()
+  private readonly quotaAdvice: SessionQuotaAdviceState
   /** Service-side per-session handbook resolution (active paths, hosts, task project, and LLM tie-breaker). */
   private readonly handbooks: SessionHandbookResolver
 
@@ -111,10 +100,11 @@ export class ServiceSessions {
     // or a scope may belong to one machine only.
     this.machineEnv = detectMachineEnv()
     this.ruleCache = new RuleCache(this.machineEnv, options.env)
-    loadPersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills, this.calledManuals)
+    this.memory = new SessionMemory(this.options.memoryDir)
     this.contracts = new ContractStore(this.options.contractFile)
+    this.quotaAdvice = new SessionQuotaAdviceState(this.memory.advisedTargets)
     const { configDir, model } = this.options
-    this.handbooks = new SessionHandbookResolver({ configDir, ...(model ? { model } : {}) }, this.calledManuals)
+    this.handbooks = new SessionHandbookResolver({ configDir, ...(model ? { model } : {}) }, this.memory.calledManuals)
   }
 
   /** The engine of a session — the state and the ledgers of the session live there. */
@@ -125,6 +115,7 @@ export class ServiceSessions {
     if (!engine) {
       engine = new RizzstructionsEngine()
       engine.setMachineEnv(this.machineEnv)
+      this.memory.recall(engine, key)
       restoreContract(engine, key, this.contracts.of(key))
       this.engines.set(key, engine)
     }
@@ -140,10 +131,9 @@ export class ServiceSessions {
   /** The state a program published for a session, under a namespace. */
   stateOf(session: ServiceSession, namespace: string): unknown {
     const key = sessionKey(session)
-    const engine = this.engines.get(key)
-    // After a restart a program may ask for the contract before the first event of the session.
-    if (!engine && namespace === CONTRACT_STATE_NAMESPACE) return this.contracts.of(key)
-    return engine?.getState(key, namespace)
+    // After a restart a program may ask for a state before the first event of the session.
+    const isKnown = this.engines.has(key) || this.contracts.of(key) !== undefined || this.memory.holds(key)
+    return isKnown ? this.engine(session).getState(key, namespace) : undefined
   }
 
   /** A program publishes the state of its session under a namespace. */
@@ -168,6 +158,7 @@ export class ServiceSessions {
         if (known.includes(handbook)) continue
         this.momentLog.record(publication, "target.loaded", { target: handbook })
       }
+      this.memory.keep(engine, key)
     }
 
     if (!publication.notify) return
@@ -189,20 +180,16 @@ export class ServiceSessions {
 
   /** Resolve the project handbook(s) for a prompt or tool call of a session. */
   async identify(request: ServiceIdentificationRequest): Promise<IdentificationOutcome> {
+    const engine = this.engine(request)
     const contract = this.stateOf(request, "contract")
     const focus = currentFocus(request.session, contract)
     const outcome = await this.handbooks.identify(request, { contract, focused: focus !== undefined })
-    publishManuals(this.engine(request), sessionKey(request), focus, this.manualsCalledIn(sessionKey(request)))
+    publishManuals(engine, sessionKey(request), focus, this.manualsCalledIn(sessionKey(request)))
     return outcome
   }
 
   /** The usage manuals that the tool calls of a session selected. */
-  private manualsCalledIn(key: string): readonly string[] { return [...(this.calledManuals.get(key) ?? [])] }
-
-  /** Keep what a restart of the service must not lose. */
-  private persist(): void {
-    savePersistedSkillState(this.options.stateFile, this.skillStates, this.joinedSkills, this.calledManuals)
-  }
+  private manualsCalledIn(key: string): readonly string[] { return [...(this.memory.calledManuals.get(key) ?? [])] }
 
   /**
    * The identification of the work of a session, as far as the moment that waits for it goes.
@@ -248,15 +235,15 @@ export class ServiceSessions {
    */
   async evaluate(request: ServiceEventRequest): Promise<ServiceEventAnswer> {
     const key = sessionKey(request)
+    const engine = this.engine(request)
     const observeOnly = request.observeOnly === true
-    const flushCompaction = !observeOnly && this.pendingCompaction.has(key)
-    if (flushCompaction) this.pendingCompaction.delete(key)
+    const flushCompaction = !observeOnly && this.memory.pendingCompaction.has(key)
+    if (flushCompaction) this.memory.pendingCompaction.delete(key)
     const effectiveRequest: ServiceEventRequest =
       flushCompaction && !request.moments.includes("compaction")
         ? { ...request, moments: ["compaction", ...request.moments] }
         : request
     const outcomes = openEventOutcomes(effectiveRequest)
-    const engine = this.engine(request)
     const configDir = request.configDir ?? this.options.configDir
     const registry = readTargetRegistry(configDir)
     await this.ruleCache.registerRules(engine, registry, configDir, request.program)
@@ -275,8 +262,8 @@ export class ServiceSessions {
     if (merged) engine.setState(key, "target", merged)
 
     const decided = currentPublished !== undefined && currentPublished.derived === true
-    const reported = this.reported.get(key) ?? new Set<string>()
-    this.reported.set(key, reported)
+    const reported = this.memory.reported.get(key) ?? new Set<string>()
+    this.memory.reported.set(key, reported)
 
     const identification = decided || observeOnly || focus ? undefined : await this.identifyForSession(key, request)
     if (identification && !identification.ok) {
@@ -295,7 +282,7 @@ export class ServiceSessions {
       : identified
         ? identifiedSnapshot(registry, request, identified)
         : currentPublished
-    const recentPaths = rememberRecentPath(this.recentPaths, key, facts.path)
+    const recentPaths = rememberRecentPath(this.memory.recentPaths, key, facts.path)
     const scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
     if (scope && scope !== published) engine.setState(key, "target", scope)
 
@@ -307,8 +294,8 @@ export class ServiceSessions {
       if (moment === "post-tool") engine.noteToolCall(key)
     }
 
-    const joined = this.joinedSkills.get(key) ?? new Set<string>()
-    this.joinedSkills.set(key, joined)
+    const joined = this.memory.joinedSkills.get(key) ?? new Set<string>()
+    this.memory.joinedSkills.set(key, joined)
     const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, {
       published: scope, joined, recentPaths, focus, calledManuals, requests: openRequestTexts(contractState),
     })
@@ -322,12 +309,12 @@ export class ServiceSessions {
     if (observeOnly) {
       const isCompaction = request.moments.includes("compaction")
       const isStep = request.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment))
-      if (isCompaction) this.pendingCompaction.add(key)
+      if (isCompaction) this.memory.pendingCompaction.add(key)
       if (isCompaction || isStep) {
-        const current = this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE
-        this.skillStates.set(key, observeSkillStep(current, { step: isStep && !isCompaction, compacted: isCompaction }))
-        this.persist()
+        const current = this.memory.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE
+        this.memory.skillStates.set(key, observeSkillStep(current, { step: isStep && !isCompaction, compacted: isCompaction }))
       }
+      this.memory.keep(engine, key)
       outcomes.end({ engine, key, groups: due.groups, extra: [], identified })
       return { ok: true, deliveries: [], missing: [], withdrawals: [], deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
     }
@@ -346,12 +333,12 @@ export class ServiceSessions {
     let skillReasons: Map<string, string> | undefined
     if (shouldStepSkills) {
       const skills = deleted ? [] : resolved.skills
-      const stepped = stepSessionSkills(this.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
+      const stepped = stepSessionSkills(this.memory.skillStates.get(key) ?? EMPTY_SCHEDULE_STATE, budget, {
         skills,
         triggered: triggeredSkillIds(skills, work),
         compacted: effectiveRequest.moments.includes("compaction"),
       })
-      this.skillStates.set(key, stepped.state)
+      this.memory.skillStates.set(key, stepped.state)
       const formattedSkills = formatSkillStepDeliveries(stepped.step, skills)
       withdrawals.push(...formattedSkills.withdrawals)
       skillDeliveries = formattedSkills.deliveries
@@ -380,18 +367,13 @@ export class ServiceSessions {
 
     if (deleted) {
       this.handbooks.clearSession(key)
-      this.pendingCompaction.delete(key)
-      this.skillStates.delete(key)
-      this.joinedSkills.delete(key)
-      this.recentPaths.delete(key)
-      this.reported.delete(key)
+      this.memory.forget(key)
       this.ideMcp.deleteSession(key)
-      this.quotaAdvice.deleteSession(key)
       this.contracts.forget(key)
       engine.clearSession(key)
+    } else {
+      this.memory.keep(engine, key)
     }
-
-    this.persist()
 
     return { ok: true, deliveries: sortDeliveries(deliveries), missing, withdrawals, deliveryBudget: { promptBytes: budget.promptBytes ?? 5600, toolBytes: budget.toolBytes ?? 1800 } }
   }

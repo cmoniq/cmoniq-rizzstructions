@@ -61,8 +61,8 @@ class ManualSession {
       writeFileSync(join(this.root, "targets", id, "USE.md"), `How to use ${id}.`)
     }
     writeFileSync(join(this.root, "targets.json"), JSON.stringify(this.registry))
-    const stateFile = join(this.root, "state.json")
-    return new ServiceSessions({ configDir: this.root, stateFile, history: this.history, env: { HOME: this.root } })
+    const memoryDir = join(this.root, "session-memory")
+    return new ServiceSessions({ configDir: this.root, memoryDir, history: this.history, env: { HOME: this.root } })
   }
 
   /** The manuals of the session in its last step, as the history shows them. */
@@ -216,11 +216,13 @@ test("a selected manual stays when the focus changes and when the service starts
     assert.deepEqual(await session.at("post-tool", run("ls")), { in: [], out: [] })
     session.restart()
     session.contract(["domain:writing"])
-    assert.deepEqual((await session.at("post-tool", run("ls"))).in, ["billing"], "the engine is new, the selection is not")
+    assert.deepEqual(await session.at("post-tool", run("ls")), { in: [], out: [] }, "the context still holds the manual")
+    assert.deepEqual(session.stateOf("manuals"), ["billing"])
     await session.at("session-deleted", {})
     session.restart()
     session.contract(["domain:writing"])
-    assert.deepEqual((await session.at("post-tool", run("ls"))).in, [], "the session is over")
+    await session.at("post-tool", run("ls"))
+    assert.deepEqual(session.stateOf("manuals"), [], "the session is over")
   }))
 
 test("the selections of several calls add up, and the history names them", () =>

@@ -24,6 +24,7 @@ import {
 import { defaultConfigDir } from "../config-dir.js"
 import { preservationOf, preservationText, spokenDeliveries, turnFacts } from "./compaction-instruction.js"
 import { publishInjection, publishStatus } from "./harness-status.js"
+import { noteCompaction, withMissedCompaction } from "./missed-compaction.js"
 import {
   forgetSessionState,
   readSessionState,
@@ -220,6 +221,9 @@ async function handleEvent(
     }
   }
 
+  // An event that cannot speak could not bring the texts back either.
+  if (!observeOnly) moments = withMissedCompaction(event.kind, moments, state)
+
   const overrides = { configDir, ...facts }
   const sessionHostActive = options.logDir === undefined && !optionalLogger() && Boolean(currentContext().cmon_session)
   const ownedLogger = options.logDir
@@ -250,6 +254,8 @@ async function handleEvent(
     call = optionalLogger()?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
   }
 
+  const reachable = Boolean(answer && isEventAnswer(answer))
+  noteCompaction(moments, reachable, state)
   if (observeOnly) {
     // An IDE that says nothing after a compaction lost its context all the same.
     if (event.kind === "compaction.after") writeSessionState(event.ide, event.sessionId, state, env)
@@ -257,7 +263,6 @@ async function handleEvent(
     return []
   }
 
-  const reachable = Boolean(answer && isEventAnswer(answer))
   let deliveries: ServiceDelivery[]
   let missing: ServiceMissing[]
   if (answer && isEventAnswer(answer)) {

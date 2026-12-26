@@ -27,8 +27,8 @@ test("ServiceSessions delivers skills via context only and persists skillStates 
       "utf8",
     )
 
-    const stateFile = join(root, "skill-states.json")
-    const hub1 = new ServiceSessions({ configDir, stateFile })
+    const memoryDir = join(root, "session-memory")
+    const hub1 = new ServiceSessions({ configDir, memoryDir })
     const first = await hub1.evaluate({
       program: "opencode",
       session: "ses_persist_1",
@@ -41,8 +41,8 @@ test("ServiceSessions delivers skills via context only and persists skillStates 
     assert.equal(fullDeliveries[0].form, "full")
     assert.ok(fullDeliveries[0].text.includes("holds the rizzstructions.skill of skill:demo-skill within your context"))
 
-    // Simulate a service restart with the same stateFile.
-    const hub2 = new ServiceSessions({ configDir, stateFile })
+    // Simulate a service restart with the same memory.
+    const hub2 = new ServiceSessions({ configDir, memoryDir })
     const afterRestart = await hub2.evaluate({
       program: "opencode",
       session: "ses_persist_1",

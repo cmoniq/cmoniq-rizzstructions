@@ -23,6 +23,8 @@ export interface SessionState {
   arrived: string[]
   /** The rules and skills that no message had room for yet, the oldest first. */
   arriving: ServiceDelivery[]
+  /** Whether the service was down at the last compaction and has not heard of it yet. */
+  missedCompaction: boolean
 }
 
 /**
@@ -36,7 +38,7 @@ function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): stri
 }
 
 function emptyState(): SessionState {
-  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [], arrived: [], arriving: [] }
+  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [], arrived: [], arriving: [], missedCompaction: false }
 }
 
 /** The state of a session — an empty one when nothing is known about it. */
@@ -63,6 +65,7 @@ export function readSessionState(ide: string, sessionId: string, env: NodeJS.Pro
       arriving: Array.isArray(parsed.arriving)
         ? parsed.arriving.filter((entry) => typeof entry?.id === "string" && typeof entry?.text === "string")
         : [],
+      missedCompaction: parsed.missedCompaction === true,
     }
   } catch {
     return emptyState()

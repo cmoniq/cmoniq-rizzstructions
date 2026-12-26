@@ -99,7 +99,7 @@ export class FocusedSession {
         port: 0,
         announce: false,
         env,
-        stateFile: join(dir, "skill-states.json"),
+        memoryDir: join(dir, "session-memory"),
         contractFile: join(dir, "contracts.json"),
       })
     const session = new FocusedSession(await startService(), dir, env, startService)
@@ -144,9 +144,15 @@ export class FocusedSession {
   }
 
   /** The service starts again: it keeps only what it wrote down. */
-  async restart(): Promise<void> {
+  async restart(whileDown: () => Promise<unknown> | void = () => {}): Promise<void> {
     await this.service.close()
+    await whileDown()
     this.service = await this.startService()
+  }
+
+  /** Change a text of the playbook. */
+  rewrite(path: string, content: string): void {
+    writeFileSync(join(this.root, "playbook", path), content)
   }
 
   /** What the hook of Claude Code adds to the session when the host reports an event. */
@@ -171,6 +177,11 @@ export class FocusedSession {
 
   async at(moment: ServiceMoment, overrides: Record<string, unknown>): Promise<ServiceEventAnswer> {
     return (await this.post("/event", { moments: [moment], overrides })) as ServiceEventAnswer
+  }
+
+  /** The program tells the service about a moment at which it cannot say anything to the agent. */
+  async report(moment: ServiceMoment): Promise<void> {
+    await this.post("/event", { moments: [moment], observeOnly: true })
   }
 
   /** A tool call that matches no scope and no trigger of the playbook. */

@@ -192,7 +192,7 @@ async function injectionsOfFixture(): Promise<string[]> {
       CMONIQ_TOOLS_FILE: join(machineDir, "config", "cmoniq", "cmoniq-tools.json"),
       RIZZSTRUCTIONS_CONFIG_DIR: configDir,
     }
-    const hub = new ServiceSessions({ configDir, stateFile: join(root, "skill-states.json"), env })
+    const hub = new ServiceSessions({ configDir, memoryDir: join(root, "session-memory"), env })
     const answer = await hub.evaluate({
       program: "opencode",
       session: "ses_context_sections",

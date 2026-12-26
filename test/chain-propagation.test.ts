@@ -297,6 +297,28 @@ test("Chain propagation: the conditional instruction fires immediately on tool.a
   assert.equal(pushed.length, 3)
 })
 
+test("Chain propagation: a chain that the session has seen stays silent after a restart of the service", async () => {
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+  const start = () => {
+    const engine = new RizzstructionsEngine()
+    engine.replaceOwnerRules("chain-propagation", createChainPropagationInstructions({ report: buildReport() }))
+    return engine
+  }
+  const read = (engine: RizzstructionsEngine, path: string) => engine.evaluate("s1", "tool.after", { tool: "read_file", path }, sink)
+
+  const before = start()
+  await read(before, "src/core/engine.ts")
+  assert.equal(pushed.length, 1)
+
+  const after = start()
+  after.importSessions(JSON.parse(JSON.stringify(before.exportSessions())))
+  await read(after, "src/core/engine.ts")
+  assert.equal(pushed.length, 1)
+  await read(after, "src/shared.ts")
+  assert.equal(pushed.length, 2, "a file that the session has not seen names its chain")
+})
+
 test("Chain propagation: unattachedUcs propagate on both implementation and ancestor UC edits", () => {
   const base = buildReport()
   const system = base.systems[0]!

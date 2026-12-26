@@ -42,6 +42,8 @@ export interface InstructionContext {
   readonly toolCalls: number
   readonly now: number
   readonly state: <T = unknown>(namespace: string) => T | undefined
+  /** The lists the prompts keep for later moments of the session, by name. They outlive the service. */
+  readonly notes: Map<string, string[]>
 }
 
 /**

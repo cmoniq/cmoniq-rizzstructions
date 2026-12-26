@@ -1,6 +1,6 @@
 import { isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import type { PromptPriority } from "../core/prompt.js"
-import type { ConditionalInstruction } from "../core/types.js"
+import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
 import {
   CARRIES_THE_REQUIREMENT,
   buildLink,
@@ -223,11 +223,31 @@ export interface ChainPropagationOptions {
   readonly priority?: PromptPriority
 }
 
-interface ChainSessionState {
+/** The files whose chain waits for its message, and the files whose chain the session has seen. */
+interface ChainNotes {
   readonly pendingReads: string[]
   readonly pendingEdits: string[]
-  readonly surfacedLinked: Set<string>
-  readonly warnedOrphans: Set<string>
+  readonly surfacedLinked: string[]
+  readonly warnedOrphans: string[]
+}
+
+/** The notes of a session outlive the service, so that every chain is named once per file and session. */
+function chainNotesOf(ctx: InstructionContext): ChainNotes {
+  const listOf = (name: string): string[] => {
+    const list = ctx.notes.get(name) ?? []
+    ctx.notes.set(name, list)
+    return list
+  }
+  return {
+    pendingReads: listOf("chain:pending-reads"),
+    pendingEdits: listOf("chain:pending-edits"),
+    surfacedLinked: listOf("chain:surfaced-links"),
+    warnedOrphans: listOf("chain:warned-orphans"),
+  }
+}
+
+function noteOnce(list: string[], file: string): void {
+  if (!list.includes(file)) list.push(file)
 }
 
 /**
@@ -240,21 +260,6 @@ interface ChainSessionState {
 export function createChainPropagationInstructions(opts: ChainPropagationOptions): ConditionalInstruction[] {
   const owner = opts.owner ?? "chain-propagation"
   const report = parseReport(opts.report)
-  const sessions = new Map<string, ChainSessionState>()
-
-  const stateFor = (sessionID: string): ChainSessionState => {
-    let state = sessions.get(sessionID)
-    if (!state) {
-      state = {
-        pendingReads: [],
-        pendingEdits: [],
-        surfacedLinked: new Set(),
-        warnedOrphans: new Set(),
-      }
-      sessions.set(sessionID, state)
-    }
-    return state
-  }
 
   return [
     {
@@ -262,19 +267,15 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       owner,
       label: "requirement chain tracker",
       surface: "silent",
-      on: ["tool.after", "session.deleted"],
+      on: ["tool.after"],
       priority: "critical",
       when: (ctx) => {
-        if (ctx.event === "session.deleted") {
-          sessions.delete(ctx.sessionID)
-          return false
-        }
         const touched = touchedFileOf(ctx.payload)
         if (!touched) return false
         const norm = normalizePath(touched.path)
-        const state = stateFor(ctx.sessionID)
+        const state = chainNotesOf(ctx)
         if (touched.mode === "read") {
-          if (state.surfacedLinked.has(norm) || state.pendingReads.includes(touched.path)) return false
+          if (state.surfacedLinked.includes(norm) || state.pendingReads.includes(touched.path)) return false
           const preview = buildChainPropagationInstruction(touched.path, report, { mode: "read" })
           if (preview && preview.links.length > 0) state.pendingReads.push(touched.path)
           return false
@@ -282,8 +283,8 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
         if (state.pendingEdits.includes(touched.path)) return false
         const preview = buildChainPropagationInstruction(touched.path, report, { mode: "edit" })
         if (!preview) return false
-        const needsLink = preview.links.length > 0 && !state.surfacedLinked.has(norm)
-        const needsOrphan = preview.orphans.length > 0 && !state.warnedOrphans.has(norm)
+        const needsLink = preview.links.length > 0 && !state.surfacedLinked.includes(norm)
+        const needsOrphan = preview.orphans.length > 0 && !state.warnedOrphans.includes(norm)
         if (needsLink || needsOrphan) state.pendingEdits.push(touched.path)
         return false
       },
@@ -300,17 +301,16 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       trigger: { when: {}, followUpAction: "Align the edit with the requirement chain and linked tests/docs." },
       until: "step-end",
       when: (ctx) => {
-        const state = sessions.get(ctx.sessionID)
-        return Boolean(state && (state.pendingEdits.length > 0 || state.pendingReads.length > 0))
+        const state = chainNotesOf(ctx)
+        return state.pendingEdits.length > 0 || state.pendingReads.length > 0
       },
       render: (ctx) => {
-        const state = sessions.get(ctx.sessionID)
-        if (!state) return undefined
+        const state = chainNotesOf(ctx)
         const edits = state.pendingEdits.splice(0, state.pendingEdits.length)
         const editNorms = new Set(edits.map(normalizePath))
         const reads = state.pendingReads
           .splice(0, state.pendingReads.length)
-          .filter((file) => !editNorms.has(normalizePath(file)) && !state.surfacedLinked.has(normalizePath(file)))
+          .filter((file) => !editNorms.has(normalizePath(file)) && !state.surfacedLinked.includes(normalizePath(file)))
 
         const sections: ChainPropagationInstruction[] = []
         if (edits.length > 0) {
@@ -318,8 +318,8 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
           if (editInst) {
             for (const file of edits) {
               const norm = normalizePath(file)
-              if (editInst.links.length > 0) state.surfacedLinked.add(norm)
-              if (editInst.orphans.length > 0) state.warnedOrphans.add(norm)
+              if (editInst.links.length > 0) noteOnce(state.surfacedLinked, norm)
+              if (editInst.orphans.length > 0) noteOnce(state.warnedOrphans, norm)
             }
             sections.push(editInst)
           }
@@ -327,7 +327,7 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
         if (reads.length > 0) {
           const readInst = buildChainPropagationInstruction(reads, report, { mode: "read" })
           if (readInst && readInst.links.length > 0) {
-            for (const file of reads) state.surfacedLinked.add(normalizePath(file))
+            for (const file of reads) noteOnce(state.surfacedLinked, normalizePath(file))
             sections.push(readInst)
           }
         }
