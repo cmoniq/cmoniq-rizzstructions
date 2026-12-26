@@ -7,6 +7,8 @@ import type { PromptForms } from "../core/prompt.js"
 import { readCmoniqToolsRegistry } from "../service/cmoniq-tools.js"
 import type { DeliveryCount } from "../service/delivery-counts.js"
 import { listRizzplayFiles, readStoredRizzplay } from "./store.js"
+import { pairingsOf, type ToolPairing } from "./tool-pairings.js"
+import { VERIFIED_PAIRINGS } from "./verified-pairings.js"
 
 /** The content of a rizz on the surfaces that share it. The settings are the ones of the rizzplay. */
 export interface RizzVariant {
@@ -44,6 +46,7 @@ export interface ReportedTool {
   readonly rizzes: readonly ReportedRizz[]
   readonly reactedToBy: readonly string[]
   readonly mentionedBy: readonly string[]
+  readonly pairings: readonly ToolPairing[]
 }
 
 type StoredRizz = Rizzplay["skills"][number] | Rizzplay["conditionalInstructions"][number]
@@ -142,5 +145,6 @@ export function buildRizzdeckReport(env: NodeJS.ProcessEnv, deliveries: Readonly
     rizzes: rizzesOf.get(tool) ?? [],
     reactedToBy: all.filter(({ reactsTo }) => reactsTo.includes(tool)).map(({ id }) => id),
     mentionedBy: all.filter(({ mentions }) => mentions.includes(tool)).map(({ id }) => id),
+    pairings: pairingsOf(tool, VERIFIED_PAIRINGS),
   }))
 }

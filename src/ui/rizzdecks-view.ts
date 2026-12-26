@@ -34,6 +34,18 @@ function rizzLinks(label, names) {
   return '<div class="ro-row"><span class="ro-label">' + esc(label) + '</span><span class="ro-value">' + esc(names.join(", ")) + "</span></div>";
 }
 
+/** The verified pairings of a tool: the arrow shows which tool names the other. */
+function rizzPairings(tool, pairings) {
+  if (!pairings.length) return "";
+  const arrows = { both: " ↔ ", to: " → ", from: " ← " };
+  return '<details class="prompt-forms" data-pairings="' + esc(tool) + '"><summary>Verified pairings (' + pairings.length + ")</summary>"
+    + pairings.map((pairing) =>
+      '<div class="ro-row"><span class="ro-label">' + esc(tool + arrows[pairing.direction] + pairing.tool) + '</span><span class="ro-value">'
+      + pairing.gains.map(({ from, gain }) => "<strong>" + esc(from) + ":</strong> " + esc(gain)).join("<br>")
+      + "</span></div>").join("")
+    + "</details>";
+}
+
 function deliveriesText(rizz) {
   if (!rizz.deliveries) return "never";
   return rizz.deliveries + "×, last " + new Date(rizz.lastDeliveredAt).toLocaleString();
@@ -80,6 +92,7 @@ function renderRizzdecks() {
       + ' <span class="muted">' + (entry.rizzes.length ? entry.rizzes.length + " messages" : "no rizzdeck") + "</span></h2>"
       + rizzLinks("Reacted to by", entry.reactedToBy)
       + rizzLinks("Mentioned by", entry.mentionedBy)
+      + rizzPairings(entry.tool, entry.pairings)
       + entry.rizzes.map(renderRizz).join("")
       + "</section>").join("");
 }

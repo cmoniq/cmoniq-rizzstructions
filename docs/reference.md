@@ -60,7 +60,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | `rizzstructions hook` | `--event pre-tool\|post-tool\|prompt`, `--tool <name>`, `--path <file>`, `--command <line>`, `--prompt <text>`, `--repo <name>`, `--cwd <dir>`, `--config <dir>`, `--stdin`, `--json` | Evaluate conditional instructions for a single hook event |
 | `rizzstructions serve` | `--host <h>`, `--port <p>`, `--config <dir>` | Run the local HTTP hook/evaluation service |
 | `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--log <path>`, `--json` | Inspect recent delivery trace entries |
-| `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Rizzdecks, Live Context Mix). The tab "Rizzdecks" shows for every message of a compiled rizzdeck its trigger, its settings, how often it was delivered in the kept histories, and which other tools it reacts to or mentions |
+| `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Rizzdecks, Live Context Mix). The tab "Rizzdecks" shows for every message of a compiled rizzdeck its trigger, its settings, how often it was delivered in the kept histories, and which other tools it reacts to or mentions, and for every tool its verified pairings with other tools |
 
 From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`).
 

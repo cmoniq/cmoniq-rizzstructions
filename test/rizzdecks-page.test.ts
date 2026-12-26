@@ -169,11 +169,11 @@ test("the tab shows the trigger as it is, the deliveries or never, every surface
     ok: true,
     status: 200,
     json: async () => ({ tools: [
-      { tool: "alpha", reactedToBy: [], mentionedBy: [], rizzes: [
+      { tool: "alpha", reactedToBy: [], mentionedBy: [], pairings: [{ tool: "beta", direction: "both", gains: [{ from: "alpha", gain: "less <noise>" }, { from: "beta", gain: "more sense" }] }], rizzes: [
         rizz("came", { deliveries: 78, lastDeliveredAt: 1, reactsTo: ["beta"], variants: [variant("cli", "one"), variant("tools+cli", "two")] }),
         rizz("absent", { variants: [variant("any", "three")] }),
       ] },
-      { tool: "beta", reactedToBy: ["came"], mentionedBy: [], rizzes: [] },
+      { tool: "beta", reactedToBy: ["came"], mentionedBy: [], pairings: [], rizzes: [] },
     ] }),
   })
   assert.match(html, /&quot;commandMatches&quot;: &quot;a&lt;b\|c&quot;/)
@@ -182,6 +182,7 @@ test("the tab shows the trigger as it is, the deliveries or never, every surface
   assert.match(html, /Surface<\/span><pre class="ro-pre">cli</)
   assert.match(html, /Surface<\/span><pre class="ro-pre">tools\+cli</)
   assert.match(html, /Reacts to<\/span><span class="ro-value">beta</)
+  assert.match(html, /alpha ↔ beta<[\s\S]*less &lt;noise&gt;[\s\S]*more sense/)
   assert.match(html, /Reacted to by<\/span><span class="ro-value">came</)
   for (const text of ["one", "two", "three", "brief words", "nudge words", "tool.before", "step-end", "high"]) assert.ok(html.includes(text), text)
   assert.doesNotMatch(html, /<(input|textarea|button|select)/)
