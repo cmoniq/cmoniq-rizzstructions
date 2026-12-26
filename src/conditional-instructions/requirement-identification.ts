@@ -9,11 +9,11 @@ import { conceptById, readOntology, type OntologyConcept } from "../requirements
  * (zero hard dependency between packages).
  */
 export interface ContractRequirementFacts {
-  /** The workspace registers its requirements in Reqcoon. */
+  /** The workspace registers its requirements in reqcoon. */
   readonly registered: boolean
   /** A requirement search ran in the turn that is open. */
   readonly searched: boolean
-  /** The Reqcoon projects of the workspace. */
+  /** The reqcoon projects of the workspace. */
   readonly projects: readonly string[]
   /** The claimed task of the session, with its project when known (SRQ-RIZ-075). */
   readonly claimedTask?: { readonly id: string; readonly project?: string }
@@ -92,7 +92,7 @@ function searchInstruction(facts: ContractRequirementFacts): string {
   const targetProject = facts.claimedTask?.project?.trim()
   const projectLine = targetProject
     ? `- Search the requirements of project \`${targetProject}\` with \`reqcoon search --project ${targetProject} [--path <file>] <query>\`.`
-    : `- The requirements of this workspace live in Reqcoon - the projects: ${facts.projects.length > 0 ? facts.projects.join(", ") : "(the projects of this workspace)"}.`
+    : `- The requirements of this workspace live in reqcoon - the projects: ${facts.projects.length > 0 ? facts.projects.join(", ") : "(the projects of this workspace)"}.`
   const searched = facts.searched
     ? "A lookup already ran in this turn - name the requirements that govern the work, not every hit."
     : "The claimed task of this session has no requirement context yet."

@@ -36,7 +36,7 @@ document.getElementById("closeBtn")?.addEventListener("click", async () => {
   showToast("Studio server stopped. You can close this tab.", "ok");
 });
 
-// The deep link of Reqcoon: "#target=<id>" opens the editor of that project handbook,
+// The deep link of reqcoon: "#target=<id>" opens the editor of that project handbook,
 // "#domain=<id>" opens the editor of that domain.
 function setHashTarget(id) {
   if (!id) return;

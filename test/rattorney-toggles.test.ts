@@ -11,8 +11,14 @@ import { readToolConfig } from "../src/service/tool-config.js"
  * Write the registry of the tools with a rattorney entry that names the given config files.
  *
  * The path of the registry is the answer: the tests read the toggles of rattorney through it.
+ * The entry of reqcoon carries the state of the registry: absent, registered and disabled, or
+ * registered and enabled.
  */
-function writeRegistry(dir: string, configFiles?: readonly string[], includeReqcoon = true): string {
+function writeRegistry(
+  dir: string,
+  configFiles?: readonly string[],
+  reqcoon: "absent" | "disabled" | "enabled" = "enabled",
+): string {
   const registryPath = join(dir, "cmoniq-tools.json")
   writeFileSync(
     registryPath,
@@ -23,7 +29,9 @@ function writeRegistry(dir: string, configFiles?: readonly string[], includeReqc
           package: "@cmoniq/cmoniq-rattorney",
           ...(configFiles ? { configFiles } : {}),
         },
-        ...(includeReqcoon ? { reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: true } } : {}),
+        ...(reqcoon === "absent"
+          ? {}
+          : { reqcoon: { package: "@cmoniq/cmoniq-reqcoon", enabled: reqcoon === "enabled" } }),
       },
     }),
   )
@@ -69,6 +77,20 @@ test("the requests of rattorney off holds every instruction of the request contr
     const registry = writeRegistry(dir, [configPath])
     const rules = await contractRules(dir, { CMONIQ_TOOLS_FILE: registry })
     assert.equal(rules.length, 0, "a session without requests is not told to open a reply with them")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the reqcoon of the registry disabled holds the requirement identification alone", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
+  try {
+    const registry = writeRegistry(dir, undefined, "disabled")
+    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
+    assert.ok(!ids.includes("requirement-identification"), "the requirements are not searched")
+    assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
+    assert.ok(ids.includes("response-opening"), "the response opening stays")
+    assert.ok(ids.includes("accountability-card"), "the accountability stays")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -126,7 +148,7 @@ test("the config of a tool is read from the files its registry entry names", () 
     const second = join(dir, "second.json")
     writeFileSync(first, JSON.stringify({ features: { requests: false } }))
     writeFileSync(second, JSON.stringify({ store: { offline_cache: true } }))
-    const registry = writeRegistry(dir, [first, second], false)
+    const registry = writeRegistry(dir, [first, second], "absent")
     const env = { CMONIQ_TOOLS_FILE: registry }
 
     assert.deepEqual(readToolConfig("rattorney", env), {

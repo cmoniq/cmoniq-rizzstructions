@@ -18,18 +18,37 @@ import {
  * Proves TST-RIZ-077 — the system requirements whose proof this suite carries.
  */
 
-/** The ontology of a workspace: the concepts and the words to avoid of its requirements. */
+/**
+ * The ontology of a workspace: the concepts and the words to avoid of its requirements.
+ *
+ * The file is the one of a workspace: its version, its concepts and its contracts. A file
+ * without them is not an ontology that `reqcoon ontology --check` accepts.
+ */
 function writeOntology(dir: string, concepts: readonly unknown[]): void {
   mkdirSync(join(dir, ".reqcoon"), { recursive: true })
-  writeFileSync(join(dir, ".reqcoon", "ontology.json"), JSON.stringify({ version: 1, concepts }))
+  writeFileSync(
+    join(dir, ".reqcoon", "ontology.json"),
+    JSON.stringify({ version: 1, concepts, dependsOn: [] }),
+  )
 }
 
-/** The concept of the ontology of the workspace of the tests. */
+/** The concept of the landing, as the ontology of the workspace holds it. */
 const LANDING = {
   id: "landing",
   label: "Branch landing",
-  definition: "Integration of committed work from a worktree into its base branch.",
+  definition:
+    "Integration of committed work from a worktree into its base branch. Publishing and cleanup are separate outcomes.",
+  srqs: [],
+}
+
+/** The concept that names the words to avoid, as the ontology of the workspace holds it. */
+const PR_READY = {
+  id: "pr-ready",
+  label: "PR-ready branch",
+  definition:
+    "A branch that carries the commits of a batch task whose tests passed; the run of the batch task lands the branch on the base branch of the repository, and the work of the task reaches the base branch with the landing.",
   avoid: ["review-ready branch"],
+  srqs: [],
 }
 
 /** The snapshot of the contract state of a session in the reading phase. */
@@ -67,7 +86,7 @@ async function delivered(workspace: string | undefined, state: RequirementOpenin
 test("without a claimed task the instruction stays silent on untasked turns", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const text = await delivered(dir, snapshot())
     assert.equal(text, "", "untasked sessions omit the requirement-search prompt (SRQ-RIZ-075)")
   } finally {
@@ -78,7 +97,7 @@ test("without a claimed task the instruction stays silent on untasked turns", as
 test("a claimed task without a requirement context scopes the search prompt to the task project", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const text = await delivered(dir, snapshot(undefined, { id: "task:t-1", project: "rizzstructions" }))
     assert.match(text, /reqcoon search --project rizzstructions/, "the search targets the claimed task's project")
     assert.doesNotMatch(text, /rattorney/, "other workspace projects are omitted")
@@ -92,12 +111,12 @@ test("a claimed task without a requirement context scopes the search prompt to t
 test("a fresh requirement context replaces the search with the governing requirements and the concepts of the ontology", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const text = await delivered(
       dir,
       snapshot({
         governing: [{ id: "SRQ-RIZ-075" }, { id: "SRQ-RAT-187" }],
-        concepts: ["landing"],
+        concepts: ["landing", "pr-ready"],
         fresh: true,
         changed: [],
         source: "task",
@@ -121,7 +140,7 @@ test("a fresh requirement context replaces the search with the governing require
 test("a requirement context that is not fresh names the changed requirements with the instruction to show them again", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const text = await delivered(
       dir,
       snapshot({
@@ -162,7 +181,7 @@ test("the ontology of the workspace is read when the instruction is rendered", a
     assert.doesNotMatch(pushed.join("\n"), /Branch landing/, "the concept is not named yet")
 
     // The ontology arrives: the next rendering names the concept.
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     pushed.length = 0
     engine.noteUserPrompt("ses-1")
     await engine.evaluate("ses-1", "prompt", {}, sink)
@@ -176,7 +195,7 @@ test("the service reads the ontology of the workspace of the requirements", asyn
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
     mkdirSync(join(dir, ".reqcoon", "projects"), { recursive: true })
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const registry = join(dir, "cmoniq-tools.json")
     writeFileSync(
       registry,
@@ -221,14 +240,15 @@ test("the requirement identification obeys all three reqcoon registry states and
   const dir = mkdtempSync(join(tmpdir(), "rizz-requirement-identification-"))
   try {
     mkdirSync(join(dir, ".reqcoon", "projects"), { recursive: true })
-    writeOntology(dir, [LANDING])
+    writeOntology(dir, [LANDING, PR_READY])
     const registry = join(dir, "cmoniq-tools.json")
+    // The toggles of rattorney reach the service through the registry: the entry of rattorney
+    // names the file they live in. The service never looks for them in the environment.
     const rattorneyConfigDir = join(dir, "rattorney-config")
     mkdirSync(rattorneyConfigDir, { recursive: true })
     const machine = {
       CMONIQ_TOOLS_FILE: registry,
       RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook"),
-      RATTORNEY_CONFIG_DIR: rattorneyConfigDir,
     }
 
     // 1. Unregistered: rattorney alone (default reqcoonLookup: true) must NOT prompt for reqcoon.

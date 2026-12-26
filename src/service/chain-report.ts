@@ -7,7 +7,7 @@ import { basename, delimiter, dirname, join } from "node:path"
  * The report of the requirement chain, as the service needs it.
  *
  * The conditional instructions of the chain ask which requirement claims which file, and
- * that knowledge lives in the report of Reqcoon. The service reads the report itself: the
+ * that knowledge lives in the report of reqcoon. The service reads the report itself: the
  * programs are clients and none of them carries the report to the service.
  */
 
@@ -16,7 +16,7 @@ const REPORT_TIMEOUT_MS = 15_000
 const REPORT_MAX_BUFFER = 32 * 1024 * 1024
 
 /**
- * The workspace of Reqcoon that holds the requirements of the chain.
+ * The workspace of reqcoon that holds the requirements of the chain.
  *
  * The service knows the directory of the configuration; the workspace of the requirements
  * is the one of the directories above it that holds a `.reqcoon`.
@@ -49,7 +49,7 @@ function isExecutableFile(candidate: string): boolean {
 }
 
 /**
- * The Node interpreter that runs the CLIs of the ecosystem (Reqcoon, `rizzstructions serve`).
+ * The Node interpreter that runs the CLIs of the ecosystem (reqcoon, `rizzstructions serve`).
  *
  * The server of OpenCode is a Bun-compiled binary: there `process.execPath` is the opencode
  * binary itself, and a CLI spawned with it runs opencode instead of the script. When
@@ -93,7 +93,7 @@ function execReqcoonReport(interpreter: string, bin: string, workspaceRoot: stri
 
 /**
  * The report of the requirement chain, loaded asynchronously so the service event loop never
- * blocks behind the Reqcoon CLI.
+ * blocks behind the reqcoon CLI.
  */
 export async function loadReqcoonReportJsonAsync(workspaceRoot: string): Promise<string | undefined> {
   const interpreter = resolveNodeInterpreter()
@@ -119,7 +119,7 @@ interface CachedChainReport {
 /**
  * The report of the requirement chain, warmed once asynchronously per process.
  *
- * The report is large and the CLI of Reqcoon is slow: loading it asynchronously keeps
+ * The report is large and the CLI of reqcoon is slow: loading it asynchronously keeps
  * `/healthz`, `/moments`, and cold `/event` calls responsive while the cache warms.
  */
 let cachedReport: CachedChainReport | undefined

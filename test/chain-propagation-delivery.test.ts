@@ -122,6 +122,58 @@ test("TST-RIZ-009: Antigravity/IDE tool names (read_file, edit_file, write_file)
   assert.equal(pushed.length, 2)
 })
 
+test("TST-RIZ-009: the same file touched in a relative and in an absolute form surfaces its chain once", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("chain-propagation", createChainPropagationInstructions({ report: REPORT }))
+
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+
+  const LINKED = "src/conditional-instructions/chain-propagation.ts"
+  const ABSOLUTE = `/workspace/repo/08_devOps_projects/rizzstructions/${LINKED}`
+  const WORKSPACE_RELATIVE = `08_devOps_projects/rizzstructions/${LINKED}`
+
+  // The file is read with the path relative to the project.
+  await engine.evaluate("s-mixed", "tool.after", { tool: "read_file", path: LINKED }, sink)
+  assert.equal(pushed.length, 1)
+  assert.match(pushed[0] ?? "", /SRQ-RIZ-009/)
+
+  // The same file is edited with its absolute path: the chain does not come a second time.
+  await engine.evaluate("s-mixed", "tool.after", { tool: "edit_file", path: ABSOLUTE }, sink)
+  assert.equal(pushed.length, 1, "the chain of a file is surfaced once, however its path is written")
+
+  // The path relative to the workspace names the same file as well.
+  await engine.evaluate("s-mixed", "tool.after", { tool: "edit_file", path: WORKSPACE_RELATIVE }, sink)
+  assert.equal(pushed.length, 1, "the path relative to the workspace names the same file")
+
+  // The other way round: the absolute path first, the relative path after.
+  await engine.evaluate("s-mixed-2", "tool.after", { tool: "edit_file", path: ABSOLUTE }, sink)
+  assert.equal(pushed.length, 2)
+  assert.match(pushed[1] ?? "", /SRQ-RIZ-009/)
+
+  await engine.evaluate("s-mixed-2", "tool.after", { tool: "read_file", path: LINKED }, sink)
+  assert.equal(pushed.length, 2, "the chain of a file is surfaced once, however its path is written")
+})
+
+test("TST-RIZ-009: the orphan warning of a file comes once, however its path is written", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.replaceOwnerRules("chain-propagation", createChainPropagationInstructions({ report: REPORT }))
+
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (t) => void pushed.push(t) }
+
+  const ORPHAN = "src/conditional-instructions/unlinked.ts"
+  const ABSOLUTE = `/workspace/repo/08_devOps_projects/rizzstructions/${ORPHAN}`
+
+  await engine.evaluate("s-orphan", "tool.after", { tool: "write_file", path: ABSOLUTE }, sink)
+  assert.equal(pushed.length, 1)
+  assert.match(pushed[0] ?? "", /orphan file/)
+
+  // The same file, written with the path relative to the project: the warning does not repeat.
+  await engine.evaluate("s-orphan", "tool.after", { tool: "edit_file", path: ORPHAN }, sink)
+  assert.equal(pushed.length, 1, "the orphan warning of a file comes once, however its path is written")
+})
+
 test("TST-RIZ-009: observeOnly tool.after queues the chain and flushes on the next speakable prompt", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("chain-propagation", createChainPropagationInstructions({ report: REPORT }))

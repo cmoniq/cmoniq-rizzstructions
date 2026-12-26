@@ -3,7 +3,9 @@ import assert from "node:assert/strict"
 import {
   RizzstructionsEngine,
   buildChainPropagationInstruction,
+  canonicalFileKey,
   createChainPropagationInstructions,
+  indexSystem,
   type ChainReport,
   type DeliverySink,
 } from "../src/index.js"
@@ -17,7 +19,7 @@ const PROJECT_ROOT = `${WORKSPACE}/08_devOps_projects/rizzstructions`
  * - `src/core/engine.ts` is claimed by one requirement,
  * - `src/shared.ts` is claimed by two (the m:n case),
  * - `test/engine.test.ts` and `README.md` are claimed as evidence only,
- * - `src/orphan.ts` is known to Reqcoon as an orphan,
+ * - `src/orphan.ts` is known to reqcoon as an orphan,
  * - `vendor-tool` is an external project and never reports unlinked files.
  * Proves TST-RIZ-009, TST-RIZ-023 — the system requirements whose proof this suite carries.
  */
@@ -169,8 +171,8 @@ test("Chain propagation: an unlinked file in an internal project asks to be link
   assert.equal(orphan.orphans.length, 1)
   assert.equal(orphan.orphans[0]?.confirmed, true)
   assert.match(orphan.text, /orphan file in the internal project rizzstructions: src\/orphan\.ts/)
-  // The difference between the two kinds is stated: Reqcoon knows this file as an orphan.
-  assert.match(orphan.text, /Reqcoon's reverse view lists it as an implementation file/)
+  // The difference between the two kinds is stated: reqcoon knows this file as an orphan.
+  assert.match(orphan.text, /reqcoon's reverse view lists it as an implementation file/)
   // The affordance is named: the manifest holds the links.
   assert.match(
     orphan.text,
@@ -188,7 +190,7 @@ test("Chain propagation: an unlinked file in an internal project asks to be link
   assert.equal(fresh.orphans[0]?.path, "src/brand-new.ts")
   assert.match(fresh.text, /unlinked file in the internal project rizzstructions: src\/brand-new\.ts/)
   // The reverse view does not know this file either — that is what makes it unlinked.
-  assert.match(fresh.text, /no requirement claims it, and Reqcoon's reverse view does not list it either/)
+  assert.match(fresh.text, /no requirement claims it, and reqcoon's reverse view does not list it either/)
   assert.equal(fresh.summary, "Requirement chain: 1 unlinked file(s)")
 })
 
@@ -252,6 +254,37 @@ test("Chain propagation: the absolute path of an edit resolves to the same chain
   const chainOf = (text: string): string => text.match(/^ {2}chain: .*/m)?.[0] ?? ""
   assert.equal(chainOf(relative?.text ?? ""), chainOf(absolute?.text ?? ""))
   assert.match(absolute?.text ?? "", new RegExp(`the edit of ${PROJECT_ROOT}/src/core/engine\\.ts`))
+})
+
+test("Chain propagation: the canonical name of a file is the same in every form of its path", () => {
+  const report = buildReport()
+  const indexes = report.systems.map((system) => indexSystem(system))
+
+  // The path relative to the project, the path relative to the workspace and the absolute path
+  // name one file, so they carry one name.
+  const key = canonicalFileKey("src/core/engine.ts", indexes, report.workspaceRoot)
+  assert.equal(
+    canonicalFileKey(`${PROJECT_ROOT}/src/core/engine.ts`, indexes, report.workspaceRoot),
+    key,
+    "the absolute path names the same file as the path relative to the project",
+  )
+  assert.equal(
+    canonicalFileKey("08_devOps_projects/rizzstructions/src/core/engine.ts", indexes, report.workspaceRoot),
+    key,
+    "the path relative to the workspace names the same file",
+  )
+
+  // A file of another project is another file, even when its path inside the project is the same.
+  assert.notEqual(
+    canonicalFileKey("/workspace/vendor-tool/lib/index.ts", indexes, report.workspaceRoot),
+    key,
+  )
+
+  // A file no project owns keeps its own path.
+  assert.equal(
+    canonicalFileKey("/tmp/scratch.txt", indexes, report.workspaceRoot),
+    "path|/tmp/scratch.txt",
+  )
 })
 
 test("Chain propagation: the report may arrive as the JSON text of `reqcoon report --json`", () => {

@@ -1,12 +1,12 @@
 /**
- * The part of Reqcoon's report the chain propagation reads.
+ * The part of reqcoon's report the chain propagation reads.
  *
  * The report is passed in as data (the object of `reqcoon report --json`, or its JSON text),
- * so the package stays free of a runtime dependency on Reqcoon and no subprocess is spawned
+ * so the package stays free of a runtime dependency on reqcoon and no subprocess is spawned
  * per tool call.
  */
 
-/** A file the report knows, with the hash Reqcoon recorded for it. */
+/** A file the report knows, with the hash reqcoon recorded for it. */
 export interface ChainFileEntry {
   readonly path: string
   readonly exists?: boolean
@@ -53,7 +53,7 @@ export interface ChainPrq {
   readonly directUcs?: readonly ChainUc[]
 }
 
-/** Reqcoon's reverse view: one implementation file and the requirements that claim it. */
+/** reqcoon's reverse view: one implementation file and the requirements that claim it. */
 export interface ChainReverseRow {
   readonly path: string
   readonly exists?: boolean
@@ -76,7 +76,7 @@ export interface ChainSystem {
   readonly reverseImpl?: readonly ChainReverseRow[]
 }
 
-/** The part of Reqcoon's workspace report this conditional instruction reads. */
+/** The part of reqcoon's workspace report this conditional instruction reads. */
 export interface ChainReport {
   readonly workspaceRoot?: string
   readonly systems: readonly ChainSystem[]

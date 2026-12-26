@@ -4,11 +4,13 @@ import type { ConditionalInstruction, InstructionContext } from "../core/types.j
 import {
   CARRIES_THE_REQUIREMENT,
   buildLink,
+  canonicalFileKey,
   indexSystem,
   isInTrackedSurface,
   manifestOf,
   resolveInSystem,
   type ChainLink,
+  type SystemIndex,
 } from "./chain-index.js"
 import {
   normalizePath,
@@ -20,7 +22,7 @@ import {
  * Layer 3 chain propagation — the conditional instruction that names the requirement chain a touched file
  * belongs to.
  *
- * Reqcoon's report knows which requirement claims which file. This conditional instruction turns that knowledge
+ * reqcoon's report knows which requirement claims which file. This conditional instruction turns that knowledge
  * into a soft reminder: when an agent edits a file that carries a requirement, it names the
  * SRQ, its parent UC/EPI/PRQ and the linked TEST and DOC files that have to move with it.
  *
@@ -38,7 +40,7 @@ import {
 export interface ChainOrphan {
   readonly system: string
   readonly path: string
-  /** `true` when Reqcoon's own report already knows the file as an orphan. */
+  /** `true` when reqcoon's own report already knows the file as an orphan. */
   readonly confirmed: boolean
   /** The manifest of the project — the file in which the link has to be written. */
   readonly manifest: string
@@ -157,8 +159,8 @@ export function buildChainPropagationInstruction(
   for (const orphan of orphans) {
     const kind = orphan.confirmed ? "orphan" : "unlinked"
     const why = orphan.confirmed
-      ? "Reqcoon's reverse view lists it as an implementation file that no requirement claims."
-      : "no requirement claims it, and Reqcoon's reverse view does not list it either."
+      ? "reqcoon's reverse view lists it as an implementation file that no requirement claims."
+      : "no requirement claims it, and reqcoon's reverse view does not list it either."
     lines.push(`- ${kind} file in the internal project ${orphan.system}: ${orphan.path} — ${why}`)
     lines.push(
       `  link it in ${orphan.manifest} (impl / test / doc) or document why it exists.`,
@@ -217,7 +219,7 @@ function extractPayloadPath(payload: Record<string, unknown>): string | undefine
 }
 
 export interface ChainPropagationOptions {
-  /** Reqcoon's workspace report — the object of `reqcoon report --json`, or its JSON text. */
+  /** reqcoon's workspace report — the object of `reqcoon report --json`, or its JSON text. */
   readonly report: ChainReport | string
   readonly owner?: string
   readonly priority?: PromptPriority
@@ -246,8 +248,36 @@ function chainNotesOf(ctx: InstructionContext): ChainNotes {
   }
 }
 
-function noteOnce(list: string[], file: string): void {
-  if (!list.includes(file)) list.push(file)
+/**
+ * The files of a session, told apart by the file they name and not by the way it was written.
+ *
+ * A file reaches the service in more than one form — a path relative to the project, a path
+ * relative to the workspace, an absolute path — and every form names one file. The name of a
+ * file is the one every form shares, so that a file touched twice is one file and its chain is
+ * surfaced once.
+ */
+class TouchedFiles {
+  constructor(
+    private readonly indexes: readonly SystemIndex[],
+    private readonly workspaceRoot: string | undefined,
+  ) {}
+
+  /** The name of the file, whatever form it was touched in. */
+  key(file: string): string {
+    return canonicalFileKey(file, this.indexes, this.workspaceRoot)
+  }
+
+  /** Whether the list already holds the file, in whatever form it was touched. */
+  holds(list: readonly string[], file: string): boolean {
+    const key = this.key(file)
+    return list.some((entry) => this.key(entry) === key)
+  }
+
+  /** Note the file once, in whatever form it was touched. */
+  note(list: string[], file: string): void {
+    if (this.holds(list, file)) return
+    list.push(file)
+  }
 }
 
 /**
@@ -260,6 +290,10 @@ function noteOnce(list: string[], file: string): void {
 export function createChainPropagationInstructions(opts: ChainPropagationOptions): ConditionalInstruction[] {
   const owner = opts.owner ?? "chain-propagation"
   const report = parseReport(opts.report)
+  const files = new TouchedFiles(
+    (report.systems ?? []).map(indexSystem),
+    report.workspaceRoot,
+  )
 
   return [
     {
@@ -272,19 +306,19 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       when: (ctx) => {
         const touched = touchedFileOf(ctx.payload)
         if (!touched) return false
-        const norm = normalizePath(touched.path)
         const state = chainNotesOf(ctx)
         if (touched.mode === "read") {
-          if (state.surfacedLinked.includes(norm) || state.pendingReads.includes(touched.path)) return false
+          if (files.holds(state.surfacedLinked, touched.path)) return false
+          if (files.holds(state.pendingReads, touched.path)) return false
           const preview = buildChainPropagationInstruction(touched.path, report, { mode: "read" })
           if (preview && preview.links.length > 0) state.pendingReads.push(touched.path)
           return false
         }
-        if (state.pendingEdits.includes(touched.path)) return false
+        if (files.holds(state.pendingEdits, touched.path)) return false
         const preview = buildChainPropagationInstruction(touched.path, report, { mode: "edit" })
         if (!preview) return false
-        const needsLink = preview.links.length > 0 && !state.surfacedLinked.includes(norm)
-        const needsOrphan = preview.orphans.length > 0 && !state.warnedOrphans.includes(norm)
+        const needsLink = preview.links.length > 0 && !files.holds(state.surfacedLinked, touched.path)
+        const needsOrphan = preview.orphans.length > 0 && !files.holds(state.warnedOrphans, touched.path)
         if (needsLink || needsOrphan) state.pendingEdits.push(touched.path)
         return false
       },
@@ -307,19 +341,18 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
       render: (ctx) => {
         const state = chainNotesOf(ctx)
         const edits = state.pendingEdits.splice(0, state.pendingEdits.length)
-        const editNorms = new Set(edits.map(normalizePath))
+        const editKeys = new Set(edits.map((file) => files.key(file)))
         const reads = state.pendingReads
           .splice(0, state.pendingReads.length)
-          .filter((file) => !editNorms.has(normalizePath(file)) && !state.surfacedLinked.includes(normalizePath(file)))
+          .filter((file) => !editKeys.has(files.key(file)) && !files.holds(state.surfacedLinked, file))
 
         const sections: ChainPropagationInstruction[] = []
         if (edits.length > 0) {
           const editInst = buildChainPropagationInstruction(edits, report, { mode: "edit" })
           if (editInst) {
             for (const file of edits) {
-              const norm = normalizePath(file)
-              if (editInst.links.length > 0) noteOnce(state.surfacedLinked, norm)
-              if (editInst.orphans.length > 0) noteOnce(state.warnedOrphans, norm)
+              if (editInst.links.length > 0) files.note(state.surfacedLinked, file)
+              if (editInst.orphans.length > 0) files.note(state.warnedOrphans, file)
             }
             sections.push(editInst)
           }
@@ -327,7 +360,7 @@ export function createChainPropagationInstructions(opts: ChainPropagationOptions
         if (reads.length > 0) {
           const readInst = buildChainPropagationInstruction(reads, report, { mode: "read" })
           if (readInst && readInst.links.length > 0) {
-            for (const file of reads) noteOnce(state.surfacedLinked, normalizePath(file))
+            for (const file of reads) files.note(state.surfacedLinked, file)
             sections.push(readInst)
           }
         }

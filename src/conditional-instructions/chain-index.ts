@@ -1,7 +1,7 @@
 /**
  * The index of a project: which requirement claims which file.
  *
- * Reqcoon's report knows the links of every requirement of a project. This module turns that
+ * reqcoon's report knows the links of every requirement of a project. This module turns that
  * report into the index the reminder asks with: every known file of the project, the
  * requirements that claim it, and the kinds of link that reach it.
  */
@@ -181,6 +181,17 @@ export function indexSystem(system: ChainSystem): SystemIndex {
 }
 
 /**
+ * The path of the project inside the workspace — the prefix a workspace-relative path starts with.
+ */
+function workspacePrefixOf(
+  index: SystemIndex,
+  workspaceRoot: string | undefined,
+): string | undefined {
+  if (!workspaceRoot || !index.rootDir) return undefined
+  return relativeTo(workspaceRoot, index.rootDir)
+}
+
+/**
  * The paths a touched file can have inside a project: relative to the project root, or
  * relative to the workspace root when the project lives inside the workspace.
  */
@@ -195,17 +206,15 @@ function candidateRelatives(
       const rel = relativeTo(index.rootDir, file)
       if (rel) candidates.push(rel)
     }
+    const prefix = workspacePrefixOf(index, workspaceRoot)
     if (workspaceRoot && index.rootDir) {
       const fromWorkspace = relativeTo(workspaceRoot, file)
-      const prefix = relativeTo(workspaceRoot, index.rootDir)
       if (fromWorkspace && prefix) candidates.push(normalizePath(`${prefix}/${fromWorkspace}`))
     }
   } else {
     candidates.push(file)
-    if (workspaceRoot && index.rootDir) {
-      const prefix = relativeTo(workspaceRoot, index.rootDir)
-      if (prefix) candidates.push(normalizePath(`${prefix}/${file}`))
-    }
+    const prefix = workspacePrefixOf(index, workspaceRoot)
+    if (prefix) candidates.push(normalizePath(`${prefix}/${file}`))
   }
   return [...new Set(candidates.filter((c) => c.length > 0))]
 }
@@ -238,6 +247,54 @@ export function resolveInSystem(
     return { candidates }
   }
   return { candidates }
+}
+
+/**
+ * The name of a touched file that every form of it shares.
+ *
+ * The same file reaches the service in more than one form: a path relative to the project, a
+ * path relative to the workspace, an absolute path. Every form names one file, and the chain
+ * of that file is surfaced once per session — so the forms have to be told apart from the
+ * files. The name is the project that owns the file and the path of the file inside it; a file
+ * that no project owns keeps its own path.
+ */
+export function canonicalFileKey(
+  file: string,
+  indexes: readonly SystemIndex[],
+  workspaceRoot: string | undefined,
+): string {
+  const norm = normalizePath(file)
+  if (!norm) return ""
+
+  if (isAbsolutePath(norm)) {
+    // An absolute path names the project that holds it: the path inside that project is the
+    // name the relative forms of the same file carry.
+    for (const index of indexes) {
+      const rel = index.rootDir ? relativeTo(index.rootDir, norm) : undefined
+      if (rel) return `${index.id}|${rel}`
+    }
+    if (workspaceRoot) {
+      const rel = relativeTo(workspaceRoot, norm)
+      if (rel) return `workspace|${rel}`
+    }
+    return `path|${norm}`
+  }
+
+  // A relative path names a file of the workspace. The project whose path it starts with owns
+  // it; else the project that knows the file; else the project that tracks its directory.
+  for (const index of indexes) {
+    const prefix = workspacePrefixOf(index, workspaceRoot)
+    if (prefix && norm.startsWith(`${prefix}/`)) {
+      return `${index.id}|${norm.slice(prefix.length + 1)}`
+    }
+  }
+  for (const index of indexes) {
+    if (index.knownFiles.has(norm)) return `${index.id}|${norm}`
+  }
+  for (const index of indexes) {
+    if (isInTrackedSurface(index, norm)) return `${index.id}|${norm}`
+  }
+  return workspaceRoot ? `workspace|${norm}` : `path|${norm}`
 }
 
 /** Whether the file sits in a directory the report knows — the tracked surface of the project. */
