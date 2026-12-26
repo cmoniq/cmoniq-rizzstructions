@@ -11,7 +11,7 @@ ai_reason: "Updated during Wave B3 requirements review (2026-12-10) to include t
 >
 > **Required by:** [PRQ-RIZ-001](../intent/PRQ-RIZ-001-instructions-and-abilities-fit-the-context.md), [PRQ-RIZ-002](../intent/PRQ-RIZ-002-important-instructions-stay-present.md)
 >
-> **Realised by:** `src/ui/server.ts`, `src/ui/page.ts`, `src/ui/prompt-matrix.ts`, `src/ui/registry-validation.ts`, `src/core/prompt.ts`, `src/targets/registry.ts`
+> **Realised by:** `src/ui/server.ts`, `src/ui/page.ts`, `src/ui/prompt-matrix.ts`, `src/ui/rizzdecks-view.ts`, `src/ui/registry-validation.ts`, `src/core/prompt.ts`, `src/targets/registry.ts`
 >
 > **Needs before it can be realised:** nothing
 
@@ -43,6 +43,7 @@ The developer can edit the registry in rizzstructions studio.
 
 ## Alternative flows
 
+- **1a. The message belongs to a rizzdeck:** The developer reads in the tab "Rizzdecks" when the message comes, how often the message came and which other Cmoniq tools the message concerns. The developer changes the message in the rizzdeck of the Cmoniq tool, not in rizzstructions studio. Ends without a change of the registry.
 - **4a. The save request does not come from rizzstructions studio:** rizzstructions refuses the request (CSRF protection). Ends without a change.
 - **4b. Any prompt is missing a form or a scope references an unknown domain:** rizzstructions reports a validation error instead of falling back silently. Continues at step 2.
 
@@ -59,3 +60,4 @@ The developer can edit the registry in rizzstructions studio.
 | 1 | rizzstructions studio displays the prompt matrix and saves valid edits to the registry as a whole | test |
 | 2 | rizzstructions studio shows every fitting scope and project-handbook join reasoning for an example | test |
 | 3 | Missing prompt forms fail validation without silent fallback, and save requests outside rizzstructions studio are refused | test |
+| 4 | For every message of a rizzdeck, the developer can read the trigger, the number of deliveries and the connected Cmoniq tools. | test |

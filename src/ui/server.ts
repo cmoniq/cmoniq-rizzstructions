@@ -6,6 +6,8 @@ import { extractAllTargetSignals, readTargetRegistry } from "../targets/registry
 import { saveTargetRegistry } from "../targets/save-registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { governedPrompts } from "../rizzplays/governed-prompts.js"
+import { buildRizzdeckReport } from "../rizzplays/rizzdeck-report.js"
+import { countDeliveries } from "../service/delivery-counts.js"
 import { renderStudioHtml } from "./page.js"
 import { resolveScopes } from "../targets/scopes.js"
 import { governedSaveRefusal } from "./governed-save.js"
@@ -153,6 +155,15 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
     if (method === "GET" && urlPath === "/api/skills") {
       const registry = readTargetRegistry(options.configDir) ?? { general: { alwaysSkills: [], reminders: [] }, targets: {} }
       sendJson(res, 200, { skills: listStudioSkills(options.configDir, registry) })
+      return
+    }
+
+    if (method === "GET" && urlPath === "/api/rizzdecks") {
+      try {
+        sendJson(res, 200, { tools: buildRizzdeckReport(env, await countDeliveries(historyDir)) })
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) })
+      }
       return
     }
 

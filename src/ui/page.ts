@@ -10,6 +10,7 @@ import { GOVERNED_VIEW } from "./governed-view.js"
 import { readOnlyTabsScript } from "./read-only-view.js"
 import type { StudioSkill } from "./skills.js"
 import { PROMPT_MATRIX_VIEW } from "./prompt-matrix.js"
+import { RIZZDECKS_VIEW } from "./rizzdecks-view.js"
 import { SKILLS_VIEW } from "./skills-view.js"
 import { SESSIONS_PANEL_VIEW } from "./sessions-panel.js"
 import { STUDIO_TABS_HTML, STUDIO_TABS_VIEW } from "./studio-tabs.js"
@@ -84,6 +85,7 @@ ${INSTRUCTION_CARD_VIEW}
 ${GENERAL_VIEW}
 ${GOVERNED_VIEW}
 ${PROMPT_MATRIX_VIEW}
+${RIZZDECKS_VIEW}
 ${STUDIO_CLIENT_SCOPE_CARD}
 ${STUDIO_CLIENT_DOMAINS}
 ${STUDIO_CLIENT_TARGETS}

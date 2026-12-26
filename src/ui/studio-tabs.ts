@@ -25,6 +25,7 @@ const STUDIO_TABS: readonly StudioTab[] = [
   { key: "targets", id: "tabTargets", label: "Project Handbooks & Usage Manuals", render: "renderTargets" },
   { key: "domains", id: "tabDomains", label: "Craft Domains", render: "renderDomains" },
   { key: "matrix", id: "tabMatrix", label: "Prompt Matrix", render: "renderPromptMatrix" },
+  { key: "rizzdecks", id: "tabRizzdecks", label: "Rizzdecks", render: "renderRizzdecks" },
   { key: "skills", id: "tabSkills", label: "Skills", render: "renderSkillsTab" },
   { key: "sessions", id: "tabSessions", label: "Live Context Mix", render: "renderSessionsTab" },
 ]
