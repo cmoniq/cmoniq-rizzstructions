@@ -163,11 +163,17 @@ test("post-edit-mirror bounds a long list of files so that a message always hold
   assert.ok(mirror, "post-edit-mirror delivered")
   assert.ok(card, "accountability-card delivered")
 
-  // An unbounded list of these paths would take 20 kB: the text could not come in full.
+  // One list of all these paths would take 20 kB, and the text could not come in full: the rest comes later.
   const fill = (event: string, prompts: ServiceDelivery[]) =>
     fillMessage(event, { prompts, withdrawals: [], reports: [] }, { waited: [], includeContextMarks: true })
   assert.deepEqual(fill("tool.after", [mirror]).prompts.map(({ id, form }) => [id, form]), [["post-edit-mirror", "full"]])
-  assert.match(mirror.text, /\+194 more/)
+  for (let step = 0; step < 5; step++) await engine.evaluate("s-many", "tool.after", { tool: "read", input: {} }, sink)
+  const checks = delivered.filter((d) => d.id === "post-edit-mirror")
+  for (const check of checks) {
+    assert.deepEqual(fill("tool.after", [check]).prompts.map(({ form }) => form), ["full"])
+  }
+  const named = checks.flatMap(({ text }) => text.match(/module-\d+\.ts/g) ?? [])
+  assert.deepEqual(named.sort(), manyPaths.map((path) => path.split("/").at(-1)!).sort(), "every file, each one once")
   assert.deepEqual(fill("prompt", [card, mirror]).waitingPrompts, [])
 })
 
@@ -389,4 +395,15 @@ test("the list marks the current request in every form, and nothing when none is
 
   publish({ activeRequests: requests.map(({ meaning, phase }) => ({ meaning, phase })) })
   assert.doesNotMatch((await say("prompt"))[0]?.text ?? "", /current/)
+})
+
+test("the check after an edit names every new file, also when one step changes more than a few", async () => {
+  const { publish, say } = startSession()
+  for (const count of [6, 7, 20]) {
+    const paths = Array.from({ length: count }, (_, index) => `src/step-${count}/file-${index}.ts`)
+    publish({ paths })
+    const text = (await say("tool.after"))[0]?.text ?? ""
+    for (const path of paths) assert.ok(text.includes(path), `${path} is missing in: ${text}`)
+    assert.doesNotMatch(text, /more\)/)
+  }
 })

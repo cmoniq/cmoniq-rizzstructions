@@ -86,10 +86,10 @@
       </g>
 
       <g transform="translate(414 0)">
-        <rect x="3" y="4" width="226" height="44" rx="10" fill="#0B0A09" />
-        <rect x="0" y="0" width="226" height="44" rx="10" fill="#2F2B26" stroke="#0B0A09" stroke-width="2.5" />
+        <rect x="3" y="4" width="156" height="44" rx="10" fill="#0B0A09" />
+        <rect x="0" y="0" width="156" height="44" rx="10" fill="#2F2B26" stroke="#0B0A09" stroke-width="2.5" />
         <circle cx="22" cy="22" r="5.5" fill="#22D399" stroke="#0B0A09" stroke-width="1.6" />
-        <text x="38" y="27" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14.5" font-weight="700" letter-spacing="0.6" fill="#F4EEE1">ATTENTION BUDGET</text>
+        <text x="38" y="27" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14.5" font-weight="700" letter-spacing="0.6" fill="#F4EEE1">NO REPEATS</text>
       </g>
     </g>
   </g>

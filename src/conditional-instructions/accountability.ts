@@ -16,8 +16,8 @@ interface SessionTracker {
   pendingNewPaths: string[]
 }
 
-const MAX_FULL_PATHS = 6
-const MAX_BRIEF_PATHS = 3
+/** The most files one check names, so that its text fits into a message. The next check names the rest. */
+const MAX_PATHS_PER_CHECK = 60
 const MAX_PATH_LABEL_CHARS = 64
 /** The longest row of the brief card: the card of a session with many requests still fits into a message. */
 const MAX_BRIEF_ROW_CHARS = 160
@@ -42,12 +42,6 @@ function compactPathLabel(path: string): string {
   if (path.length <= MAX_PATH_LABEL_CHARS) return path
   const parts = path.split("/").filter(Boolean)
   return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : path.slice(-MAX_PATH_LABEL_CHARS)
-}
-
-function formatPathSummary(paths: readonly string[], limit: number): string {
-  const shown = paths.slice(0, limit).map(compactPathLabel)
-  const extra = paths.length - shown.length
-  return extra > 0 ? `${shown.join(", ")} (+${extra} more)` : shown.join(", ")
 }
 
 function shortenRow(row: string, limit: number): string {
@@ -200,16 +194,16 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       },
       render: (ctx) => {
         const t = trackerFor(ctx.sessionID)
-        const paths = t.pendingNewPaths.splice(0, t.pendingNewPaths.length)
+        const paths = t.pendingNewPaths.splice(0, MAX_PATHS_PER_CHECK)
         const question = "Does an active request need this change? If none does, undo it and state the consideration in the reply instead."
-        const askAbout = (limit: number) => `newly modified file(s): ${formatPathSummary(paths, limit)}. ${question}`
+        const check = `newly modified file(s): ${paths.map(compactPathLabel).join(", ")}. ${question}`
         return {
           forms: {
-            full: `Accountability check — ${askAbout(MAX_FULL_PATHS)}`,
-            brief: `Post-edit check — ${askAbout(MAX_BRIEF_PATHS)}`,
-            nudge: `Check ${paths.length} newly modified file(s) against the active requests.`,
+            full: `Accountability check — ${check}`,
+            brief: `Post-edit check — ${check}`,
+            nudge: `Post-edit check — ${check}`,
           },
-          summary: `Post-edit check (${formatPathSummary(paths, MAX_BRIEF_PATHS)}).`,
+          summary: `Post-edit check (${paths.length} new file(s)).`,
         }
       },
     },
