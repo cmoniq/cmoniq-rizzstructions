@@ -56,11 +56,11 @@ function shortenRow(row: string, limit: number): string {
 
 type ActiveRequest = NonNullable<ContractOpeningSnapshot["activeRequests"]>[number]
 
-function formatActiveRequestRow({ phase, meaning, expectedResult, higherGoal, ambiguity }: ActiveRequest): string {
+function formatActiveRequestRow({ phase, meaning, current, expectedResult, higherGoal, ambiguity }: ActiveRequest): string {
   const exp = expectedResult ? ` → expected: ${expectedResult}` : ""
   const goal = higherGoal ? ` (goal: ${higherGoal})` : ""
   const amb = ambiguity ? ` [ambiguity (${ambiguity.verdict}): ${ambiguity.text}]` : ""
-  return `- [${phase}] ${meaning}${exp}${goal}${amb}`
+  return `- [${phase}] ${current ? "**← current** " : ""}${meaning}${exp}${goal}${amb}`
 }
 
 function activeRequestsOf(snap: ContractOpeningSnapshot): readonly ActiveRequest[] {
@@ -170,7 +170,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
           forms: {
             full,
             brief: `Active requests (${rows.length}): ${rows.map((row) => shortenRow(row, MAX_BRIEF_ROW_CHARS)).join(" | ")}.${contextBrief} Validate with observed evidence before replying.`,
-            nudge: `Active requests (${rows.length}): ${requests.map(({ meaning }) => shortenRow(meaning, MAX_NUDGE_ROW_CHARS)).join(" | ")}. Call "validate_request" before replying.`,
+            nudge: `Active requests (${rows.length}): ${requests.map(({ meaning, current }) => (current ? "← current " : "") + shortenRow(meaning, MAX_NUDGE_ROW_CHARS)).join(" | ")}. Call "validate_request" before replying.`,
           },
           summary: `Active requests card (${rows.length} active).`,
         }

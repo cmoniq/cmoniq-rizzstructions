@@ -111,7 +111,7 @@ The settings that paced the instructions up to version 0.11 change nothing any m
 With rattorney, rizzstructions keeps the work in step with its requests:
 
 - **A new message without a reading** brings the request contract: in full once for each context, and as one line after that (`SRQ-RIZ-080`).
-- **Every message** shows the active requests (`SRQ-RIZ-005`).
+- **Every message** shows the active requests, and marks the current one with `← current` when the focus names it and leaves another open request out (`SRQ-RIZ-005`).
 - **A file of a repository** that the session changes for the first time is named once, with the question whether an active request needs the change. Files outside a repository are not named.
 
 Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).

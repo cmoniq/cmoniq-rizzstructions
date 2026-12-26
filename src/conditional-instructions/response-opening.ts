@@ -44,6 +44,8 @@ export interface ContractActiveRequestSummary {
   readonly higherGoal?: string
   readonly ambiguity?: ContractOpeningAmbiguity
   readonly phase: string
+  /** The agent works on this request now, and not on every active one. */
+  readonly current?: true
 }
 
 export interface ContractOpeningSnapshot {

@@ -372,3 +372,21 @@ test("a file that changes while no request is active is not named, now or later;
   publish({ activeRequests: [], isChatOnly: true, paths: ["src/a.ts", "src/b.ts"] })
   assert.match((await say("tool.after"))[0]?.text ?? "", /src\/b\.ts/)
 })
+
+test("the list marks the current request in every form, and nothing when none is current", async () => {
+  const { publish, say } = startSession()
+  const requests = [
+    { meaning: "Repair the invoice", phase: "working" },
+    { meaning: "Translate the page", phase: "working", current: true as const },
+  ]
+  publish({ activeRequests: requests })
+  const full = (await say("prompt"))[0]?.text ?? ""
+  assert.match(full, /- \[working\] Repair the invoice/)
+  assert.match(full, /- \[working\] \*\*← current\*\* Translate the page/)
+  const short = (await say("prompt"))[0]?.text ?? ""
+  assert.ok(short.length < full.length, short)
+  assert.match(short, /: Repair the invoice \| ← current Translate the page/)
+
+  publish({ activeRequests: requests.map(({ meaning, phase }) => ({ meaning, phase })) })
+  assert.doesNotMatch((await say("prompt"))[0]?.text ?? "", /current/)
+})
