@@ -154,6 +154,10 @@ Add `rizzstructions mcp` (`io.github.cmoniq/rizzstructions`) to your MCP client 
 }
 ```
 
+[![rizzstructions MCP server on Glama](https://glama.ai/mcp/servers/cmoniq/cmoniq-rizzstructions/badges/score.svg)](https://glama.ai/mcp/servers/cmoniq/cmoniq-rizzstructions)
+
+Browse the `rizzstructions` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoniq-rizzstructions) to inspect its quality score and metadata, or test MCP servers with the [Glama MCP Inspector](https://glama.ai/mcp/inspector).
+
 > [!TIP]
 > Ready to add a project handbook, dry-run routing, adopt a skill, or open the Studio UI? See the **[5-Minute Quickstart](docs/quickstart.md)** for a copy-paste agent setup prompt and workflow recipes.
 

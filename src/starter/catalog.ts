@@ -83,7 +83,7 @@ export const OPT_IN_DOMAINS: Readonly<Record<string, StarterDomainTemplate>> = {
       rulesNudge: "Reproduce before fixing; test boundaries and refusal paths hermetically.",
       match: { keywords: ["unit test", "bugfix", "repro", "flaky", "regression"] },
     },
-    rulesMarkdown: `# Testing & Reliability Craft\n\n- Reproduce reported bugs with a minimal failing test before editing production code.\n- Test contracts, boundary inputs, and refusal paths in hermetic temporary workspaces.\n- Avoid flaky sleeps and ambient state; never weaken assertions to force tests green.\n`,
+    rulesMarkdown: `# Testing & Reliability Craft\n\n- Reproduce reported bugs with a minimal failing test before editing production code.\n- Test contracts, boundary inputs, and refusal paths in hermetic temporary workspaces.\n- Keep suites fast and low-CPU: run targeted tests while iterating, share an in-process tier (\`--test-isolation=none\`) with in-process CLI calls and cached fixtures where hermetic, and reserve \`--test-isolation=process\` plus real binary/stdin smoke tests for process-boundary suites.\n- Avoid flaky sleeps and ambient state; never weaken assertions to force tests green.\n`,
   },
   "requirements-engineering": {
     id: "requirements-engineering",
