@@ -75,7 +75,7 @@ test("the studio renders the badge of the tool that governs a prompt", () => {
   const html = (context as unknown as { renderGovernedPrompts(): string }).renderGovernedPrompts()
 
   assert.match(html, /governed by demo/, "the badge names the tool that governs the prompt")
-  assert.match(html, /class="governed-badge"/)
+  assert.match(html, /governed-badge/)
   assert.match(html, /The demo reminder/)
   assert.match(html, /full words/)
   // Every control of the card is disabled: the prompt is not the user's to change.

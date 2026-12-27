@@ -1,5 +1,7 @@
 import {
   HEREDOC_WORD,
+  SUBSTITUTION_WORD,
+  gitSubCommand,
   innerCommands,
   readShellText,
   shellWords,
@@ -16,7 +18,32 @@ export interface RunCommand {
   readonly program?: string
   /** The words of the command, its assignments included. */
   readonly words: readonly string[]
+  /** The unwrapped program name and its arguments, when the shell invokes a program. */
+  readonly invoked?: readonly string[]
 }
+
+/** The programs whose arguments are prose to print or patterns to search for, not executed commands. */
+export const TEXT_PROGRAMS: ReadonlySet<string> = new Set([
+  "echo",
+  "printf",
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ag",
+  "ack",
+])
+
+/** SQL CLIs whose query arguments execute SQL statements (e.g. `psql -c "DROP TABLE ..."`). */
+const SQL_PROGRAMS: ReadonlySet<string> = new Set([
+  "psql",
+  "sqlite3",
+  "mysql",
+  "mariadb",
+  "duckdb",
+  "cockroach",
+  "clickhouse-client",
+])
 
 /** The programs that run a script, which stands in one of their words or in a heredoc. */
 const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ssh"])
@@ -31,6 +58,39 @@ const PACKAGE_RUNNERS: ReadonlyMap<string, readonly string[]> = new Map([
   ["pnpm", ["exec", "dlx"]],
   ["yarn", ["exec", "dlx"]],
   ["bun", ["x"]],
+])
+
+/** Git flags whose following argument is prose or a search pattern, not an executed command. */
+const GIT_PROSE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--message",
+  "--grep",
+  "-S",
+  "-G",
+  "--author",
+  "--committer",
+  "--format",
+  "--pretty",
+  "--trailer",
+])
+
+/** Git `flag=value` prefixes whose value is prose or a search pattern. */
+const GIT_PROSE_PREFIXES: readonly string[] = [
+  "--message=",
+  "--grep=",
+  "--author=",
+  "--committer=",
+  "--format=",
+  "--pretty=",
+  "--trailer=",
+]
+
+/** Git subcommands where `-m` (or a short flag cluster ending in `m`, e.g. `-am`) takes a message. */
+const GIT_MESSAGE_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  "commit",
+  "tag",
+  "notes",
+  "merge",
+  "stash",
 ])
 
 /** A script in a script in a script: nobody writes it deeper. */
@@ -55,10 +115,127 @@ function commandsOf(read: ShellText, depth: number): readonly RunCommand[] {
     const words = shellWords(takeRedirections(command)?.command ?? command)
     const invocation = unwrapInvocation(words)
     if (!invocation) return [{ words }]
+    const invoked = [invocation.name, ...invocation.args]
     const scripts = SHELLS.has(invocation.name) ? [...invocation.args.filter((word) => /\s/.test(word)), ...handedOver] : []
-    return [{ program: programOf(invocation), words }, ...scripts.flatMap((script) => commandsRunBy(script, depth + 1))]
+    return [{ program: programOf(invocation), words, invoked }, ...scripts.flatMap((script) => commandsRunBy(script, depth + 1))]
   })
   return [...own, ...innerCommands(read).flatMap((inner) => commandsOf(inner, depth))]
+}
+
+/**
+ * Executed command lines extracted from a shell command for `commandMatches` evaluation.
+ *
+ * Uses {@link commandsRunBy} so shell comments, heredoc file writes, bare variable assignments,
+ * printed/searched text (`TEXT_PROGRAMS`, `git grep`), and quoted prose arguments do not trigger
+ * command matchers. SQL CLIs (`SQL_PROGRAMS`) retain their query arguments so destructive SQL
+ * patterns (such as `DROP TABLE`) still match.
+ *
+ * Known boundary: commands invoked indirectly inside external script files (e.g.
+ * `bash scripts/release.sh`) or inline non-shell interpreters (e.g. `python3 -c`, `node -e`) are
+ * not inspected; only the outer interpreter invocation is matched.
+ */
+export function executedCommandsOf(command: string): readonly string[] {
+  const lines: string[] = []
+  for (const run of commandsRunBy(command)) {
+    if (!run.program) continue
+    for (const line of commandLinesOf(run)) {
+      if (line.length > 0) lines.push(line)
+    }
+  }
+  return lines
+}
+
+function commandLinesOf(run: RunCommand): readonly string[] {
+  const program = run.program
+  if (!program) return []
+  const invoked = run.invoked ?? run.words
+  if (invoked.length === 0) return [program]
+
+  const runner = invoked[0]
+  if (TEXT_PROGRAMS.has(runner)) return [runner]
+  if (SQL_PROGRAMS.has(runner)) {
+    return [invoked.filter((word) => !isParserPlaceholder(word)).join(" ")]
+  }
+  if (runner === "git") return [sanitizeGitWords(invoked).join(" ")]
+
+  const packageWords = normalizedPackageCommand(runner, invoked.slice(1))
+  if (packageWords) {
+    const pkgBinary = packageWords[0]
+    if (TEXT_PROGRAMS.has(pkgBinary)) return [pkgBinary]
+    if (SQL_PROGRAMS.has(pkgBinary)) {
+      return [packageWords.filter((word) => !isParserPlaceholder(word)).join(" ")]
+    }
+    const primary = sanitizeCommandWords(invoked).join(" ")
+    const normalized = sanitizeCommandWords(packageWords).join(" ")
+    return normalized && normalized !== primary ? [primary, normalized] : [primary]
+  }
+
+  return [sanitizeCommandWords(invoked).join(" ")]
+}
+
+function isParserPlaceholder(word: string): boolean {
+  return word === SUBSTITUTION_WORD || word === HEREDOC_WORD
+}
+
+/** Keep command tokens and flags, dropping shell parser placeholders and quoted multi-word prose. */
+function sanitizeCommandWords(words: readonly string[]): string[] {
+  return words.filter((word) => !isParserPlaceholder(word) && !/\s/.test(word))
+}
+
+/** Sanitize a git invocation by dropping search patterns (`git grep`) and prose flag values. */
+function sanitizeGitWords(invoked: readonly string[]): string[] {
+  const args = invoked.slice(1)
+  const { sub } = gitSubCommand(args)
+  if (sub === "grep") return ["git", "grep"]
+
+  const takesMessageFlag = sub !== undefined && GIT_MESSAGE_SUBCOMMANDS.has(sub)
+  const kept: string[] = ["git"]
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (isParserPlaceholder(arg)) continue
+    if (GIT_PROSE_PREFIXES.some((prefix) => arg.startsWith(prefix))) continue
+    if (GIT_PROSE_VALUE_FLAGS.has(arg)) {
+      i += 1
+      continue
+    }
+    if (takesMessageFlag && (arg === "-m" || /^-[a-zA-Z]*m$/.test(arg))) {
+      kept.push(arg)
+      i += 1
+      continue
+    }
+    if (takesMessageFlag && arg.startsWith("-m") && arg.length > 2) {
+      kept.push("-m")
+      continue
+    }
+    if (!/\s/.test(arg)) kept.push(arg)
+  }
+  return kept
+}
+
+/** Normalize a package-runner invocation (e.g. `npx --yes @scope/cf@2 deploy` -> `["cf", "deploy"]`). */
+function normalizedPackageCommand(runner: string, args: readonly string[]): readonly string[] | undefined {
+  const between = PACKAGE_RUNNERS.get(runner)
+  if (!between) return undefined
+
+  let index = 0
+  if (between.length > 0) {
+    while (index < args.length && args[index].startsWith("-")) index += 1
+    if (index >= args.length || !between.includes(args[index])) return undefined
+    index += 1
+  }
+  while (index < args.length && args[index].startsWith("-")) {
+    const flag = args[index]
+    index += 1
+    if (flag === "--") break
+  }
+  if (index >= args.length) return undefined
+  const binary = normalizePackageBinary(args[index])
+  if (!binary) return undefined
+  return [binary, ...args.slice(index + 1)]
+}
+
+function normalizePackageBinary(word: string): string {
+  return word.replace(/^.*\//, "").replace(/@.*$/, "")
 }
 
 /** The program that does the work: `npx --yes @scope/tool@4 list` runs `tool`. */
@@ -67,5 +244,5 @@ function programOf({ name, args }: Invocation): string {
   if (!between) return name
   const words = args.filter((word) => !word.startsWith("-"))
   const program = between.includes(words[0]) ? words[1] : words[0]
-  return program?.replace(/^.*\//, "").replace(/@.*$/, "") || name
+  return program ? normalizePackageBinary(program) || name : name
 }

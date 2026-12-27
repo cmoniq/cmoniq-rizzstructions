@@ -1,3 +1,4 @@
+import { cmoniqToolsPath, readCmoniqUiUrls } from "@cmoniq/cmoniq-config"
 import { randomBytes } from "node:crypto"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -8,6 +9,7 @@ import type { TargetRegistry } from "../targets/types.js"
 import { governedPrompts } from "../rizzplays/governed-prompts.js"
 import { buildRizzdeckReport } from "../rizzplays/rizzdeck-report.js"
 import { countDeliveries } from "../service/delivery-counts.js"
+import { createRizzstructionsCockpitDiscovery } from "./cockpit-links.js"
 import { renderStudioHtml } from "./page.js"
 import { resolveScopes } from "../targets/scopes.js"
 import { governedSaveRefusal } from "./governed-save.js"
@@ -48,6 +50,8 @@ export interface StartUiServerOptions {
   readonly env?: NodeJS.ProcessEnv
   /** The directory the records of the sessions live in, when the studio reads them itself. */
   readonly historyDir?: string
+  /** Optional custom fetch used when probing sibling cockpits on `GET /api/cockpits`. */
+  readonly probeFetch?: typeof fetch
 }
 
 export interface RunningUiServer {
@@ -77,6 +81,14 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
   })
 }
 
+function readSiblingCockpits(env: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+  try {
+    return readCmoniqUiUrls(cmoniqToolsPath(env))
+  } catch {
+    return {}
+  }
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
   res.end(JSON.stringify(payload))
@@ -104,6 +116,7 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
   const viewOnly = options.viewOnly === true
   const env = options.env ?? process.env
   const historyDir = options.historyDir ?? historyDirOf({ env })
+  const cockpitDiscovery = createRizzstructionsCockpitDiscovery(env, options.probeFetch)
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? "GET"
@@ -113,6 +126,18 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
     // container must not depend on the file it edits.
     if (method === "GET" && urlPath === "/healthz") {
       sendJson(res, 200, { ok: true, service: "rizzstructions" })
+      return
+    }
+
+    if (method === "GET" && urlPath === "/api/cockpits") {
+      const query = new URL(req.url ?? "/api/cockpits", "http://127.0.0.1").searchParams
+      const forceRefresh = query.get("refresh") === "1"
+      const live = await cockpitDiscovery.discover(forceRefresh)
+      sendJson(res, 200, {
+        available: live.available,
+        checkedAt: live.checkedAt,
+        cockpits: readSiblingCockpits(env),
+      })
       return
     }
 
@@ -130,7 +155,8 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
       // that text: the page of this mode holds no control at all.
       const registry = viewOnly ? readTargetRegistry(options.configDir) ?? {} : undefined
       const skills = viewOnly ? listStudioSkills(options.configDir, registry ?? {}) : undefined
-      res.end(renderStudioHtml(csrfNonce, targetsPath, { viewOnly, registry, skills }))
+      const cockpits = readSiblingCockpits(env)
+      res.end(renderStudioHtml(csrfNonce, targetsPath, { viewOnly, registry, skills, cockpits }))
       return
     }
 

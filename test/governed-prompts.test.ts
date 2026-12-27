@@ -1,10 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { refreshRizzplays } from "../src/rizzplays/refresh.js"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 import { machine, pushEntry, writeDeck, writePushModule, writeRegistry } from "./rizzplays-test-machine.js"
 
 /**
@@ -15,8 +14,6 @@ import { machine, pushEntry, writeDeck, writePushModule, writeRegistry } from ".
  * The command line refuses such an id and names the way out, and the read commands name the
  * tool that governs the prompts they show.
  */
-
-const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.js")
 
 /** The id of a prompt of the rizzplay of the tool "demo". */
 const GOVERNED_REMINDER = "rizzplay:demo:reminder:demo-reminder"
@@ -52,18 +49,14 @@ async function governedMachine(): Promise<{ env: NodeJS.ProcessEnv; dir: string;
 }
 
 /** The command line of the machine, with the answer it gives. */
-function run(
-  env: NodeJS.ProcessEnv,
-  args: readonly string[],
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+function run(env: NodeJS.ProcessEnv, args: readonly string[]): Promise<CliRunResult> {
+  return runCliInProcess(args, { env })
 }
 
 test("the command line refuses an id that belongs to a rizzplay", async () => {
   const { env, dir } = await governedMachine()
   try {
-    const answer = run(env, [
+    const answer = await run(env, [
       "reminder",
       "set",
       GOVERNED_REMINDER,
@@ -90,7 +83,7 @@ test("the command line refuses an id that belongs to a rizzplay", async () => {
 test("the command line answers a refused id with a document", async () => {
   const { env, dir } = await governedMachine()
   try {
-    const answer = run(env, ["reminder", "remove", GOVERNED_REMINDER, "--json"])
+    const answer = await run(env, ["reminder", "remove", GOVERNED_REMINDER, "--json"])
 
     assert.equal(answer.status, 1, answer.stderr)
     const document = JSON.parse(answer.stdout) as { ok: boolean; reason: string; governedBy: string }
@@ -106,7 +99,7 @@ test("the command line answers a refused id with a document", async () => {
 test("the command line changes a prompt of the user as it always did", async () => {
   const { env, dir } = await governedMachine()
   try {
-    const answer = run(env, [
+    const answer = await run(env, [
       "reminder",
       "set",
       OWN_REMINDER,
@@ -126,7 +119,7 @@ test("the command line changes a prompt of the user as it always did", async () 
 test("the read commands name the tool that governs the prompts", async () => {
   const { env, dir } = await governedMachine()
   try {
-    const listed = run(env, ["targets", "list", "--json"])
+    const listed = await run(env, ["targets", "list", "--json"])
     assert.equal(listed.status, 0, listed.stderr)
     const list = JSON.parse(listed.stdout) as {
       command: string
@@ -138,10 +131,10 @@ test("the read commands name the tool that governs the prompts", async () => {
     assert.equal(governed.governedBy, "demo")
 
     // The text of the command says it too.
-    const text = run(env, ["targets", "list"])
+    const text = await run(env, ["targets", "list"])
     assert.match(text.stdout, /governed by demo/)
 
-    const described = run(env, ["targets", "describe", "board", "--json"])
+    const described = await run(env, ["targets", "describe", "board", "--json"])
     assert.equal(described.status, 0, described.stderr)
     const describe = JSON.parse(described.stdout) as { governed: Array<{ id: string; governedBy: string }> }
     assert.equal(describe.governed.find((prompt) => prompt.id === GOVERNED_REMINDER)?.governedBy, "demo")
@@ -153,27 +146,32 @@ test("the read commands name the tool that governs the prompts", async () => {
 test("the trace names the tool that governs the prompt it shows", async () => {
   const { env, dir } = await governedMachine()
   try {
-    const log = join(dir, "trace.log")
+    const history = join(dir, "history")
+    mkdirSync(history, { recursive: true })
     writeFileSync(
-      log,
+      join(history, "claude-code__ses_1.jsonl"),
       `${JSON.stringify({
-        at: "2026-12-13T10:00:00.000Z",
-        action: "fired",
-        owner: "tool",
-        ruleId: GOVERNED_REMINDER,
-        event: "pre-tool",
-        sessionID: "ses_1",
+        seq: 1,
+        at: 1000,
+        program: "claude-code",
+        session: "ses_1",
+        step: 1,
+        moment: "tool.before",
+        scopes: {},
+        activePrompts: [],
+        transitions: [],
+        deliveries: [{ id: GOVERNED_REMINDER, form: "full", reason: "entered", tokens: 3 }],
       })}\n`,
       "utf8",
     )
 
-    const answer = run(env, ["trace", "--log", log, "--json"])
+    const answer = await run(env, ["trace", "--history", history, "--json"])
     assert.equal(answer.status, 0, answer.stderr)
     const traced = JSON.parse(answer.stdout) as { entries: Array<{ ruleId: string; governedBy?: string }> }
     assert.equal(traced.entries[0].ruleId, GOVERNED_REMINDER)
     assert.equal(traced.entries[0].governedBy, "demo")
 
-    const text = run(env, ["trace", "--log", log])
+    const text = await run(env, ["trace", "--history", history])
     assert.match(text.stdout, /governedBy=demo/)
   } finally {
     rmSync(dir, { recursive: true, force: true })

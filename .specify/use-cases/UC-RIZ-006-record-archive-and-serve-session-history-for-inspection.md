@@ -7,11 +7,11 @@ ai_reason: "Created during Wave B3 requirements review (2026-12-10) to hold sess
 
 # UC-RIZ-006 — Record, archive, and serve session history for inspection
 
-> **Status:** Partly built. History persistence, 2-day archival, and session/record routes are built; structured outcome logging (`SRQ-RIZ-064`) is open.
+> **Status:** Built. History persistence, 2-day archival, session/record routes, used-text collection, and structured outcome logging with `identified_by` (`paths` or `focus`, `SRQ-RIZ-064`) are implemented and verified.
 >
 > **Required by:** [PRQ-RIZ-001](../intent/PRQ-RIZ-001-instructions-and-abilities-fit-the-context.md), [PRQ-RIZ-002](../intent/PRQ-RIZ-002-important-instructions-stay-present.md)
 >
-> **Realised by:** `src/service/history-store.ts`, `src/service/history-writer.ts`, `src/service/history-record.ts`, `src/service/history-routes.ts`, `src/service/history-protocol.ts`, `src/service/history-lines.ts`
+> **Realised by:** `src/service/history-store.ts`, `src/service/history-writer.ts`, `src/service/history-record.ts`, `src/service/history-routes.ts`, `src/service/history-protocol.ts`, `src/service/history-lines.ts`, `src/service/event-outcome.ts`, `src/service/handbook-resolution.ts`, `src/service/sessions.ts`
 >
 > **Needs before it can be realised:** nothing
 
@@ -45,6 +45,7 @@ rizzstructions is running with its state directory available.
 ## Alternative flows
 
 - **1a. A session history receives no new record for 2 days:** rizzstructions moves that session history into an archive so the active session list stays fast and concise without deleting older traces.
+- **1b. A session receives a used text for the first time:** rizzstructions adds the use, and a used text that is new, to the collection of used texts.
 
 ## Postcondition
 
@@ -58,4 +59,4 @@ rizzstructions is running with its state directory available.
 |---|---|---|
 | 1 | Each handled event appends one sequenced record per `(program, session)`, and histories idle for 2 days move to the archive | test |
 | 2 | Callers can list unarchived session summaries and read/stream records from any sequence number, with delivery texts included only when requested | test |
-| 3 | Each handled event writes one structured outcome log line with all named fields (`SRQ-RIZ-064`, open) | test (pending) |
+| 3 | Each handled event writes one structured outcome log line with all named fields (`SRQ-RIZ-064`) | test |

@@ -1,24 +1,7 @@
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-} from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import {
-  DEFAULT_ARCHIVE_KEEP_DAYS,
-  DEFAULT_MAX_ARCHIVE_BYTES,
-  moveIdleHistories,
-  pruneHistoryArchive,
-} from "./history-archive.js"
-import {
-  emptyScopes,
-  historyFileName,
-  historyKey,
-  type InjectionStepRecord,
-  type SessionSummary,
-} from "./history-protocol.js"
+import { DEFAULT_ARCHIVE_KEEP_DAYS, DEFAULT_MAX_ARCHIVE_BYTES, moveIdleHistories, pruneHistoryArchive } from "./history-archive.js"
+import { emptyScopes, historyFileName, historyKey, type InjectionStepRecord, type SessionSummary } from "./history-protocol.js"
 import { mtimeOf, sizeOf } from "./history-file.js"
 import { firstLineOf, lastRecordOf, parseLine } from "./history-lines.js"
 
@@ -36,10 +19,20 @@ export interface HistoryStoreOptions {
   readonly dir: string
   /** The clock of the store — the wall clock of the machine by default. */
   readonly now?: () => number
-  /** Days to keep archived history files before deleting them (default: 14; 0 disables). */
+  /** Days to keep archived history files before deleting them (default: 30; 0 disables). */
   readonly archiveKeepDays?: number
-  /** Maximum total bytes retained inside `archive/` (default: 200 MiB; 0 disables). */
+  /** Maximum total bytes retained inside `archive/` (default: 2 GiB; 0 disables). */
   readonly maxArchiveBytes?: number
+  /** Open the store for reading only: no archive round, no subscription, no write. */
+  readonly readOnly?: boolean
+}
+
+/** One session history in the store, read on demand. */
+export interface SessionHistory {
+  /** When this session history changed last, in milliseconds since the epoch. */
+  readonly changedAt: number
+  /** The records of this session history that match the filter. */
+  read(filter?: HistoryFilter): InjectionStepRecord[]
 }
 
 /** The filter a reader of the history uses. */
@@ -65,6 +58,7 @@ export class HistoryStore {
   private readonly now: () => number
   private readonly archiveKeepDays: number
   private readonly maxArchiveBytes: number
+  private readonly readOnly: boolean
   /** The sequence number of the last record of every session. */
   private readonly seqs = new Map<string, number>()
   /** The readers that wait for the records of the sessions. */
@@ -83,7 +77,8 @@ export class HistoryStore {
     this.now = options.now ?? (() => Date.now())
     this.archiveKeepDays = options.archiveKeepDays ?? DEFAULT_ARCHIVE_KEEP_DAYS
     this.maxArchiveBytes = options.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES
-    if (this.archiveDue()) this.archiveIdle()
+    this.readOnly = options.readOnly === true
+    if (!this.readOnly && this.archiveDue()) this.archiveIdle()
   }
 
   /** The directory the records of the sessions live in. */
@@ -99,6 +94,7 @@ export class HistoryStore {
    * seen already.
    */
   append(record: InjectionStepRecord): InjectionStepRecord {
+    this.requireWritable("append records")
     const key = historyKey(record.program, record.session)
     const stored: InjectionStepRecord = { ...record, seq: this.nextSeq(key) }
     mkdirSync(this.dir, { recursive: true })
@@ -113,20 +109,21 @@ export class HistoryStore {
 
   /** The records of the sessions that match the filter. */
   read(filter: HistoryFilter = {}): InjectionStepRecord[] {
-    const records: InjectionStepRecord[] = []
-    for (const file of this.filesOf(filter)) {
-      const { program, session } = this.identitiesOf(file)
-      if (filter.program && filter.program !== program) continue
-      if (filter.session && filter.session !== session) continue
-      const own = this.recordsOf(file)
-      this.stamps.set(file, this.stampOf(file))
-      for (const record of own) {
-        this.remember(file, record.seq)
-        if (filter.after !== undefined && record.seq <= filter.after) continue
-        records.push(filter.includeText ? record : withoutText(record))
-      }
-    }
-    return records
+    return this.filesOf(filter).flatMap((file) => this.readFile(file, filter))
+  }
+
+  /**
+   * The session histories of the store, newest first, without reading their records yet.
+   *
+   * Each handle carries when its file changed last and reads its records on demand, so a
+   * reader looking for the tail of a large history can stop before older files are opened.
+   */
+  recentHistories(): SessionHistory[] {
+    return this.files()
+      .map((file) => ({ file, changedAt: mtimeOf(join(this.dir, file)) }))
+      .filter((entry): entry is { file: string; changedAt: number } => entry.changedAt !== undefined)
+      .sort((a, b) => b.changedAt - a.changedAt)
+      .map(({ file, changedAt }) => ({ changedAt, read: (filter: HistoryFilter = {}) => this.readFile(file, filter) }))
   }
 
   /**
@@ -148,6 +145,7 @@ export class HistoryStore {
 
   /** The reader that waits for the records of the sessions. */
   subscribe(listener: (record: InjectionStepRecord) => void): () => void {
+    this.requireWritable("accept subscriptions")
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
@@ -162,6 +160,7 @@ export class HistoryStore {
    * that appeared there.
    */
   poll(): void {
+    this.requireWritable("poll for new records")
     for (const [file, seen] of this.seen) {
       const stamp = this.stampOf(file)
       if (stamp === this.stamps.get(file)) continue
@@ -196,6 +195,7 @@ export class HistoryStore {
    * then prune archived files past retention age or the archive byte cap.
    */
   archiveIdle(): number {
+    this.requireWritable("archive histories")
     const nowMs = this.now()
     const moved = moveIdleHistories(this.dir, this.files(), nowMs)
     for (const file of moved) {
@@ -255,9 +255,40 @@ export class HistoryStore {
     return this.files().includes(name) ? [name] : []
   }
 
+  /** Refuse a mutating or subscribing operation when the store is open for reading only. */
+  private requireWritable(action: string): void {
+    if (this.readOnly) {
+      throw new Error(`REFUSED: HistoryStore for "${this.dir}" is open read-only and cannot ${action}. Open HistoryStore without readOnly: true instead.`)
+    }
+  }
+
+  /** The records of one file of the history that match the filter. */
+  private readFile(file: string, filter: HistoryFilter): InjectionStepRecord[] {
+    if (filter.program !== undefined || filter.session !== undefined) {
+      const { program, session } = this.identitiesOf(file)
+      if (filter.program !== undefined && filter.program !== program) return []
+      if (filter.session !== undefined && filter.session !== session) return []
+    }
+    const own = this.recordsOf(file)
+    if (!this.readOnly) this.stamps.set(file, this.stampOf(file))
+    const records: InjectionStepRecord[] = []
+    for (const record of own) {
+      if (!this.readOnly) this.remember(file, record.seq)
+      if (filter.after !== undefined && record.seq <= filter.after) continue
+      records.push(filter.includeText ? record : withoutText(record))
+    }
+    return records
+  }
+
   /** The records of one file of the history. */
   private recordsOf(file: string): InjectionStepRecord[] {
-    const raw = readFileSync(join(this.dir, file), "utf8")
+    let raw: string
+    try {
+      raw = readFileSync(join(this.dir, file), "utf8")
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+      throw error
+    }
     const records: InjectionStepRecord[] = []
     for (const line of raw.split("\n")) {
       if (!line.trim()) continue
@@ -278,7 +309,14 @@ export class HistoryStore {
     const stamp = this.stampOf(file)
     const known = this.identities.get(file)
     if (known && known.stamp === stamp) return { program: known.program, session: known.session }
-    const first = parseLine(firstLineOf(join(this.dir, file)))
+    let firstLine: string
+    try {
+      firstLine = firstLineOf(join(this.dir, file))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { program: "", session: "" }
+      throw error
+    }
+    const first = parseLine(firstLine)
     const program = first?.program ?? ""
     const session = first?.session ?? ""
     this.identities.set(file, { stamp, program, session })
@@ -327,6 +365,7 @@ export class HistoryStore {
 
 /** The record without the text of its instructions — the fast shape of a heatmap. */
 function withoutText(record: InjectionStepRecord): InjectionStepRecord {
+  if (!record.deliveries || record.deliveries.length === 0) return record
   return {
     ...record,
     deliveries: record.deliveries.map((delivery) => {

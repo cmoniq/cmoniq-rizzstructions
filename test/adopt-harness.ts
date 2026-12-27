@@ -1,10 +1,9 @@
-import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isolatedIdeEnv } from "@cmoniq/cmoniq-ide-adapter"
-import { fileURLToPath } from "node:url"
 import type { TargetRegistry } from "../src/index.js"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 /**
  * The machine the tests of the `adopt` command run against.
@@ -12,8 +11,6 @@ import type { TargetRegistry } from "../src/index.js"
  * Every test gets a home folder with the skill folders of the IDEs in it and a playbook with
  * a registry in it. Nothing of the machine of the developer is read or written.
  */
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
 /** A machine of the test: a home folder, a playbook of its own, and the environment that names them. */
 export interface Sandbox {
@@ -23,16 +20,11 @@ export interface Sandbox {
 }
 
 /** The answer of the command line of the tool. */
-export interface Answer {
-  readonly status: number | null
-  readonly stdout: string
-  readonly stderr: string
-}
+export type Answer = CliRunResult
 
-/** Run the command line of the tool. */
-export function run(args: readonly string[], env: NodeJS.ProcessEnv): Answer {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+/** Run the command line of the tool in-process against the isolated sandbox environment. */
+export function run(args: readonly string[], env: NodeJS.ProcessEnv): Promise<Answer> {
+  return runCliInProcess(args, { env })
 }
 
 /** A sandbox with a registry in it. */

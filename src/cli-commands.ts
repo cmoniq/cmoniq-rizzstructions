@@ -61,8 +61,15 @@ export const LEVELS: LevelNode = {
     {
       name: "trace",
       summary: "print the trace of the moments",
-      usage: "[--session <id>] [--tail <n>] [--log <path>] [--json]",
-      flags: ["--session", "--tail", "--log", "--json"],
+      usage: "[--session <id>] [--tail <n>] [--history <dir>] [--json]",
+      flags: ["--session", "--tail", "--history", "--json"],
+      children: [],
+    },
+    {
+      name: "adherence",
+      summary: "evaluate whether delivered rizzes were followed across session histories and archive",
+      usage: "[--rizz <id>] [--since <YYYY-MM-DD>] [--history <dir>] [--config <dir>] [--json]",
+      flags: ["--rizz", "--since", "--history", "--config", "--json"],
       children: [],
     },
     {
@@ -111,8 +118,8 @@ export const LEVELS: LevelNode = {
     {
       name: "validate",
       summary: "check the registry of a config dir",
-      usage: "[--config <dir>] [--file <path>] [--json]",
-      flags: ["--config", "--file", "--json"],
+      usage: "[--config <dir>] [--file <path>] [--check-briefs] [--json]",
+      flags: ["--config", "--file", "--check-briefs", "--json"],
       children: [],
     },
     {
@@ -358,7 +365,7 @@ export const LEVELS: LevelNode = {
 /** The flags that take a value — the value belongs to the flag and is no word. */
 export const VALUE_FLAGS: readonly string[] = [
   "--config", "--port", "--host", "--session", "--abilities", "--requests",
-  "--tail", "--log", "--text", "--path", "--repo", "--event", "--tool",
+  "--tail", "--history", "--rizz", "--text", "--path", "--repo", "--event", "--tool",
   "--command", "--prompt", "--cwd", "--dir", "--packs", "--id", "--ide",
   "--file", "--domain", "--target", "--brief", "--nudge", "--priority",
   "--situation", "--trigger", "--surface", "--rating", "--category", "--summary",

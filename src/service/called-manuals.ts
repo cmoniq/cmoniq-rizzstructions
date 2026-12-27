@@ -4,7 +4,7 @@ import { escapeRegExp } from "../targets/helpers.js"
 import { namesOfHint } from "../targets/match-hints.js"
 import { hasUsageManual } from "../targets/registry.js"
 import type { TargetRegistry } from "../targets/types.js"
-import { commandsRunBy } from "./run-commands.js"
+import { commandsRunBy, TEXT_PROGRAMS } from "./run-commands.js"
 
 /**
  * The usage manuals that a tool call selects (SRQ-RIZ-003).
@@ -34,9 +34,6 @@ interface ManualHints {
   readonly hosts: readonly string[]
   readonly paths: readonly string[]
 }
-
-/** The programs whose words are texts to print or to look for: a host among them is not reached. */
-const TEXT_PROGRAMS: ReadonlySet<string> = new Set(["echo", "printf", "grep", "egrep", "fgrep", "rg"])
 
 /** The ids of the usage manuals that the call selects; only one with something to deliver can be selected. */
 export function manualsUsedBy(call: UsingCall, registry: TargetRegistry): readonly string[] {

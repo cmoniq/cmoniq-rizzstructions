@@ -31,8 +31,8 @@ ${SWIMLANE_HOT_PATH}
  * below the lanes and has its own room.
  */
 function swimlaneHeight() {
-  const lanes = SWIMLANE.lanes.length * SWIMLANE_LANE_HEIGHT;
-  return Math.max(200, SWIMLANE_CANVAS.top + lanes + SWIMLANE_CANVAS.axisHeight);
+  const rows = SWIMLANE.contentHeight || SWIMLANE.lanes.length * SWIMLANE_LANE_HEIGHT;
+  return Math.max(200, SWIMLANE_CANVAS.top + rows + SWIMLANE_CANVAS.axisHeight);
 }
 
 /** A lane name that fits in the gutter: the full name stands in the list of the lanes. */
@@ -72,13 +72,24 @@ function swimlaneDraw() {
   const width = SWIMLANE_CANVAS.width;
   const height = SWIMLANE_CANVAS.height;
   const top = SWIMLANE_CANVAS.top;
-  // The lanes own their rows; the axis stands below them and touches no lane.
-  const bottom = top + SWIMLANE.lanes.length * SWIMLANE_LANE_HEIGHT;
+  // The lanes and their scope/handbook group headers own their rows; the axis stands below them.
+  const bottom = top + (SWIMLANE.contentHeight || SWIMLANE.lanes.length * SWIMLANE_LANE_HEIGHT);
   context.clearRect(0, 0, width, height);
+
+  for (const group of SWIMLANE.groups) {
+    const gy = top + group.yOffset;
+    context.fillStyle = swimlaneColour(group.kind) + "0.08)";
+    context.fillRect(0, gy, width, SWIMLANE_GROUP_HEIGHT);
+    context.font = "600 10px system-ui, sans-serif";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillStyle = swimlaneColour(group.kind) + "0.9)";
+    context.fillText(swimlaneShorten(group.label, width - 16), 8, gy + SWIMLANE_GROUP_HEIGHT / 2);
+  }
 
   for (let i = 0; i < SWIMLANE.lanes.length; i++) {
     const lane = SWIMLANE.lanes[i];
-    const y = top + i * SWIMLANE_LANE_HEIGHT;
+    const y = top + (typeof lane.yOffset === "number" ? lane.yOffset : i * SWIMLANE_LANE_HEIGHT);
     context.font = "11px system-ui, sans-serif";
     context.textAlign = "right";
     context.textBaseline = "middle";
@@ -107,7 +118,8 @@ function swimlaneDraw() {
     const w = 4 + 6 * heat;
     const h = 6 + 8 * heat;
     const x = swimlaneX(swimlaneValue(record, marker.index));
-    const y = top + laneIndex * SWIMLANE_LANE_HEIGHT + SWIMLANE_LANE_HEIGHT / 2;
+    const laneY = typeof marker.lane.yOffset === "number" ? marker.lane.yOffset : laneIndex * SWIMLANE_LANE_HEIGHT;
+    const y = top + laneY + SWIMLANE_LANE_HEIGHT / 2;
     marker.w = w;
     marker.h = h;
     if (x < 0 || x > width) {
@@ -190,8 +202,15 @@ function swimlaneDrawOverview() {
  * marker of the session costs a step of the pointer on a long session.
  */
 function swimlaneMarkerAt(x, y) {
-  const laneIndex = Math.floor((y - SWIMLANE_CANVAS.top) / SWIMLANE_LANE_HEIGHT);
-  const lane = SWIMLANE.lanes[laneIndex];
+  const localY = y - SWIMLANE_CANVAS.top;
+  let lane = null;
+  for (const entry of SWIMLANE.lanes) {
+    const laneY = typeof entry.yOffset === "number" ? entry.yOffset : entry.index * SWIMLANE_LANE_HEIGHT;
+    if (localY >= laneY && localY < laneY + SWIMLANE_LANE_HEIGHT) {
+      lane = entry;
+      break;
+    }
+  }
   if (!lane) return null;
   for (const marker of lane.markers) {
     if (Math.abs(marker.x - x) <= marker.w / 2 + 2 && Math.abs(marker.y - y) <= marker.h / 2 + 2) return marker;
@@ -343,6 +362,7 @@ window.STUDIO_SWIMLANE = {
   describe: swimlaneDescribe,
   build: swimlaneBuild,
   lanes: () => SWIMLANE.lanes,
+  groups: () => SWIMLANE.groups,
   markers: () => SWIMLANE.markers,
   compactions: () => SWIMLANE.compactions,
   records: () => SWIMLANE.records,

@@ -77,6 +77,11 @@ test("doctor honors single-IDE init scoping and registry IDE toggles on multi-ID
       [{ name: "ide-slots:opencode", ok: true }],
     )
 
+    // Dry-run init with --ide none keeps --ide none in the suggested wayOut command.
+    const dryRunNone = runInit({ yes: false, ide: { mode: "none", ides: [] }, env })
+    assert.equal(dryRunNone.ok, false)
+    assert.match(dryRunNone.wayOut, /--ide none\b/)
+
     // Explicit --ide none passes ide-slots cleanly even when IDE folders exist on disk.
     const initNone = runInit({ yes: true, ide: { mode: "none", ides: [] }, env })
     assert.equal(initNone.ok, true)

@@ -1,8 +1,9 @@
 import { contextSectionText } from "../core/context-sections.js"
 import { terraformSection } from "../core/terraform.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
-import type { DeliveredInstruction, DeliverySink } from "../core/types.js"
-import { activeIdsOf, reasonsOf } from "./history-record.js"
+import type { DeliveredInstruction, DeliverySink, TraceEntry } from "../core/types.js"
+import type { InjectionFailure } from "./history-protocol.js"
+import { activeIdsOf, failuresOf, reasonsOf, withdrawalReasonsOf } from "./history-record.js"
 import { MOMENT_EVENTS } from "./moments.js"
 import type { ServiceDelivery, ServiceEventRequest, ServiceMoment, ServiceWithdrawal } from "./protocol.js"
 
@@ -38,6 +39,10 @@ export interface RegistryDeliveryGroup {
   readonly after: ReadonlySet<string>
   /** The reason each delivered instruction spoke. */
   readonly reasons: ReadonlyMap<string, string>
+  /** The reason each withdrawn prompt left the session. */
+  readonly withdrawalReasons: ReadonlyMap<string, string>
+  /** The prompts that failed or were refused in the moment. */
+  readonly failures: readonly InjectionFailure[]
 }
 
 /**
@@ -67,48 +72,53 @@ export async function registryDeliveries(
     const mapping = MOMENT_EVENTS[moment]
     if (!mapping) continue
     const before = activeIdsOf(engine, key)
-    const traceBefore = engine.getTrace(key).length
+    const fresh: TraceEntry[] = []
+    const unsubscribe = engine.onTrace((entry) => {
+      if (entry.sessionID === key) fresh.push(entry)
+    })
     const groupDeliveries: ServiceDelivery[] = []
     const groupWithdrawals: ServiceWithdrawal[] = []
-    for (const event of mapping.canonical) {
-      const delivered = await engine.evaluate(
-        key,
-        event,
-        payload,
-        TRANSCRIPT_SINK,
-        request.observeOnly ? { observeOnly: true } : undefined,
-      )
-      for (const instruction of delivered) {
-        // The engine does not carry the priority of a rule in its answer: the rules of the
-        // session do.
-        const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
-        const delivery: ServiceDelivery = {
-          id: instruction.ruleId,
-          owner: instruction.owner,
-          label: instruction.label,
-          form: instruction.form,
-          text:
-            instruction.form === "withdrawal"
-              ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
-              : contextSectionText(originOf(instruction), instruction.label.toUpperCase(), instruction.text),
-          ...(instruction.brief ? { brief: instruction.brief } : {}),
-          ...(rule?.source ? { source: rule.source } : {}),
-          ...(rule?.priority ? { priority: rule.priority } : {}),
-          ...(rule?.scope ? { scope: rule.scope } : {}),
-        }
-        groupDeliveries.push(delivery)
-        deliveries.push(delivery)
-        if (instruction.form === "withdrawal") {
-          // The prompt left the session: its terraform travels with the transcript, the report
-          // tells the developer that the prompt cannot be taken out of it again.
-          const withdrawal: ServiceWithdrawal = { id: instruction.ruleId, owner: instruction.owner, text: instruction.text, reason: "not-belonging" }
-          groupWithdrawals.push(withdrawal)
-          withdrawals.push(withdrawal)
+    try {
+      for (const event of mapping.canonical) {
+        const delivered = await engine.evaluate(
+          key,
+          event,
+          payload,
+          TRANSCRIPT_SINK,
+          request.observeOnly ? { observeOnly: true } : undefined,
+        )
+        for (const instruction of delivered) {
+          // The engine does not carry the priority of a rule in its answer: the rules of the
+          // session do.
+          const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
+          const delivery: ServiceDelivery = {
+            id: instruction.ruleId,
+            owner: instruction.owner,
+            label: instruction.label,
+            form: instruction.form,
+            text:
+              instruction.form === "withdrawal"
+                ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
+                : contextSectionText(originOf(instruction), instruction.label.toUpperCase(), instruction.text),
+            ...(instruction.brief ? { brief: instruction.brief } : {}),
+            ...(rule?.source ? { source: rule.source } : {}),
+            ...(rule?.priority ? { priority: rule.priority } : {}),
+            ...(rule?.scope ? { scope: rule.scope } : {}),
+          }
+          groupDeliveries.push(delivery)
+          deliveries.push(delivery)
+          if (instruction.form === "withdrawal") {
+            // The prompt left the session: its terraform travels with the transcript, the report
+            // tells the developer that the prompt cannot be taken out of it again.
+            const withdrawal: ServiceWithdrawal = { id: instruction.ruleId, owner: instruction.owner, text: instruction.text, reason: "not-belonging" }
+            groupWithdrawals.push(withdrawal)
+            withdrawals.push(withdrawal)
+          }
         }
       }
+    } finally {
+      unsubscribe()
     }
-    const trace = engine.getTrace(key)
-    const fresh = trace.length >= traceBefore ? trace.slice(traceBefore) : trace
     groups.push({
       moment,
       deliveries: groupDeliveries,
@@ -116,6 +126,8 @@ export async function registryDeliveries(
       before,
       after: activeIdsOf(engine, key),
       reasons: reasonsOf(fresh),
+      withdrawalReasons: withdrawalReasonsOf(fresh),
+      failures: failuresOf(fresh),
     })
   }
   return { deliveries, withdrawals, groups }

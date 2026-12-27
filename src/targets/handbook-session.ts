@@ -72,7 +72,13 @@ export class SessionStates {
    * session outlives the reload and carries the scopes the session wears.
    */
   private restorePersistedState(sessionID: string, cur: SessionState): void {
-    const persisted = this.options.readStatus?.(sessionID)?.target
+    const record = this.options.readStatus?.(sessionID)
+    const lastSpoken = record?.injections?.["loaded"]?.text
+    if (typeof lastSpoken === "string" && lastSpoken.length > 0) {
+      cur.lastStatus = lastSpoken
+    }
+
+    const persisted = record?.target
     if (!persisted) return
     cur.restored = true
 

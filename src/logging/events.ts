@@ -43,6 +43,9 @@ export const RIZZPLAYS_SHOWN = "rizzstructions.rizzplays.shown"
 /** The start of the service of the machine. */
 export const SERVICE_STARTED = "rizzstructions.service.started"
 
+/** A used text could not be added to the collection of used texts. */
+export const USED_TEXT_NOT_KEPT = "rizzstructions.used_text.not_kept"
+
 /** The end of the service of the machine. */
 export const SERVICE_STOPPED = "rizzstructions.service.stopped"
 

@@ -59,7 +59,7 @@ function deliveryButtons(panel: { element(id: string): FakeElement }): FakeEleme
 
 /** The deliveries of the selected prompt that the list shows. */
 function shownDeliveries(panel: { element(id: string): FakeElement }): FakeElement[] {
-  return deliveryButtons(panel).filter((button) => button.className.startsWith("mix-delivery"))
+  return deliveryButtons(panel).filter((button) => button.className.split(" ").includes("mix-delivery"))
 }
 
 test("the stream of a session starts behind the record that is known already", async () => {
@@ -108,7 +108,7 @@ test("a prompt with many deliveries shows a window of them", () => {
   panel.run("mixSelect('skill:precise')")
 
   assert.equal(shownDeliveries(panel).length, 50, "the list of the deliveries is a window")
-  const more = deliveryButtons(panel).find((button) => button.className === "mix-deliveries-more")
+  const more = deliveryButtons(panel).find((button) => button.className.split(" ").includes("mix-deliveries-more"))
   assert.ok(more, "the list asks for the deliveries that are not shown")
   assert.match(more.textContent, /10 remaining/, "the list says how many deliveries are left")
 

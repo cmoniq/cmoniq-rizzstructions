@@ -195,7 +195,9 @@ function readFlagValue(
  */
 function triggerTrouble(trigger: Record<string, unknown>): string | undefined {
   const wrong = wrongConditionOf(trigger, SKILL_CONDITIONS)
-  return wrong && `the field "${wrong.name}" is not ${wrong.mustBe ?? "a field of a trigger"}`
+  if (!wrong) return undefined
+  if (wrong.fault) return `the field "${wrong.name}" ${wrong.fault}`
+  return `the field "${wrong.name}" is not ${wrong.mustBe ?? "a field of a trigger"}`
 }
 
 /** The trigger the fields describe: the words and the patterns the registry knows. */

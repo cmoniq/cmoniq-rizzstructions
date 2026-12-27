@@ -23,7 +23,16 @@ const REGISTRY: TargetRegistry = {
   general: {
     description: "The rules that hold everywhere.",
     skills: ["plan-work", "search-the-web"],
-    reminders: [{ id: "stay-calm", title: "Stay calm", forms: forms("Stay calm") }],
+    reminders: [
+      { id: "stay-calm", title: "Stay calm", forms: forms("Stay calm") },
+      {
+        id: "sync-docs",
+        title: "Sync docs",
+        situation: "you commit a change",
+        triggers: [{ commandMatches: "\\bgit commit\\b" }],
+        forms: forms("Sync docs"),
+      },
+    ],
   },
   skills: {
     "plan-work": { brief: "Plan-work brief.", nudge: "Plan-work nudge.", triggers: [{ promptMatches: "invoice" }] },
@@ -115,12 +124,13 @@ function withSession(
   return runSession(PLAYBOOK, selected, run)
 }
 
-test("one delivery carries what the focus names, the project handbook and the usage manual, and nothing else", () =>
+test("one delivery carries what the focus names, the always-on reminders, the project handbook and the usage manual, and nothing else", () =>
   withSession(EVERY_SCOPE, async (session) => {
     await session.useBilling()
-    await session.focusOn("domain:web-design", "skill:plan-work", "reminder:stay-calm")
+    await session.focusOn("domain:web-design", "skill:plan-work", "reminder:sync-docs")
     assert.deepEqual(broughtIn(await session.at("prompt", { prompt: PROMPT })), [
       "reminder:stay-calm",
+      "reminder:sync-docs",
       "rule:domain:web-design",
       "rule:target:shop",
       "rule:use:billing",
@@ -131,13 +141,12 @@ test("one delivery carries what the focus names, the project handbook and the us
     ])
   }))
 
-test("a new focus withdraws what it does not name and keeps the handbook and the manual", () =>
+test("a new focus withdraws what it does not name and keeps always-on reminders, the handbook and the manual", () =>
   withSession(EVERY_SCOPE, async (session) => {
     await session.useBilling()
     await session.at("prompt", { prompt: PROMPT })
     await session.focusOn("domain:testing")
     assert.deepEqual(takenOut(await session.unmatchedCall()), [
-      "reminder:stay-calm",
       "rule:domain:web-design",
       "skill:plan-work",
       "skill:search-the-web",
@@ -154,13 +163,12 @@ test("a focus takes out a usage manual that only the words had selected", () =>
     assert.deepEqual(ofManual(takenOut(await session.unmatchedCall())), manual)
   }))
 
-test("a focus that names nothing keeps the handbook and the manual", () =>
+test("a focus that names nothing keeps always-on reminders, the handbook and the manual", () =>
   withSession(EVERY_SCOPE, async (session) => {
     await session.useBilling()
     await session.at("prompt", { prompt: PROMPT })
     await session.focusOn()
     assert.deepEqual(takenOut(await session.unmatchedCall()), [
-      "reminder:stay-calm",
       "rule:domain:testing",
       "rule:domain:web-design",
       "skill:plan-work",
@@ -190,6 +198,7 @@ test("a focus brings in a single skill without its trigger and without the rest 
   withSession(undefined, async (session) => {
     await session.focusOn("skill:plan-work", "skill:test-craft", "skill:shop-workflow")
     assert.deepEqual(broughtIn(await session.unmatchedCall()), [
+      "reminder:stay-calm",
       "skill:plan-work",
       "skill:shop-workflow",
       "skill:test-craft",
@@ -200,6 +209,7 @@ test("a focus brings in a project handbook and a usage manual that the work did 
   withSession(undefined, async (session) => {
     await session.focusOn("target:shop", "use:billing")
     assert.deepEqual(broughtIn(await session.unmatchedCall()), [
+      "reminder:stay-calm",
       "rule:target:shop",
       "rule:use:billing",
       "skill:shop-workflow",
@@ -225,11 +235,11 @@ test("a focus brings in a skill of a governed tool without its trigger and takes
   withSession(undefined, async (session) => {
     const skill = "rizzplay:demo:skill:use-demo"
     assert.deepEqual(broughtIn(await session.unmatchedCall()), ["reminder:stay-calm"])
-    await session.focusOn("skill:use-demo", "reminder:stay-calm")
+    await session.focusOn("skill:use-demo")
     assert.deepEqual(broughtIn(await session.unmatchedCall()), [skill])
-    await session.focusOn("reminder:stay-calm")
+    await session.focusOn()
     assert.deepEqual(takenOut(await session.unmatchedCall()), [skill])
-    await session.focusOn("skill:use-demo", "reminder:stay-calm")
+    await session.focusOn("skill:use-demo")
     assert.deepEqual(broughtIn(await session.unmatchedCall()), [skill])
   }))
 
@@ -244,10 +254,10 @@ test("a skill of a governed tool whose trigger matched stays when the focus move
 
 test("what a focus names again comes back in full", () =>
   withSession(undefined, async (session) => {
-    const first = ["domain:testing", "skill:plan-work", "reminder:stay-calm"]
-    const knowledge = ["reminder:stay-calm", "rule:domain:testing", "skill:plan-work", "skill:test-craft"]
+    const first = ["domain:testing", "skill:plan-work", "reminder:sync-docs"]
+    const knowledge = ["reminder:sync-docs", "rule:domain:testing", "skill:plan-work", "skill:test-craft"]
     await session.focusOn(...first)
-    assert.deepEqual(broughtIn(await session.unmatchedCall()), knowledge)
+    assert.deepEqual(broughtIn(await session.unmatchedCall()), ["reminder:stay-calm", ...knowledge])
     await session.focusOn("domain:web-design")
     assert.deepEqual(takenOut(await session.unmatchedCall()), knowledge)
     await session.focusOn(...first)
@@ -257,7 +267,7 @@ test("what a focus names again comes back in full", () =>
 test("a project handbook the work returns to comes back in full", () =>
   withSession(onlyHandbooks("shop"), async (session) => {
     const handbook = ["rule:target:shop", "skill:shop-workflow"]
-    await session.focusOn("reminder:stay-calm")
+    await session.focusOn()
     assert.deepEqual(broughtIn(await session.unmatchedCall()), ["reminder:stay-calm", ...handbook])
     await session.select(onlyHandbooks())
     assert.deepEqual(takenOut(await session.unmatchedCall()), handbook)

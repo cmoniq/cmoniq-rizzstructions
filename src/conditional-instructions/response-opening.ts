@@ -60,6 +60,32 @@ export interface ContractOpeningSnapshot {
 
 export const CONTRACT_STATE_NAMESPACE = "contract"
 
+/** Maximum number of modified paths shown in response-opening so the prompt stays within the message byte budget (SRQ-RIZ-037). */
+const MAX_RESPONSE_OPENING_PATHS = 20
+
+/** Maximum characters per formatted path label before compacting to its trailing segments. */
+const MAX_RESPONSE_OPENING_PATH_CHARS = 64
+
+function compactPathLabel(path: string): string {
+  if (path.length <= MAX_RESPONSE_OPENING_PATH_CHARS) return path
+  const parts = path.split("/").filter(Boolean)
+  const tail = parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : path
+  return tail.length <= MAX_RESPONSE_OPENING_PATH_CHARS
+    ? tail
+    : `…${tail.slice(-(MAX_RESPONSE_OPENING_PATH_CHARS - 1))}`
+}
+
+function formatModifiedPathsLine(paths: readonly string[]): string {
+  const shown = paths.slice(0, MAX_RESPONSE_OPENING_PATHS).map(compactPathLabel)
+  const remaining = paths.length - shown.length
+  const scopeNote =
+    remaining > 0
+      ? `reconcile against the requests above and verify no uncommitted changes remain before closing; showing ${shown.length} of ${paths.length}`
+      : `reconcile against the requests above and verify no uncommitted changes remain before closing`
+  const suffix = remaining > 0 ? ` (+${remaining} more)` : ""
+  return `Files modified in this session (${scopeNote}): ${shown.join(", ")}${suffix}`
+}
+
 function formatSettledLine(settled: readonly ContractOpeningSettledItem[]): string {
   const parts = settled.map((item) => {
     const status =
@@ -134,9 +160,10 @@ export function renderResponseOpening(snapshot: ContractOpeningSnapshot | undefi
   const mechanicalBlockers: string[] = []
   if (hasJudgement) mechanicalBlockers.push("one or more requests need the user's judgement")
   if (clarifying.length > 0) mechanicalBlockers.push("blocking clarification question(s) are open")
-  if (snapshot.paths && snapshot.paths.length > 0) {
-    mechanicalBlockers.push(`session-modified files have not been concluded cleanly yet (${snapshot.paths.join(", ")})`)
-  }
+  // `snapshot.paths` accumulates every path written during the session (never cleared on commit or
+  // land), so it cannot prove uncommitted work on its own; list it once below as a verification
+  // reminder rather than forcing a false Layer-1 ACTION REQUIRED floor.
+  const hasModifiedPaths = Boolean(snapshot.paths && snapshot.paths.length > 0)
 
   const closureInstruction =
     mechanicalBlockers.length > 0
@@ -147,9 +174,9 @@ export function renderResponseOpening(snapshot: ContractOpeningSnapshot | undefi
         ]
       : [
           `3. Session closure state (2-layer check — Layer 1 mechanically clean; apply Layer 2 judgement):`,
-          `   - No mechanical blocker is open. Judge honestly whether the workspace/system is stable and secure:`,
-          `     - If stable & secure → mark \`CLEAN — safe to close session\`, and put any follow-up ideas under **Optional follow-ups (safe to ignore & close)**.`,
-          `     - If anything remains unstable, insecure, or half-migrated → escalate to \`ACTION REQUIRED — do not close yet\` and list **Required decision** option(s).`,
+          `   - No mechanical blocker is open. Judge honestly whether the workspace/system is stable, secure${hasModifiedPaths ? ", and free of uncommitted changes" : ""}:`,
+          `     - If stable & secure${hasModifiedPaths ? " (all modified files cleanly concluded)" : ""} → mark \`CLEAN — safe to close session\`, and put any follow-up ideas under **Optional follow-ups (safe to ignore & close)**.`,
+          `     - If uncommitted work remains or anything is unstable, insecure, or half-migrated → escalate to \`ACTION REQUIRED — do not close yet\` and list **Required decision** option(s).`,
         ]
 
   const lines: string[] = [
@@ -171,10 +198,7 @@ export function renderResponseOpening(snapshot: ContractOpeningSnapshot | undefi
     ...bodyRules,
   )
   if (snapshot.paths && snapshot.paths.length > 0) {
-    lines.push(
-      ``,
-      `Files modified in this session (reconcile against the requests above before answering): ${snapshot.paths.join(", ")}`,
-    )
+    lines.push(``, formatModifiedPathsLine(snapshot.paths))
   }
   lines.push(
     ``,

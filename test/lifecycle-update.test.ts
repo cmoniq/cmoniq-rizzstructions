@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
 import { pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 /**
  * The update of rizzstructions on a machine.
@@ -14,8 +13,6 @@ import { pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
  * IDEs and the entry in the registry of the tools - and it writes nothing on a machine that is
  * up to date. The playbook and every file of its rules belong to the developer.
  */
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
 interface Sandbox {
   readonly home: string
@@ -38,12 +35,8 @@ function sandbox(): Sandbox {
   return { home, env, cleanup: () => rmSync(home, { recursive: true, force: true }) }
 }
 
-function run(
-  box: Sandbox,
-  args: readonly string[],
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: box.env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+function run(box: Sandbox, args: readonly string[]): Promise<CliRunResult> {
+  return runCliInProcess(args, { env: box.env })
 }
 
 /** The moment a file was written, precise enough to tell two writes apart. */
@@ -51,12 +44,12 @@ function stampOf(path: string): bigint {
   return statSync(path, { bigint: true }).mtimeNs
 }
 
-test("update re-applies the wiring of the installation and keeps the playbook and the rules files of the developer", () => {
+test("update re-applies the wiring of the installation and keeps the playbook and the rules files of the developer", async () => {
   const box = sandbox()
   try {
     mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "opencode"), { recursive: true })
 
-    const installed = run(box, [
+    const installed = await run(box, [
       "init",
       "--yes",
       "--ide",
@@ -96,7 +89,7 @@ test("update re-applies the wiring of the installation and keeps the playbook an
     targets.general.reminders = []
     writeFileSync(targetsPath, `${JSON.stringify(targets, null, 2)}\n`, "utf8")
 
-    const answer = run(box, ["update", "--json"])
+    const answer = await run(box, ["update", "--json"])
 
     assert.equal(answer.status, 0, answer.stderr)
     const document = JSON.parse(answer.stdout) as {
@@ -133,11 +126,11 @@ test("update re-applies the wiring of the installation and keeps the playbook an
   }
 })
 
-test("update writes nothing on a machine that is up to date", () => {
+test("update writes nothing on a machine that is up to date", async () => {
   const box = sandbox()
   try {
     mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "opencode"), { recursive: true })
-    const installed = run(box, [
+    const installed = await run(box, [
       "init",
       "--yes",
       "--ide",
@@ -149,7 +142,7 @@ test("update writes nothing on a machine that is up to date", () => {
     assert.equal(installed.status, 0, installed.stderr)
     const answer = JSON.parse(installed.stdout) as { playbookDir: string; toolsPath: string }
 
-    const first = run(box, ["update", "--json"])
+    const first = await run(box, ["update", "--json"])
 
     assert.equal(first.status, 0, first.stderr)
     const document = JSON.parse(first.stdout) as {
@@ -169,7 +162,7 @@ test("update writes nothing on a machine that is up to date", () => {
     const rulesFile = join(answer.playbookDir, "domains", "general-development", "AGENTS.md")
     const before = [stampOf(slot), stampOf(rulesFile), stampOf(answer.toolsPath)]
 
-    const second = run(box, ["update", "--json"])
+    const second = await run(box, ["update", "--json"])
 
     assert.equal(second.status, 0, second.stderr)
     const again = JSON.parse(second.stdout) as { changed: boolean; message: string }
@@ -181,10 +174,10 @@ test("update writes nothing on a machine that is up to date", () => {
   }
 })
 
-test("update brings the entry of the tool in step, the declaration of the MCP server included", () => {
+test("update brings the entry of the tool in step, the declaration of the MCP server included", async () => {
   const box = sandbox()
   try {
-    assert.equal(run(box, ["init", "--yes", "--ide", "none", "--json"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none", "--json"])).status, 0)
     const registryPath = box.env.CMONIQ_TOOLS_FILE as string
 
     // The machine was installed with an older version of the entry: it names no MCP server.
@@ -194,7 +187,7 @@ test("update brings the entry of the tool in step, the declaration of the MCP se
     delete registry.tools.rizzstructions?.mcpServer
     writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8")
 
-    const answer = run(box, ["update", "--json"])
+    const answer = await run(box, ["update", "--json"])
     assert.equal(answer.status, 0, answer.stderr)
     const document = JSON.parse(answer.stdout) as { changed: boolean; writtenFiles: string[] }
     assert.equal(document.changed, true)
@@ -225,7 +218,7 @@ test("update brings the entry of the tool in step, the declaration of the MCP se
     })
 
     // The machine is in step now: the next update writes nothing.
-    const second = run(box, ["update", "--json"])
+    const second = await run(box, ["update", "--json"])
     assert.equal(second.status, 0, second.stderr)
     const again = JSON.parse(second.stdout) as { changed: boolean; message: string }
     assert.equal(again.changed, false)
@@ -235,10 +228,10 @@ test("update brings the entry of the tool in step, the declaration of the MCP se
   }
 })
 
-test("update refuses a machine that carries no installation and names the way out", () => {
+test("update refuses a machine that carries no installation and names the way out", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["update", "--json"])
+    const answer = await run(box, ["update", "--json"])
 
     assert.equal(answer.status, 1)
     const document = JSON.parse(answer.stdout) as { ok: boolean; message: string; wayOut: string }
@@ -251,10 +244,10 @@ test("update refuses a machine that carries no installation and names the way ou
   }
 })
 
-test("update refuses an unknown flag and names it", () => {
+test("update refuses an unknown flag and names it", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["update", "--force", "--json"])
+    const answer = await run(box, ["update", "--force", "--json"])
 
     assert.equal(answer.status, 2)
     assert.ok(answer.stderr.includes("REFUSED:"))

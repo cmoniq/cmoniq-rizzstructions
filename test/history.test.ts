@@ -11,6 +11,8 @@ import {
   type SessionSummary,
   type TargetRegistry,
 } from "../src/index.js"
+import { readHistoryTrace } from "../src/service/history-trace.js"
+import { machine, writeRegistry } from "./rizzplays-test-machine.js"
 
 /**
  * The history of the injections: the record of every evaluated step of a session.
@@ -319,6 +321,190 @@ test("the history says why a skill came: with its start or after a compaction", 
     const reasons = records.map(({ deliveries }) =>
       deliveries.filter(({ id }) => id.startsWith("skill:demo-skill:")).map(({ form, reason }) => `${form}: ${reason}`))
     assert.deepEqual(reasons, [["full: activation"], [], ["full: compaction"]])
+  } finally {
+    await service.close()
+    rmSync(configDir, { recursive: true, force: true })
+    rmSync(historyDir, { recursive: true, force: true })
+  }
+})
+
+/** Publish per-session state to the running service. */
+async function publishState(
+  service: RizzstructionsService,
+  program: string,
+  session: string,
+  namespace: string,
+  value: unknown,
+): Promise<void> {
+  const res = await fetch(`${service.url}/state`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ program, session, namespace, value }),
+  })
+  assert.equal(res.status, 200)
+}
+
+test("a when=false deactivation of an until=turn-end rule records reason when-false, not turn-end", async () => {
+  const { env, dir } = machine()
+  const configDir = env["RIZZSTRUCTIONS_CONFIG_DIR"]!
+  const historyDir = makeHistoryDir()
+  writeRegistry(env, { rattorney: { enabled: true } })
+  writeFileSync(join(configDir, "targets.json"), JSON.stringify({ general: { reminders: [] }, targets: {} }, null, 2))
+  const service = await startRizzstructionsService({ configDir, port: 0, announce: false, env, historyDir })
+  try {
+    await publishState(service, "opencode", "s-when-false", "contract", {
+      phase: "working",
+      isChatOnly: false,
+      requests: [],
+      activeRequests: [{ meaning: "Fix bug", expectedResult: "test passes", phase: "working" }],
+      settled: [],
+    })
+    await ask(service, { program: "opencode", session: "s-when-false", moments: ["prompt"], configDir })
+
+    // Clear active requests before compaction so accountability-card (until: "turn-end") closes via when=false.
+    await publishState(service, "opencode", "s-when-false", "contract", {
+      phase: "accepted",
+      isChatOnly: false,
+      requests: [],
+      activeRequests: [],
+      settled: [],
+    })
+    await ask(service, { program: "opencode", session: "s-when-false", moments: ["compaction"], configDir })
+
+    const records = readFileSync(join(historyDir, "opencode__s-when-false.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as InjectionStepRecord)
+    const compactionRecord = records.find((record) => record.moment === "compaction")
+    assert.ok(compactionRecord, "compaction step is recorded")
+    const deactivation = compactionRecord.transitions.find(
+      (entry) => entry.id === "accountability-card" && entry.kind === "deactivated",
+    )
+    assert.deepEqual(deactivation, {
+      id: "accountability-card",
+      kind: "deactivated",
+      reason: "when-false",
+    })
+
+    const trace = readHistoryTrace(historyDir, { session: "s-when-false", tail: 20 }) ?? []
+    assert.ok(
+      trace.some(
+        (entry) =>
+          entry.ruleId === "accountability-card" &&
+          entry.event === "compaction" &&
+          entry.action === "deactivated" &&
+          entry.reason === "when-false",
+      ),
+      "readHistoryTrace surfaces the when-false deactivation reason",
+    )
+  } finally {
+    await service.close()
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(historyDir, { recursive: true, force: true })
+  }
+})
+
+test("a genuine turn-end expiry of an until=turn-end rule still records reason turn-end", async () => {
+  const configDir = mkdtempSync(join(tmpdir(), "rizz-history-turn-end-"))
+  const historyDir = makeHistoryDir()
+  const registry: TargetRegistry = {
+    general: {
+      reminders: [],
+      conditionalInstructions: [
+        {
+          id: "turn-rule",
+          label: "TURN RULE",
+          on: ["tool.before", "prompt"],
+          trigger: {
+            when: { tools: ["edit"] },
+            followUpAction: "Verify edits.",
+          },
+          until: "turn-end",
+          forms: { full: "Turn rule full.", brief: "Turn rule brief.", nudge: "Turn rule nudge." },
+        },
+      ],
+    },
+    targets: {},
+  }
+  writeFileSync(join(configDir, "targets.json"), JSON.stringify(registry, null, 2))
+  const service = await startService(configDir, historyDir)
+  try {
+    await ask(service, { program: "opencode", session: "s-turn-end", moments: ["prompt"], configDir })
+    await ask(service, {
+      program: "opencode",
+      session: "s-turn-end",
+      moments: ["pre-tool"],
+      overrides: { tool: "edit" },
+      configDir,
+    })
+    await ask(service, { program: "opencode", session: "s-turn-end", moments: ["prompt"], configDir })
+
+    const records = readFileSync(join(historyDir, "opencode__s-turn-end.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as InjectionStepRecord)
+    const secondPrompt = records.filter((record) => record.moment === "prompt")[1]
+    assert.ok(secondPrompt, "second prompt step is recorded")
+    const deactivation = secondPrompt.transitions.find(
+      (entry) => entry.id === "general:turn-rule" && entry.kind === "deactivated",
+    )
+    assert.deepEqual(deactivation, {
+      id: "general:turn-rule",
+      kind: "deactivated",
+      reason: "turn-end",
+    })
+  } finally {
+    await service.close()
+    rmSync(configDir, { recursive: true, force: true })
+    rmSync(historyDir, { recursive: true, force: true })
+  }
+})
+
+test("a focus-dropped prompt records reason focus", async () => {
+  const configDir = mkdtempSync(join(tmpdir(), "rizz-history-focus-"))
+  const historyDir = makeHistoryDir()
+  const registry: TargetRegistry = {
+    general: {
+      reminders: [
+        {
+          id: "deploy-check",
+          title: "DEPLOY CHECK",
+          enabled: true,
+          situation: "deploying a service",
+          triggers: [{ tools: ["deploy"] }],
+          forms: { full: "Deploy full.", brief: "Deploy brief.", nudge: "Deploy nudge." },
+        },
+      ],
+    },
+    targets: {},
+  }
+  writeFileSync(join(configDir, "targets.json"), JSON.stringify(registry, null, 2))
+  const service = await startService(configDir, historyDir)
+  try {
+    await publishState(service, "opencode", "s-focus", "contract", {
+      focus: { abilities: ["reminder:deploy-check"] },
+    })
+    await ask(service, { program: "opencode", session: "s-focus", moments: ["prompt"], configDir })
+
+    await publishState(service, "opencode", "s-focus", "contract", {
+      focus: { abilities: [] },
+    })
+    await ask(service, { program: "opencode", session: "s-focus", moments: ["post-tool"], configDir })
+
+    const records = readFileSync(join(historyDir, "opencode__s-focus.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as InjectionStepRecord)
+    const postTool = records.find((record) => record.moment === "post-tool")
+    assert.ok(postTool, "post-tool step is recorded")
+    const deactivation = postTool.transitions.find(
+      (entry) => entry.id === "reminder:deploy-check" && entry.kind === "deactivated",
+    )
+    assert.deepEqual(deactivation, {
+      id: "reminder:deploy-check",
+      kind: "deactivated",
+      reason: "focus",
+    })
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })

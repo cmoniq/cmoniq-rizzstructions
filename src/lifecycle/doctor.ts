@@ -14,6 +14,7 @@ import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry } from ".
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
+import { findBriefsMissingCommands } from "./brief-command-check.js"
 import { damagedPlaybook } from "./damaged-playbook.js"
 import { findRetiredSettings } from "./retired-settings.js"
 import { readRizzstructionsTelemetryStatus } from "./telemetry.js"
@@ -105,7 +106,17 @@ function checkPlaybook(configDir: string, env: NodeJS.ProcessEnv): DoctorCheck {
     }
   }
   const retired = findRetiredSettings(registry)
-  const hint = retired.length > 0 ? `; these settings change nothing any more and can go: ${retired.join(", ")}` : ""
+  const briefGaps = findBriefsMissingCommands(registry, { configDir })
+  const hints: string[] = []
+  if (retired.length > 0) {
+    hints.push(`these settings change nothing any more and can go: ${retired.join(", ")}`)
+  }
+  if (briefGaps.length > 0) {
+    hints.push(
+      `${briefGaps.length} brief(s) omit commands from their full form (run: rizzstructions validate --config ${configDir} --check-briefs)`,
+    )
+  }
+  const hint = hints.length > 0 ? `; ${hints.join("; ")}` : ""
   return { name: "playbook", ok: true, detail: `the playbook of ${configDir} is valid${hint}` }
 }
 

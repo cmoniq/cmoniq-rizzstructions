@@ -21,7 +21,7 @@ import {
  * changes the governor of a tool.
  */
 
-test("the adoption of a tool deletes the recorded native skills and keeps the skills of the user", () => {
+test("the adoption of a tool deletes the recorded native skills and keeps the skills of the user", async () => {
   const box = machine()
   const native = nativeSkill(box.home, "tool-skill")
   const user = nativeSkill(box.home, "user-skill")
@@ -35,7 +35,7 @@ test("the adoption of a tool deletes the recorded native skills and keeps the sk
     },
   })
 
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { ok: boolean; removed: string[]; kept: string[] }
@@ -54,14 +54,14 @@ test("the adoption of a tool deletes the recorded native skills and keeps the sk
   )
 })
 
-test("the adoption of a tool names the file of its rizzplay in the registry of the tools", () => {
+test("the adoption of a tool names the file of its rizzplay in the registry of the tools", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
 
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { rizzplay: string; rizzplays: string[] }
@@ -73,16 +73,16 @@ test("the adoption of a tool names the file of its rizzplay in the registry of t
   assert.ok(rizzplayFiles(box).includes(result.rizzplay), "the named file is in the store of the machine")
 })
 
-test("the unadoption of a tool takes the record of the rizzplay out of the registry", () => {
+test("the unadoption of a tool takes the record of the rizzplay out of the registry", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
-  assert.equal(run(["adopt", "rattorney", "--json"], box.env).status, 0)
+  assert.equal((await run(["adopt", "rattorney", "--json"], box.env)).status, 0)
   assert.ok(registryOf(box.env).tools["rattorney"]?.rizzplay, "the adoption named the rizzplay")
 
-  const answer = run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env)
+  const answer = await run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const entry = registryOf(box.env).tools["rattorney"]
@@ -90,7 +90,7 @@ test("the unadoption of a tool takes the record of the rizzplay out of the regis
   assert.equal(entry.governedBy, "self")
 })
 
-test("the adoption of a tool keeps a recorded file that is not the skill file of an IDE", () => {
+test("the adoption of a tool keeps a recorded file that is not the skill file of an IDE", async () => {
   const box = machine()
   const elsewhere = join(box.home, "elsewhere", "SKILL.md")
   writeRegistry(box.env, {
@@ -103,7 +103,7 @@ test("the adoption of a tool keeps a recorded file that is not the skill file of
     },
   })
 
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { removed: string[]; kept: string[] }
@@ -111,31 +111,31 @@ test("the adoption of a tool keeps a recorded file that is not the skill file of
   assert.deepEqual(result.kept, [elsewhere])
 })
 
-test("the adoption of a tool without a rizzdeck is refused", () => {
+test("the adoption of a tool without a rizzdeck is refused", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     demo: { governedBy: "self" },
   })
 
-  const answer = run(["adopt", "demo", "--json"], box.env)
+  const answer = await run(["adopt", "demo", "--json"], box.env)
 
   assert.equal(answer.status, 1)
   assert.ok(answer.stderr.includes('the tool "demo" has no rizzdeck'))
   assert.equal(registryOf(box.env).tools["demo"]?.governedBy, "self", "the tool stays as it was")
 })
 
-test("the adoption of a tool that has no entry in the registry is refused", () => {
+test("the adoption of a tool that has no entry in the registry is refused", async () => {
   const box = machine()
   writeRegistry(box.env, { rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" } })
 
-  const answer = run(["adopt", "ghost", "--json"], box.env)
+  const answer = await run(["adopt", "ghost", "--json"], box.env)
 
   assert.equal(answer.status, 1)
   assert.ok(answer.stderr.includes('the tool "ghost" has no entry in the registry of the tools'))
 })
 
-test("the adoption of a tool that rizzstructions governs already is refused", () => {
+test("the adoption of a tool that rizzstructions governs already is refused", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
@@ -146,13 +146,13 @@ test("the adoption of a tool that rizzstructions governs already is refused", ()
     },
   })
 
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 1)
   assert.ok(answer.stderr.includes('the tool "rattorney" is already governed by rizzstructions'))
 })
 
-test("the adoption of a tool whose deck does not hold together leaves the machine as it was", () => {
+test("the adoption of a tool whose deck does not hold together leaves the machine as it was", async () => {
   const box = machine()
   const deck = join(box.dir, "broken-deck")
   mkdirSync(deck, { recursive: true })
@@ -162,7 +162,7 @@ test("the adoption of a tool whose deck does not hold together leaves the machin
     demo: { rizzdeck: deck, governedBy: "self", pushFunction: pushEntry(box, "demo") },
   })
 
-  const answer = run(["adopt", "demo", "--json"], box.env)
+  const answer = await run(["adopt", "demo", "--json"], box.env)
 
   assert.equal(answer.status, 1)
   assert.ok(answer.stderr.includes('the rizzplay of the tool "demo" could not be written'))
@@ -170,7 +170,7 @@ test("the adoption of a tool whose deck does not hold together leaves the machin
   assert.equal(entry.governedBy, "self", "the entry of the tool is put back")
 })
 
-test("the unadoption of a tool writes its standalone skills and takes its rizzplay out", () => {
+test("the unadoption of a tool writes its standalone skills and takes its rizzplay out", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
@@ -180,10 +180,10 @@ test("the unadoption of a tool writes its standalone skills and takes its rizzpl
       pushFunction: pushEntry(box, "rattorney"),
     },
   })
-  const compiled = run(["rizzplays", "list", "--json"], box.env)
+  const compiled = await run(["rizzplays", "list", "--json"], box.env)
   assert.equal(compiled.status, 0, compiled.stderr)
 
-  const answer = run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env)
+  const answer = await run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { ok: boolean; written: string[]; removed: string[] }
@@ -200,7 +200,7 @@ test("the unadoption of a tool writes its standalone skills and takes its rizzpl
   assert.deepEqual(rizzplayFiles(box), [], "the store holds no rizzplay of the tool")
 })
 
-test("the unadoption of a tool writes the skills of the IDEs that are on the machine", () => {
+test("the unadoption of a tool writes the skills of the IDEs that are on the machine", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
@@ -211,7 +211,7 @@ test("the unadoption of a tool writes the skills of the IDEs that are on the mac
     },
   })
 
-  const answer = run(["unadopt", "rattorney", "--ide", "auto", "--json"], box.env)
+  const answer = await run(["unadopt", "rattorney", "--ide", "auto", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { ides: string[]; written: string[] }
@@ -222,20 +222,20 @@ test("the unadoption of a tool writes the skills of the IDEs that are on the mac
   }
 })
 
-test("the unadoption of a tool that rizzstructions does not govern is refused", () => {
+test("the unadoption of a tool that rizzstructions does not govern is refused", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
 
-  const answer = run(["unadopt", "rattorney", "--json"], box.env)
+  const answer = await run(["unadopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 1)
   assert.ok(answer.stderr.includes('the tool "rattorney" is not governed by rizzstructions'))
 })
 
-test("the round trip of the governance leaves the machine as it was", () => {
+test("the round trip of the governance leaves the machine as it was", async () => {
   const box = machine()
   const native = nativeSkill(box.home, "tool-skill")
   writeRegistry(box.env, {
@@ -248,9 +248,9 @@ test("the round trip of the governance leaves the machine as it was", () => {
     },
   })
 
-  assert.equal(run(["adopt", "rattorney", "--json"], box.env).status, 0)
-  assert.equal(run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env).status, 0)
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  assert.equal((await run(["adopt", "rattorney", "--json"], box.env)).status, 0)
+  assert.equal((await run(["unadopt", "rattorney", "--ide", "claude-code", "--json"], box.env)).status, 0)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const entry = registryOf(box.env).tools["rattorney"]

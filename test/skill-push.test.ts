@@ -310,7 +310,7 @@ test("a skill section names the skill alone, not the form it came in", async () 
   const h = await startHarness()
   try {
     const context = await say(h, "s1", "fix the web design and css layout")
-    assert.match(context.join("\n"), /of skill:web-craft within your context/)
+    assert.match(context.join("\n"), /section rizzstructions\.skill skill:web-craft/)
   } finally { await cleanup(h) }
 })
 

@@ -56,6 +56,8 @@ export interface ProjectHandbooksOptions {
   publishInjection?: (sessionID: string, source: string, id: string, text: string, detail?: string) => void
   readStatus?: (sessionID: string) => {
     history?: Record<string, Array<Record<string, unknown>>>
+    /** What each plugin last injected into the session (used to restore the last spoken status line). */
+    injections?: Record<string, { text?: string }>
     /**
      * The state of the session, as the record of the session states it.
      *

@@ -1,10 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
-import { machine, pushEntry, writeDeck, writePushModule, writeRegistry } from "./rizzplays-test-machine.js"
+import { runCliInProcess } from "./in-process-cli.js"
+import { machine, pushEntry, writeDeck, writeRegistry } from "./rizzplays-test-machine.js"
 
 /**
  * The commands that read the rizzplays.
@@ -13,9 +12,7 @@ import { machine, pushEntry, writeDeck, writePushModule, writeRegistry } from ".
  * error output.
  */
 
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
-
-test("the commands of the rizzplays answer with a JSON document on stdout", () => {
+test("the commands of the rizzplays answer with a JSON document on stdout", async () => {
   const { env, dir } = machine()
   try {
     const deck = join(dir, "decks", "demo")
@@ -25,10 +22,7 @@ test("the commands of the rizzplays answer with a JSON document on stdout", () =
       demo: { rizzdeck: deck, governedBy: "rizzstructions", pushFunction: pushEntry(dir, "demo") },
     })
 
-    const listed = spawnSync(process.execPath, [CLI, "rizzplays", "list", "--json"], {
-      encoding: "utf8",
-      env,
-    })
+    const listed = await runCliInProcess(["rizzplays", "list", "--json"], { env })
     assert.equal(listed.status, 0, listed.stderr)
     const answer = JSON.parse(listed.stdout)
     assert.equal(answer.command, "rizzplays list")
@@ -40,10 +34,7 @@ test("the commands of the rizzplays answer with a JSON document on stdout", () =
     assert.equal(answer.rizzplays[0].reminders, 1)
     assert.equal(answer.rizzplays[0].conditionalInstructions, 1)
 
-    const shown = spawnSync(process.execPath, [CLI, "rizzplays", "show", "demo", "--json"], {
-      encoding: "utf8",
-      env,
-    })
+    const shown = await runCliInProcess(["rizzplays", "show", "demo", "--json"], { env })
     assert.equal(shown.status, 0, shown.stderr)
     const printed = JSON.parse(shown.stdout)
     assert.equal(printed.command, "rizzplays show")
@@ -55,7 +46,7 @@ test("the commands of the rizzplays answer with a JSON document on stdout", () =
   }
 })
 
-test("the show command names the surface of a tool that has one rizzplay per surface", () => {
+test("the show command names the surface of a tool that has one rizzplay per surface", async () => {
   const { env, dir } = machine()
   try {
     const deck = join(dir, "decks", "demo")
@@ -65,29 +56,18 @@ test("the show command names the surface of a tool that has one rizzplay per sur
       demo: { rizzdeck: deck, governedBy: "rizzstructions", pushFunction: pushEntry(dir, "demo") },
     })
 
-    const listed = spawnSync(process.execPath, [CLI, "rizzplays", "list", "--json"], {
-      encoding: "utf8",
-      env,
-    })
+    const listed = await runCliInProcess(["rizzplays", "list", "--json"], { env })
     assert.equal(listed.status, 0, listed.stderr)
     const answer = JSON.parse(listed.stdout)
     assert.equal(answer.rizzplays.length, 2)
 
-    const shown = spawnSync(
-      process.execPath,
-      [CLI, "rizzplays", "show", "demo", "--surface", "cli", "--json"],
-      { encoding: "utf8", env },
-    )
+    const shown = await runCliInProcess(["rizzplays", "show", "demo", "--surface", "cli", "--json"], { env })
     assert.equal(shown.status, 0, shown.stderr)
     const printed = JSON.parse(shown.stdout)
     assert.equal(printed.surface, "cli")
     assert.match(printed.file, /demo\.cli\.json$/)
 
-    const refused = spawnSync(
-      process.execPath,
-      [CLI, "rizzplays", "show", "demo", "--surface", "desktop", "--json"],
-      { encoding: "utf8", env },
-    )
+    const refused = await runCliInProcess(["rizzplays", "show", "demo", "--surface", "desktop", "--json"], { env })
     assert.equal(refused.status, 2)
     assert.match(refused.stderr, /The surface was: "desktop"/)
   } finally {

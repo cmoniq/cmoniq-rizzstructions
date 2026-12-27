@@ -68,7 +68,7 @@ export function createProjectHandbooksTool(options: ProjectHandbooksToolOptions 
       options.readStatus ??
       ((sessionID: string) => {
         const status = readStatus(sessionID, env)
-        return { history: status.history, target: status.target }
+        return { history: status.history, injections: status.injections, target: status.target }
       }),
     // The registration of the MCP servers belongs to the host: the IDE owns the connection to
     // a server. A tool that the registry loads gets the host through the interface; a tool

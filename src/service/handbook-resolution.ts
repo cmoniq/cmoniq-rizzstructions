@@ -12,6 +12,7 @@ import { manualsUsedBy } from "./called-manuals.js"
 import {
   NO_PROJECT_YET,
   changedFilesOf,
+  projectFilesOf,
   projectOfFiles,
   publishedChangeOf,
   realPathOf,
@@ -52,6 +53,8 @@ interface SessionWork {
   changed?: TargetIdentificationResult
   /** When the newest change that was looked at happened: an older one is no news. */
   changeSeenAt: number
+  /** When the newest published write was handed to path triggers: an older one is no news. */
+  triggerChangeSeenAt: number
   /** The project the last tool call selected, by a changed file or a host, until words name another one. */
   byCall?: TargetIdentificationResult
   cwd?: string
@@ -94,7 +97,7 @@ export class SessionHandbookResolver {
   private workOf(key: string): SessionWork {
     let work = this.works.get(key)
     if (!work) {
-      work = { derived: false, changeSeenAt: 0 }
+      work = { derived: false, changeSeenAt: 0, triggerChangeSeenAt: 0 }
       this.works.set(key, work)
     }
     return work
@@ -134,7 +137,7 @@ export class SessionHandbookResolver {
     const call: ObservedCall | undefined = request.tool
       ? { tool: request.tool, path: request.path ?? firstNonCwdPath(request.paths, request.cwd), command: request.command }
       : undefined
-    const changed = this.noteChange(work, session.contract, place, signals, call)
+    const { files: changed } = this.noteChange(work, session.contract, place, signals, call)
     this.noteManuals(key, registry, place, changed, call)
     if (session.focused) return this.resolveUnderFocus(work, session.contract, place, signals)
     if (call) return this.resolveToolCall(work, call, signals)
@@ -165,13 +168,13 @@ export class SessionHandbookResolver {
     registry: TargetRegistry | undefined,
     published: TargetSessionSnapshot | undefined,
     session: SessionFacts = {},
-  ): TargetIdentificationResult | undefined {
+  ): { readonly identification?: TargetIdentificationResult; readonly changedPaths: readonly string[]; readonly pathMatched: boolean } {
     const key = sessionKey(request)
     if (request.moments.includes("session-deleted")) {
       this.clearSession(key)
-      return undefined
+      return { changedPaths: [], pathMatched: false }
     }
-    if (!registry) return undefined
+    if (!registry) return { changedPaths: [], pathMatched: false }
     const signals = extractAllTargetSignals(registry, request.configDir ?? this.options.configDir)
     const facts = request.overrides ?? {}
 
@@ -181,38 +184,43 @@ export class SessionHandbookResolver {
       facts.tool && (request.moments.includes("pre-tool") || request.moments.includes("post-tool"))
         ? { tool: facts.tool, path: facts.path, command: facts.command, addresses: facts.addresses }
         : undefined
-    const changed = this.noteChange(work, session.contract, place, signals, call)
+    const { files: changed, matched: pathMatched } = this.noteChange(work, session.contract, place, signals, call)
     this.noteManuals(key, registry, place, changed, call)
+    const changedPaths = this.noteTriggerPaths(work, session.contract, place, signals, call, request.observeOnly === true)
 
     if (session.focused) {
       const outcome = this.resolveUnderFocus(work, session.contract, place, signals)
-      return outcome.ok ? outcome.identification : undefined
+      return { identification: outcome.ok ? outcome.identification : undefined, changedPaths, pathMatched }
     }
 
     if (call) {
       this.resolveToolCall(work, call, signals)
-      return work.byCall
+      return { identification: work.byCall, changedPaths, pathMatched }
     }
 
     if (facts.prompt?.trim() && request.moments.includes("prompt")) {
       this.syncPublished(key, published)
-      return this.resolvePromptDeterministic(
-        work,
-        {
-          program: request.program,
-          session: request.session,
-          workText: facts.prompt,
-          cwd: facts.cwd,
-          repo: facts.repo,
-          currentHandbooks: published?.handbooks,
-          derived: published?.derived,
-        },
-        registry,
-        signals,
-        session.contract,
-      )
+      return {
+        identification: this.resolvePromptDeterministic(
+          work,
+          {
+            program: request.program,
+            session: request.session,
+            workText: facts.prompt,
+            cwd: facts.cwd,
+            repo: facts.repo,
+            currentHandbooks: published?.handbooks,
+            derived: published?.derived,
+          },
+          registry,
+          signals,
+          session.contract,
+        ),
+        changedPaths,
+        pathMatched,
+      }
     }
-    return work.byCall
+    return { identification: work.byCall, changedPaths, pathMatched }
   }
 
   /** Delegate undecided `/event` prompts to the rolling-digest LLM tie-breaker. */
@@ -249,15 +257,35 @@ export class SessionHandbookResolver {
     place: CallPlace,
     signals: Map<string, ExtractedTargetSignals>,
     call?: ObservedCall,
-  ): readonly string[] {
+  ): { readonly files: readonly string[]; readonly matched: boolean } {
     const edited = call && isWritingTool(call.tool) ? call.path?.trim() : undefined
     const published = publishedChangeOf(contract)
     const files = edited ? [edited] : published && published.at > work.changeSeenAt ? published.paths : []
-    if (files.length === 0) return files
+    if (files.length === 0) return { files, matched: false }
     work.changeSeenAt = Math.max(work.changeSeenAt, published?.at ?? 0, edited ? Date.now() : 0)
     const project = projectOfFiles(files, place, signals)
     if (project) work.changed = work.byCall = project
-    return files
+    return { files, matched: project !== undefined }
+  }
+
+  /** Project files from a newly published shell write, handed to path triggers once per write. */
+  private noteTriggerPaths(
+    work: SessionWork,
+    contract: unknown,
+    place: CallPlace,
+    signals: Map<string, ExtractedTargetSignals>,
+    call: ObservedCall | undefined,
+    observeOnly: boolean,
+  ): readonly string[] {
+    if (observeOnly) return []
+    const published = publishedChangeOf(contract)
+    if (call && isWritingTool(call.tool) && call.path?.trim()) {
+      work.triggerChangeSeenAt = Math.max(work.triggerChangeSeenAt, published?.at ?? 0)
+      return []
+    }
+    if (!published || published.at <= work.triggerChangeSeenAt) return []
+    work.triggerChangeSeenAt = published.at
+    return projectFilesOf(published.paths, place, signals)
   }
 
   /** Remember the usage manuals that a call selects: they belong to the session from then on. */
@@ -320,7 +348,10 @@ export class SessionHandbookResolver {
     // Tier 1: explicit deterministic signal in the new user prompt itself.
     const promptScore = scoreDeterministicTargets({ text: request.workText }, signals)
     const promptReasons = promptScore.scores.find((s) => s.id === promptScore.winner?.target)?.reasons ?? []
-    const strongPrompt = promptScore.winner !== undefined && (!request.preferModel || promptReasons.some((r) => !r.startsWith("kw:")))
+    const strongPrompt =
+      promptScore.winner !== undefined &&
+      !promptScore.conflicted &&
+      (!request.preferModel || promptReasons.some((r) => !r.startsWith("kw:")))
     if (strongPrompt && promptScore.winner) {
       work.byCall = undefined
       const primaryDeclaresRepos = (signals.get(promptScore.winner.target)?.repos.length ?? 0) > 0
@@ -359,8 +390,8 @@ export class SessionHandbookResolver {
       const byCwd = scoreDeterministicTargets(
         { ...(effectiveCwd ? { paths: [effectiveCwd] } : {}), ...(cwdRepo ? { repo: cwdRepo } : {}) },
         signals,
-      ).winner
-      if (byCwd) return this.recordMatch(work, byCwd)
+      )
+      if (byCwd.winner && !byCwd.conflicted) return this.recordMatch(work, byCwd.winner)
     }
     return undefined
   }

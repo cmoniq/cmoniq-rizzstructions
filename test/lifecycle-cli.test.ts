@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
 import { pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 /**
  * The lifecycle commands of the command line.
@@ -13,8 +12,6 @@ import { pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
  * Every command answers with a result on the standard output and keeps its notes on the error
  * output. With `--json` the result is a JSON document an agent can read.
  */
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
 interface Sandbox {
   readonly home: string
@@ -37,15 +34,14 @@ function sandbox(): Sandbox {
   return { home, env, cleanup: () => rmSync(home, { recursive: true, force: true }) }
 }
 
-function run(box: Sandbox, args: readonly string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: box.env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+function run(box: Sandbox, args: readonly string[]): Promise<CliRunResult> {
+  return runCliInProcess(args, { env: box.env })
 }
 
-test("packs prints the catalogue of the starter packs as a JSON document on stdout", () => {
+test("packs prints the catalogue of the starter packs as a JSON document on stdout", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["packs", "--json"])
+    const answer = await run(box, ["packs", "--json"])
 
     assert.equal(answer.status, 0)
     const document = JSON.parse(answer.stdout) as { command: string; packs: { id: string }[] }
@@ -60,10 +56,10 @@ test("packs prints the catalogue of the starter packs as a JSON document on stdo
   }
 })
 
-test("init refuses without --yes and names the command that installs it", () => {
+test("init refuses without --yes and names the command that installs it", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["init", "--json"])
+    const answer = await run(box, ["init", "--json"])
 
     assert.equal(answer.status, 1)
     const document = JSON.parse(answer.stdout) as { ok: boolean; wayOut: string }
@@ -77,20 +73,37 @@ test("init refuses without --yes and names the command that installs it", () => 
   }
 })
 
-test("init writes the playbook, registers the tool and installs the plugin slot of the IDE", () => {
+test("init writes the playbook, registers the tool and installs the plugin slot of the IDE", async () => {
   const box = sandbox()
   try {
     const opencodeConfig = join(box.env.XDG_CONFIG_HOME as string, "opencode")
     mkdirSync(opencodeConfig, { recursive: true })
     const opencodeSettings = join(opencodeConfig, "opencode.json")
+    const opencodeExtraFile = join(opencodeConfig, "user-notes.txt")
     const claudeSettings = join(box.home, ".claude", "settings.json")
-    mkdirSync(join(box.home, ".claude"), { recursive: true })
-    writeFileSync(opencodeSettings, `${JSON.stringify({ model: "a-model" }, null, 2)}\n`, "utf8")
-    writeFileSync(claudeSettings, `${JSON.stringify({ theme: "dark" }, null, 2)}\n`, "utf8")
+    const claudeExtraSkill = join(box.home, ".claude", "skills", "user-custom", "SKILL.md")
+    mkdirSync(join(box.home, ".claude", "skills", "user-custom"), { recursive: true })
+    const opencodeSettingsContent = `${JSON.stringify({ model: "a-model" }, null, 2)}\n`
+    const opencodeExtraContent = "user-authored file outside the plugin slot\n"
+    const claudeSettingsContent = `${JSON.stringify({ theme: "dark" }, null, 2)}\n`
+    const claudeExtraContent = "---\nname: user-custom\n---\nKeep untouched.\n"
+    writeFileSync(opencodeSettings, opencodeSettingsContent, "utf8")
+    writeFileSync(opencodeExtraFile, opencodeExtraContent, "utf8")
+    writeFileSync(claudeSettings, claudeSettingsContent, "utf8")
+    writeFileSync(claudeExtraSkill, claudeExtraContent, "utf8")
 
-    const answer = run(box, ["init", "--yes", "--ide", "opencode", "--json"])
+    // Pre-existing sibling Cmoniq tool entry in cmoniq-tools.json must stay unchanged.
+    const toolsPath = box.env.CMONIQ_TOOLS_FILE as string
+    mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "cmoniq"), { recursive: true })
+    const siblingEntry = { enabled: true, package: "@cmoniq/cmoniq-rattorney", marker: "preserve-sibling" }
+    writeFileSync(toolsPath, `${JSON.stringify({ version: 1, tools: { rattorney: siblingEntry } }, null, 2)}\n`, "utf8")
+
+    const answer = await run(box, ["init", "--yes", "--ide", "opencode", "--json"])
 
     assert.equal(answer.status, 0)
+    // Pure JSON on stdout, run notes only on stderr (SRQ-RIZ-069).
+    assert.ok(answer.stdout.trim().startsWith("{"), "init --json must emit JSON only on stdout")
+    assert.ok(answer.stderr.length > 0, "init --json must keep run notes on stderr")
     const document = JSON.parse(answer.stdout) as {
       ok: boolean
       playbookDir: string
@@ -103,12 +116,15 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
     // The playbook of the starter is there.
     assert.ok(existsSync(join(document.playbookDir, "targets.json")))
 
-    // The tool is registered in the registry of the tools of the machine.
+    // The tool is registered in the registry of the tools of the machine, and sibling entries stay untouched.
     const registry = JSON.parse(readFileSync(document.toolsPath, "utf8")) as {
       tools: Record<
         string,
         {
           playbook?: string
+          enabled?: boolean
+          package?: string
+          marker?: string
           mcpServer?: {
             command?: string
             args?: string[]
@@ -119,6 +135,7 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
         }
       >
     }
+    assert.deepEqual(registry.tools.rattorney, siblingEntry, "init must not modify sibling Cmoniq tool entries")
     assert.equal(registry.tools.rizzstructions?.playbook, document.playbookDir)
     assert.deepEqual(registry.tools.rizzstructions?.mcpServer, {
       command: "rizzstructions",
@@ -151,9 +168,11 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
     assert.ok(existsSync(slot), "the plugin slot of OpenCode is missing")
     assert.match(readFileSync(slot, "utf8"), /loadRegisteredIdeTools/)
 
-    // The settings of the IDE are the same as they were.
-    assert.match(readFileSync(opencodeSettings, "utf8"), /a-model/)
-    assert.match(readFileSync(claudeSettings, "utf8"), /dark/)
+    // IDE settings and unrelated non-slot IDE files are byte-for-byte identical before and after init.
+    assert.equal(readFileSync(opencodeSettings, "utf8"), opencodeSettingsContent)
+    assert.equal(readFileSync(opencodeExtraFile, "utf8"), opencodeExtraContent)
+    assert.equal(readFileSync(claudeSettings, "utf8"), claudeSettingsContent)
+    assert.equal(readFileSync(claudeExtraSkill, "utf8"), claudeExtraContent)
 
     // rizzstructions registered its own rizzdeck and delivered its own rizzplay into the store.
     const selfEntry = registry.tools.rizzstructions as {
@@ -166,7 +185,7 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
     assert.ok(existsSync(selfRizzplay), "init must deliver rizzstructions' own rizzplay")
 
     // Uninstall removes rizzstructions' own rizzplay cleanly alongside its registry entry.
-    const uninstalled = run(box, ["uninstall", "--json"])
+    const uninstalled = await run(box, ["uninstall", "--json"])
     assert.equal(uninstalled.status, 0, uninstalled.stderr)
     assert.equal(existsSync(selfRizzplay), false, "uninstall must remove rizzstructions' own rizzplay")
   } finally {
@@ -174,7 +193,7 @@ test("init writes the playbook, registers the tool and installs the plugin slot 
   }
 })
 
-test("init keeps an existing targets.json unless --force is given", () => {
+test("init keeps an existing targets.json unless --force is given", async () => {
   const box = sandbox()
   try {
     const playbookDir = join(box.home, "playbook")
@@ -182,12 +201,12 @@ test("init keeps an existing targets.json unless --force is given", () => {
     const targetsPath = join(playbookDir, "targets.json")
     writeFileSync(targetsPath, `${JSON.stringify({ general: { reminders: [] } }, null, 2)}\n`, "utf8")
 
-    const kept = run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--json"])
+    const kept = await run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--json"])
     assert.equal(kept.status, 0)
     assert.equal((JSON.parse(kept.stdout) as { targetsPreserved: boolean }).targetsPreserved, true)
     assert.match(readFileSync(targetsPath, "utf8"), /"reminders": \[\]/)
 
-    const replaced = run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--force", "--json"])
+    const replaced = await run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none", "--force", "--json"])
     assert.equal(replaced.status, 0)
     assert.equal((JSON.parse(replaced.stdout) as { targetsPreserved: boolean }).targetsPreserved, false)
     assert.match(readFileSync(targetsPath, "utf8"), /breath-and-align/)
@@ -196,14 +215,14 @@ test("init keeps an existing targets.json unless --force is given", () => {
   }
 })
 
-test("init makes the playbook ignore the generated files of the store", () => {
+test("init makes the playbook ignore the generated files of the store", async () => {
   const box = sandbox()
   try {
     // The playbook of the machine lies in a git work tree: the store of the rizzplays is
     // written into it, and the work of the developer must stay clean of it.
     writeFileSync(join(box.env.XDG_CONFIG_HOME as string, ".git"), "gitdir: /nowhere\n", "utf8")
 
-    const answer = run(box, ["init", "--yes", "--ide", "none", "--json"])
+    const answer = await run(box, ["init", "--yes", "--ide", "none", "--json"])
 
     assert.equal(answer.status, 0, answer.stderr)
     const document = JSON.parse(answer.stdout) as { ok: boolean; playbookDir: string; ignored: boolean }
@@ -216,10 +235,10 @@ test("init makes the playbook ignore the generated files of the store", () => {
   }
 })
 
-test("doctor reports every check of the installation with the way out of a missing one", () => {
+test("doctor reports every check of the installation with the way out of a missing one", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["doctor", "--json"])
+    const answer = await run(box, ["doctor", "--json"])
 
     assert.equal(answer.status, 1)
     const document = JSON.parse(answer.stdout) as {
@@ -239,17 +258,17 @@ test("doctor reports every check of the installation with the way out of a missi
   }
 })
 
-test("doctor names a gap of the playbook and never advises to replace the playbook for it", () => {
+test("doctor names a gap of the playbook and never advises to replace the playbook for it", async () => {
   const box = sandbox()
   try {
-    const init = run(box, ["init", "--yes", "--ide", "none", "--json"])
+    const init = await run(box, ["init", "--yes", "--ide", "none", "--json"])
     const { playbookDir } = JSON.parse(init.stdout) as { playbookDir: string }
     const path = join(playbookDir, "targets.json")
     const registry = JSON.parse(readFileSync(path, "utf8")) as { general?: Record<string, unknown> }
     registry.general = { ...registry.general, skills: ["a-skill-without-an-entry"] }
     writeFileSync(path, JSON.stringify(registry), "utf8")
 
-    const answer = run(box, ["doctor", "--json"])
+    const answer = await run(box, ["doctor", "--json"])
     const { checks } = JSON.parse(answer.stdout) as { checks: { name: string; ok: boolean; detail: string; remediation?: string }[] }
     const playbook = checks.find((check) => check.name === "playbook")
     assert.equal(playbook?.ok, false)
@@ -261,11 +280,11 @@ test("doctor names a gap of the playbook and never advises to replace the playbo
   }
 })
 
-test("doctor prints every check once without duplicating results on stderr", () => {
+test("doctor prints every check once without duplicating results on stderr", async () => {
   const box = sandbox()
   try {
-    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
-    const answer = run(box, ["doctor"])
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none"])).status, 0)
+    const answer = await run(box, ["doctor"])
     const combined = `${answer.stdout}\n${answer.stderr}`
     for (const name of ["playbook", "tools-registry", "service"]) {
       const matches = combined.match(new RegExp(`\\b${name}:`, "g")) ?? []
@@ -276,12 +295,12 @@ test("doctor prints every check once without duplicating results on stderr", () 
   }
 })
 
-test("doctor passes once the playbook and the registration of the tool are there", () => {
+test("doctor passes once the playbook and the registration of the tool are there", async () => {
   const box = sandbox()
   try {
-    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none"])).status, 0)
 
-    const answer = run(box, ["doctor", "--json"])
+    const answer = await run(box, ["doctor", "--json"])
     const document = JSON.parse(answer.stdout) as {
       checks: { name: string; ok: boolean }[]
     }
@@ -294,10 +313,10 @@ test("doctor passes once the playbook and the registration of the tool are there
   }
 })
 
-test("uninstall takes the entry of the tool out and keeps the other tools", () => {
+test("uninstall takes the entry of the tool out and keeps the other tools", async () => {
   const box = sandbox()
   try {
-    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none"])).status, 0)
 
     const registryPath = join(box.env.CMONIQ_TOOLS_FILE as string)
     const registry = JSON.parse(readFileSync(registryPath, "utf8")) as {
@@ -313,7 +332,7 @@ test("uninstall takes the entry of the tool out and keeps the other tools", () =
       ["createRizzstructionsTool", "createProjectHandbooksTool"],
     )
 
-    const answer = run(box, ["uninstall", "--json"])
+    const answer = await run(box, ["uninstall", "--json"])
 
     assert.equal(answer.status, 0)
     const document = JSON.parse(answer.stdout) as { removed: boolean }
@@ -329,18 +348,18 @@ test("uninstall takes the entry of the tool out and keeps the other tools", () =
   }
 })
 
-test("uninstall keeps the playbook unless --purge is given", () => {
+test("uninstall keeps the playbook unless --purge is given", async () => {
   const box = sandbox()
   try {
     const playbookDir = join(box.home, "playbook")
-    assert.equal(run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--dir", playbookDir, "--ide", "none"])).status, 0)
     assert.ok(existsSync(join(playbookDir, "targets.json")))
 
-    const kept = run(box, ["uninstall", "--config", playbookDir, "--json"])
+    const kept = await run(box, ["uninstall", "--config", playbookDir, "--json"])
     assert.equal(kept.status, 0)
     assert.ok(existsSync(join(playbookDir, "targets.json")))
 
-    const removed = run(box, ["uninstall", "--config", playbookDir, "--purge", "--json"])
+    const removed = await run(box, ["uninstall", "--config", playbookDir, "--purge", "--json"])
     assert.equal(removed.status, 0)
     assert.equal(existsSync(playbookDir), false)
   } finally {
@@ -348,10 +367,10 @@ test("uninstall keeps the playbook unless --purge is given", () => {
   }
 })
 
-test("an IDE that does not exist is refused by its name", () => {
+test("an IDE that does not exist is refused by its name", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["init", "--yes", "--ide", "vscode"])
+    const answer = await run(box, ["init", "--yes", "--ide", "vscode"])
 
     assert.equal(answer.status, 1)
     assert.ok(answer.stderr.includes('unknown IDE "vscode"'))
@@ -361,20 +380,20 @@ test("an IDE that does not exist is refused by its name", () => {
   }
 })
 
-test("rizzstructions ide delegates the tools and the MCP commands cleanly", () => {
+test("rizzstructions ide delegates the tools and the MCP commands cleanly", async () => {
   const box = sandbox()
   try {
-    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
-    const disable = run(box, ["ide", "tools", "disable", "--ide", "opencode", "--json"])
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none"])).status, 0)
+    const disable = await run(box, ["ide", "tools", "disable", "--ide", "opencode", "--json"])
     assert.equal(disable.status, 0)
     assert.equal(JSON.parse(disable.stdout).scope, "ide:opencode")
-    const status = run(box, ["ide", "tools", "status", "--json"])
+    const status = await run(box, ["ide", "tools", "status", "--json"])
     assert.equal(status.status, 0)
     const doc = JSON.parse(status.stdout) as { ides: Record<string, { enabled: boolean }> }
     assert.equal(doc.ides["opencode"]?.enabled, false)
 
     // The MCP commands are delegated as well: the MCP server of rizzstructions is declared.
-    const mcp = run(box, ["ide", "mcp", "status", "--json"])
+    const mcp = await run(box, ["ide", "mcp", "status", "--json"])
     assert.equal(mcp.status, 0)
     const mcpDoc = JSON.parse(mcp.stdout) as { declared: { name: string }[] }
     assert.ok(
@@ -386,10 +405,10 @@ test("rizzstructions ide delegates the tools and the MCP commands cleanly", () =
   }
 })
 
-test("rizzstructions ide --help prints the usage of rizzstructions", () => {
+test("rizzstructions ide --help prints the usage of rizzstructions", async () => {
   const box = sandbox()
   try {
-    const answer = run(box, ["ide", "--help"])
+    const answer = await run(box, ["ide", "--help"])
 
     assert.equal(answer.status, 0)
     assert.match(answer.stdout, /rizzstructions ide <mcp\|tools\|settings> <command> \[options\]/)

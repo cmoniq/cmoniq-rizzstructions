@@ -31,37 +31,26 @@ export interface FocusContext {
 /**
  * The ability a prompt needs, or `undefined` when the focus does not govern it.
  *
- * A craft domain is an ability of its own: naming it brings all its rizzes. A reminder of the
- * general layer is an ability of its own. The rules of a project handbook and of a usage manual
- * are not governed by the focus - the changed paths and the tool calls of the session select
- * them, and a focus only adds the ones it names - and neither are the rules a governed tool owns.
+ * A craft domain is an ability of its own: naming it brings all its rizzes. A general reminder
+ * with a situation carries its own `ability` (`reminder:<id>`) so a focus can bring it early; a
+ * general reminder without a situation holds in every session and has no ability. The rules of a
+ * project handbook and of a usage manual are not governed by the focus - the changed paths and the
+ * tool calls of the session select them, and a focus only adds the ones it names - and neither are
+ * the rules a governed tool owns.
  */
 export function abilityOfPrompt(instruction: ConditionalInstruction): string | undefined {
   const scope = instruction.scope ?? "general"
   if (scope.startsWith("domain:")) return scope
   if (scope.startsWith("target:")) return undefined
-  if (instruction.id.startsWith("reminder:")) return instruction.id
+  if (instruction.id.startsWith("reminder:")) return instruction.ability
   return undefined
-}
-
-/**
- * Whether the focus allows the scope of a prompt.
- *
- * A session without a focus is delivered everything; a session with a focus is delivered only
- * the scopes it names.
- */
-export function focusAllowsScope(ctx: FocusContext, ability: string): boolean {
-  const focus = ctx.state<FocusState>(FOCUS_STATE_NAMESPACE)
-  if (!focus) return true
-  if (focus.unloaded) return false
-  return focus.abilities.includes(ability)
 }
 
 /**
  * Whether the focus allows the prompt to be delivered.
  *
  * A session without a focus is delivered everything; a session with a focus is delivered only
- * the prompts whose ability it names.
+ * the prompts whose ability it names, plus prompts the focus does not govern.
  */
 export function focusAllowsPrompt(
   instruction: ConditionalInstruction,

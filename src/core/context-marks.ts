@@ -24,12 +24,12 @@ export function newMarkId(): string {
 
 /** The start anchor of a context section: it names the kind, the origin and the id of the section. */
 export function startAnchorText(section: { kind: string; origin: string; id: string }): string {
-  return `${MARK_PREFIX} This is the start of a context section that holds the ${section.kind} of ${section.origin} within your context: ${section.id}. It can serve as a point of reference.`
+  return `${MARK_PREFIX} section ${section.kind} ${section.origin} ${section.id}`
 }
 
 /** The end anchor of a context section: it names the id of the section it closes. */
 export function endAnchorText(id: string): string {
-  return `${MARK_PREFIX} This is the end of the context section ${id}. It can serve as a point of reference.`
+  return `${MARK_PREFIX} end ${id}`
 }
 
 /** A context section that was read back from a text. */
@@ -42,13 +42,15 @@ export interface ParsedContextSection {
   readonly id: string
 }
 
-/** The line that opens a context section: it names the kind, the origin and the id of the section. */
-const START_ANCHOR = new RegExp(
+/** Compact SRQ-HRN-101 anchors. */
+const COMPACT_START_ANCHOR = new RegExp(`^${MARK_PREFIX} section (\\S+) (\\S+) (\\S+)(?: in \\S+)?$`)
+const COMPACT_END_ANCHOR = new RegExp(`^${MARK_PREFIX} end (\\S+)$`)
+
+/** Legacy verbose SRQ-HRN-101 anchors (retained for backwards-compatible parsing and stripping). */
+const LEGACY_START_ANCHOR = new RegExp(
   `${MARK_PREFIX} This is the start of a context section that holds the (\\S+) of (\\S+) within your context: (\\S+)\\.`,
 )
-
-/** The line that closes a context section: it names the id of the section it closes. */
-const END_ANCHOR = new RegExp(
+const LEGACY_END_ANCHOR = new RegExp(
   `${MARK_PREFIX} This is the end of the context section (\\S+)\\.`,
 )
 
@@ -56,7 +58,13 @@ const END_ANCHOR = new RegExp(
 export function stripContextMarks(text: string): string {
   return text
     .split("\n")
-    .filter((line) => !START_ANCHOR.test(line) && !END_ANCHOR.test(line))
+    .filter(
+      (line) =>
+        !COMPACT_START_ANCHOR.test(line) &&
+        !COMPACT_END_ANCHOR.test(line) &&
+        !LEGACY_START_ANCHOR.test(line) &&
+        !LEGACY_END_ANCHOR.test(line),
+    )
     .join("\n")
     .trim()
 }
@@ -65,7 +73,7 @@ export function stripContextMarks(text: string): string {
 export function parseContextSections(text: string): ParsedContextSection[] {
   const sections: ParsedContextSection[] = []
   for (const line of text.split("\n")) {
-    const match = START_ANCHOR.exec(line)
+    const match = COMPACT_START_ANCHOR.exec(line) ?? LEGACY_START_ANCHOR.exec(line)
     if (!match) continue
     sections.push({ kind: match[1], origin: match[2], id: match[3] })
   }

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { cmoniqToolsPath } from "@cmoniq/cmoniq-config"
 import { writeFocus } from "@cmoniq/cmoniq-ide-adapter"
 import { focusOfContract, publishFocus } from "../src/service/focus.js"
-import { FOCUS_STATE_NAMESPACE, focusAllowsPrompt, focusAllowsScope } from "../src/core/focus.js"
+import { FOCUS_STATE_NAMESPACE, focusAllowsPrompt } from "../src/core/focus.js"
 import { scopesUnderFocus } from "../src/targets/session-scopes.js"
 import { RizzstructionsEngine } from "../src/core/engine.js"
 import { refusalOfWriteWithoutFocus } from "../src/core/focus-gate.js"
@@ -15,11 +15,12 @@ import { callWritesFile } from "../src/core/write-call.js"
 import type { ConditionalInstruction } from "../src/core/types.js"
 
 /** A prompt of the given scope. */
-function prompt(id: string, scope: string): ConditionalInstruction {
+function prompt(id: string, scope: string, ability?: string): ConditionalInstruction {
   return {
     id,
     owner: "rizzstructions",
     scope,
+    ...(ability ? { ability } : {}),
     label: id,
     purpose: "the test",
     on: ["prompt"],
@@ -61,10 +62,11 @@ test("a focus delivers only the domain it names", () => {
   )
 })
 
-test("a focus delivers only the reminder it names", () => {
-  const focus = { abilities: ["reminder:breath-and-align"] }
+test("a focus delivers only the waiting reminder it names, while a situation-less reminder speaks under every focus", () => {
+  const focus = { abilities: ["reminder:sync-docs"] }
+  assert.equal(focusAllowsPrompt(prompt("reminder:sync-docs", "general", "reminder:sync-docs"), focus), true)
+  assert.equal(focusAllowsPrompt(prompt("reminder:simplicity-first", "general", "reminder:simplicity-first"), focus), false)
   assert.equal(focusAllowsPrompt(prompt("reminder:breath-and-align", "general"), focus), true)
-  assert.equal(focusAllowsPrompt(prompt("reminder:general", "general"), focus), false)
 })
 
 test("a conditional instruction that belongs to no scope speaks under every focus, named or not", () => {
@@ -172,14 +174,18 @@ test("explicitly unloaded focus withdraws craft domains, reminders, and skills i
   assert.deepEqual(unloadedFromFlag, { abilities: [], unloaded: true })
   assert.deepEqual(focusOfContract({ focus: { abilities: [] } }), { abilities: [], unloaded: true })
 
-  // Craft domains and reminders are withdrawn when unloaded, while handbooks and tool rules stay allowed.
+  // Craft domains and waiting reminders are withdrawn when unloaded, while situation-less reminders, handbooks, and tool rules stay allowed.
   assert.equal(
     focusAllowsPrompt(prompt("rule:domain:general-development", "domain:general-development"), unloadedFromFlag),
     false,
   )
   assert.equal(
-    focusAllowsPrompt(prompt("reminder:simplicity-first", "general"), unloadedFromFlag),
+    focusAllowsPrompt(prompt("reminder:simplicity-first", "general", "reminder:simplicity-first"), unloadedFromFlag),
     false,
+  )
+  assert.equal(
+    focusAllowsPrompt(prompt("reminder:breath-and-align", "general"), unloadedFromFlag),
+    true,
   )
   assert.equal(
     focusAllowsPrompt(prompt("rule:target:portal", "target:portal"), unloadedFromFlag),
@@ -189,12 +195,6 @@ test("explicitly unloaded focus withdraws craft domains, reminders, and skills i
     focusAllowsPrompt(prompt("rule:tool:rattorney", "tool:rattorney"), unloadedFromFlag),
     true,
   )
-
-  const unloadedCtx = {
-    state: <T>(ns: string) => (ns === FOCUS_STATE_NAMESPACE ? (unloadedFromFlag as unknown as T) : undefined),
-  }
-  assert.equal(focusAllowsScope(unloadedCtx, "domain:general-development"), false)
-  assert.equal(focusAllowsScope(unloadedCtx, "reminder:simplicity-first"), false)
 
   assert.deepEqual(scopesUnderFocus(unloadedFromFlag, SELECTED, ["search"]), {
     handbooks: ["shop"],

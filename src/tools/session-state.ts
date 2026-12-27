@@ -23,6 +23,10 @@ export interface SessionState {
   arriving: ServiceDelivery[]
   /** Whether the service was down at the last compaction and has not heard of it yet. */
   missedCompaction: boolean
+  /** Whether the session has seen a prompt with origin `user` or `unknown` (SRQ-RIZ-085). */
+  hasNonProgramPrompt: boolean
+  /** Prompt ids of suppressed program prompts in the current turn so following tool calls keep the turn unchanged (SRQ-RIZ-085). */
+  ignoredPromptIds: string[]
 }
 
 /**
@@ -36,7 +40,19 @@ function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): stri
 }
 
 function emptyState(): SessionState {
-  return { turnKey: "", prompt: "", cwd: "", injected: [], counts: {}, told: [], waiting: [], arriving: [], missedCompaction: false }
+  return {
+    turnKey: "",
+    prompt: "",
+    cwd: "",
+    injected: [],
+    counts: {},
+    told: [],
+    waiting: [],
+    arriving: [],
+    missedCompaction: false,
+    hasNonProgramPrompt: false,
+    ignoredPromptIds: [],
+  }
 }
 
 /** The state of a session — an empty one when nothing is known about it. */
@@ -61,6 +77,10 @@ export function readSessionState(ide: string, sessionId: string, env: NodeJS.Pro
         ? parsed.arriving.filter((entry) => typeof entry?.id === "string" && typeof entry?.text === "string")
         : [],
       missedCompaction: parsed.missedCompaction === true,
+      hasNonProgramPrompt: parsed.hasNonProgramPrompt === true,
+      ignoredPromptIds: Array.isArray(parsed.ignoredPromptIds)
+        ? parsed.ignoredPromptIds.filter((id): id is string => typeof id === "string")
+        : [],
     }
   } catch {
     return emptyState()

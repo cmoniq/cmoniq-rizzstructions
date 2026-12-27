@@ -10,6 +10,7 @@ import {
   materializeStarterPlaybook,
   validateRegistryForSave,
 } from "../src/index.js"
+import { broughtIn, runSession, takenOut } from "./focused-session.js"
 
 test("default starter playbook enables only breath-and-align and passes validation", () => {
   const { registry, domainFiles, unknownPacks } = buildStarterRegistry()
@@ -242,4 +243,65 @@ test("validateRegistryForSave enforces canonical conditionalInstruction on event
     },
   })
   assert.equal(canonical.ok, true)
+})
+
+test("starter reminders arrive on schedule and survive focus_work without terraform withdrawal", async () => {
+  const { registry } = buildStarterRegistry({
+    packs: ["simplicity-first", "delete-superseded-code", "testing-and-reliability"],
+  })
+  await runSession(
+    { registry, ruleFolders: ["domains/testing-and-reliability"], skillFolders: {} },
+    undefined,
+    async (session) => {
+      await session.publishContract({ phase: "reading" })
+      assert.deepEqual(
+        broughtIn(await session.at("prompt", { text: "Fix the bug in parser" })),
+        ["reminder:breath-and-align"],
+        "always-on breath-and-align arrives immediately while working-phase reminders wait",
+      )
+
+      await session.publishContract({ phase: "working" })
+      assert.deepEqual(
+        broughtIn(await session.unmatchedCall()),
+        ["reminder:delete-superseded-code", "reminder:simplicity-first"],
+      )
+
+      await session.focusOn("domain:testing-and-reliability")
+      const hookText = await session.hookMessage("PostToolUse", {
+        tool_name: "mcp__rattorney__focus_work",
+        tool_input: { abilities: ["domain:testing-and-reliability"] },
+        tool_response: { text: "The focus of the session is now: domain:testing-and-reliability." },
+      })
+      assert.doesNotMatch(hookText, /\[terraform\]/, "focus_work must not evict active starter reminders")
+      assert.match(hookText, /domains\/testing-and-reliability/)
+
+      await session.focusOn()
+      assert.deepEqual(
+        takenOut(await session.unmatchedCall()),
+        ["rule:domain:testing-and-reliability"],
+        "unloading focus withdraws the craft domain, not the starter reminders",
+      )
+    },
+  )
+})
+
+test("standalone starter reminders arrive on first prompt and survive focus_work without rattorney", async () => {
+  const { registry } = buildStarterRegistry({
+    packs: ["simplicity-first", "delete-superseded-code", "testing-and-reliability"],
+  })
+  await runSession(
+    { registry, ruleFolders: ["domains/testing-and-reliability"], skillFolders: {} },
+    undefined,
+    async (session) => {
+      assert.deepEqual(
+        broughtIn(await session.at("prompt", { text: "Fix the bug in parser" })),
+        ["reminder:breath-and-align", "reminder:delete-superseded-code", "reminder:simplicity-first"],
+      )
+
+      await session.focusOn("domain:testing-and-reliability")
+      const afterFocus = await session.unmatchedCall()
+      assert.deepEqual(takenOut(afterFocus), [])
+      assert.deepEqual(broughtIn(afterFocus), ["rule:domain:testing-and-reliability"])
+    },
+  )
 })

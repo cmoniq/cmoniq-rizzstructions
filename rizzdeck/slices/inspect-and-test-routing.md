@@ -13,4 +13,8 @@ rizzstructions validate --json
 
 # Inspect recent delivery traces
 rizzstructions trace --tail 20 --json
+
+# Check deterministic instruction adherence across session histories and archive (optionally scoped by date)
+rizzstructions adherence --json
+rizzstructions adherence --since 2026-12-26 --json
 ```

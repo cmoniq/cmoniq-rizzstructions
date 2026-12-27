@@ -77,9 +77,9 @@ test("a session that starts again takes its state from the record of the session
     // The skills of the scopes of the restored session are pushed into the context: the
     // skill of the project handbook, the skill of the usage manual and the skill of the
     // domain. The skill of the general layer has no body in this fixture.
-    assert.match(text, /holds the rizzstructions\.skill of skill:board-craft within your context/)
-    assert.match(text, /holds the rizzstructions\.skill of skill:talk-to-marvin within your context/)
-    assert.match(text, /holds the rizzstructions\.skill of skill:web-craft within your context/)
+    assert.match(text, /section rizzstructions\.skill skill:board-craft/)
+    assert.match(text, /section rizzstructions\.skill skill:talk-to-marvin/)
+    assert.match(text, /section rizzstructions\.skill skill:web-craft/)
 
     // The session kept the assigned project handbook, the overlay beside it and the domain.
     const snapshot = await h.service.stateOf<any>("s1", "target")
@@ -146,7 +146,7 @@ test("a session that starts again keeps the project handbook it had, even when t
 
     // The skills of the session are pushed again: the memory of the plugin went away with
     // the reload, so the skill starts to belong to the session once more.
-    assert.match(said(h.transcript), /holds the rizzstructions\.skill of skill:board-craft within your context/)
+    assert.match(said(h.transcript), /section rizzstructions\.skill skill:board-craft/)
 
     // The record keeps the project handbook and the decision, so the next reload finds them again.
     const published = statusMap.get("s1").target

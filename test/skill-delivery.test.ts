@@ -143,7 +143,7 @@ test("the service delivers the forms of the skills that belong to the session", 
     )
     const web = forms.find((delivery) => delivery.id === "skill:web-craft:full")
     // The block of a skill names the skill and the form in the context section of the transcript.
-    assert.match(web?.text ?? "", /holds the rizzstructions.skill of skill:web-craft within your context/)
+    assert.match(web?.text ?? "", /section rizzstructions\.skill skill:web-craft/)
     assert.match(web?.text ?? "", /The body of web-craft/)
     // Every form of a skill travels the same way: into the transcript of the session.
     assert.deepEqual(
@@ -200,18 +200,18 @@ test("the service names the skill that stopped belonging to the session", async 
 
 /** The rizzes whose terraform a text holds, as context sections that squirrelevant recognises. */
 function terraformOrigins(text: string): string[] {
-  const sections = text.matchAll(/holds the rizzstructions\.terraform of (\S+) within your context/g)
+  const sections = text.matchAll(/section rizzstructions\.terraform (\S+)/g)
   return [...sections].map((section) => section[1] ?? "").sort()
 }
 
 /**
  * Skills that are so long that the message of a prompt holds one of them and one terraform.
  *
- * The message has room for 7,500 bytes. Beside the body, it holds the marks and the title of the
- * skill (380 bytes), the skill of every session (420 bytes) and one terraform (450 to 560 bytes).
+ * The message has room for 7,500 bytes. Beside the body, it holds the compact SRQ-HRN-101 marks
+ * and the title of the skill, the skill of every session, and one terraform.
  */
 const WIDE_SKILLS = ["wide-1", "wide-2", "wide-3"]
-const WIDE_BODY = "x".repeat(5_900)
+const WIDE_BODY = "x".repeat(6_350)
 
 /** A session of Claude Code on a service of its own: set its focus, send a prompt and read the message of the hook. */
 async function withClaudeCodeSession(

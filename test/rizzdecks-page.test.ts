@@ -70,7 +70,7 @@ const toolOf = (report: Report, tool: string) => {
 test("the studio offers the tab Rizzdecks and keeps the cards of General Reminders", async () => {
   await withStudio(async ({ url }) => {
     const page = await (await fetch(`${url}/`)).text()
-    assert.match(page, /<button id="tabRizzdecks">Rizzdecks<\/button>/)
+    assert.match(page, /<button id="tabRizzdecks"[^>]*>Rizzdecks<\/button>/)
     assert.match(page, /let html = renderGovernedPrompts\(\);/)
   })
 })
@@ -178,9 +178,9 @@ test("the tab shows the trigger as it is, the deliveries or never, every surface
   })
   assert.match(html, /&quot;commandMatches&quot;: &quot;a&lt;b\|c&quot;/)
   assert.match(html, /78×, last /)
-  assert.match(html, /absent<\/strong>.*?<span class="muted">never<\/span>/)
-  assert.match(html, /Surface<\/span><pre class="ro-pre">cli</)
-  assert.match(html, /Surface<\/span><pre class="ro-pre">tools\+cli</)
+  assert.match(html, /absent<\/strong>.*?<span class="lc-small-print">never<\/span>/)
+  assert.match(html, /Surface<\/span><pre class="lc-text-well is-wrapped ro-pre">cli</)
+  assert.match(html, /Surface<\/span><pre class="lc-text-well is-wrapped ro-pre">tools\+cli</)
   assert.match(html, /Reacts to<\/span><span class="ro-value">beta</)
   assert.match(html, /alpha ↔ beta<[\s\S]*less &lt;noise&gt;[\s\S]*more sense/)
   assert.match(html, /Reacted to by<\/span><span class="ro-value">came</)

@@ -1,7 +1,7 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { SessionScopeIds } from "../targets/session-scopes.js"
-import { activePromptsOf, deliveriesOf, scopesOf, transitionsOf } from "./history-record.js"
-import type { InjectionStepRecord, InjectionWork } from "./history-protocol.js"
+import { activePromptsOf, deliveriesOf, failureKey, scopesOf, transitionsOf } from "./history-record.js"
+import type { InjectionFailure, InjectionStepRecord, InjectionWork } from "./history-protocol.js"
 import type { HistoryStore } from "./history-store.js"
 import type { ServiceDelivery, ServiceEventRequest } from "./protocol.js"
 import type { RegistryDeliveryGroup } from "./registry-deliveries.js"
@@ -30,6 +30,15 @@ export interface HistoryWriterInput {
   readonly skillDeliveries: readonly ServiceDelivery[]
   /** Why each skill delivery spoke (keyed by delivery id), because skills are paced outside the rule engine. */
   readonly skillReasons?: ReadonlyMap<string, string>
+  /** Refused skills of the request, resolved outside the rule engine and attached to the last step. */
+  readonly skillFailures?: readonly InjectionFailure[]
+  /**
+   * Failures already written into the history of this session (`failureKey(id, reason)`).
+   *
+   * Any failure already present is skipped and each newly written failure is added, so the same
+   * failure of the same prompt is written once per session rather than on every event.
+   */
+  readonly recordedFailures?: Set<string>
   /** The store the records go to. */
   readonly history: HistoryStore
   /** The clock of the writer. */
@@ -39,6 +48,7 @@ export interface HistoryWriterInput {
 /** The records of the steps of a request, in the order the steps happened. */
 export function writeHistory(input: HistoryWriterInput): InjectionStepRecord[] {
   const now = input.now ?? (() => Date.now())
+  const recordedFailures = input.recordedFailures ?? new Set<string>()
   const records: InjectionStepRecord[] = []
   const groups = input.groups
   for (const [index, group] of groups.entries()) {
@@ -50,6 +60,11 @@ export function writeHistory(input: HistoryWriterInput): InjectionStepRecord[] {
       last && input.skillReasons && input.skillReasons.size > 0
         ? new Map([...group.reasons, ...input.skillReasons])
         : group.reasons
+    const candidateFailures =
+      last && input.skillFailures && input.skillFailures.length > 0
+        ? [...group.failures, ...input.skillFailures]
+        : group.failures
+    const failures = newFailuresOf(candidateFailures, recordedFailures)
     const record = input.history.append({
       seq: 0,
       at: now(),
@@ -60,12 +75,28 @@ export function writeHistory(input: HistoryWriterInput): InjectionStepRecord[] {
       ...(workOf(input.request) ? { work: workOf(input.request) } : {}),
       scopes: scopesOf(input.scopes),
       activePrompts: activePromptsOf(input.engine, input.key),
-      transitions: transitionsOf(input.engine, group.before, group.after, group.moment),
+      transitions: transitionsOf(input.engine, group.before, group.after, group.moment, group.withdrawalReasons),
       deliveries: deliveriesOf(deliveries, reasons),
+      ...(failures.length > 0 ? { failures } : {}),
     })
     records.push(record)
   }
   return records
+}
+
+/** Return failures not yet written for this session and mark them as recorded. */
+function newFailuresOf(
+  candidates: readonly InjectionFailure[],
+  recorded: Set<string>,
+): InjectionFailure[] {
+  const fresh: InjectionFailure[] = []
+  for (const failure of candidates) {
+    const key = failureKey(failure.id, failure.reason)
+    if (recorded.has(key)) continue
+    recorded.add(key)
+    fresh.push(failure)
+  }
+  return fresh
 }
 
 /** The work of a step, as far as the history carries it. */

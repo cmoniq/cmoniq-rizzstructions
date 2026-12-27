@@ -68,8 +68,18 @@ function scopeKindOf(scopeId, scopes) {
   for (const handbook of handbooks) {
     if (scopeId === handbook || scopeId === "target:" + handbook) return "projectHandbook";
   }
-  if ((scopes.usageManuals || []).indexOf(scopeId) >= 0) return "usageManual";
-  if ((scopes.craftDomains || []).indexOf(scopeId) >= 0) return "craftDomain";
+  const manuals = scopes.usageManuals || [];
+  for (const manual of manuals) {
+    if (scopeId === manual || scopeId === "target:" + manual + ":use") return "usageManual";
+  }
+  const domains = scopes.craftDomains || [];
+  for (const domain of domains) {
+    if (scopeId === domain || scopeId === "domain:" + domain) return "craftDomain";
+  }
+  if (scopeId.indexOf("target:") === 0) {
+    return scopeId.slice(-4) === ":use" ? "usageManual" : "projectHandbook";
+  }
+  if (scopeId.indexOf("domain:") === 0) return "craftDomain";
   return "general";
 }
 

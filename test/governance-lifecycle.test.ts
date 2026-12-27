@@ -19,7 +19,7 @@ import {
  * to the tools before it takes itself out of the registry.
  */
 
-test("the init lists the tools that could be adopted and writes nothing of the other tools", () => {
+test("the init lists the tools that could be adopted and writes nothing of the other tools", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
@@ -28,41 +28,41 @@ test("the init lists the tools that could be adopted and writes nothing of the o
   })
   const before = registryOf(box.env).tools["rattorney"]
 
-  const answer = run(["init", "--yes", "--json"], box.env)
+  const answer = await run(["init", "--yes", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { adoptable: string[] }
   assert.deepEqual(result.adoptable, ["rattorney"])
   assert.deepEqual(registryOf(box.env).tools["rattorney"], before, "the tool of the user is as it was")
 
-  const lines = run(["init", "--yes"], box.env)
+  const lines = await run(["init", "--yes"], box.env)
 
   assert.equal(lines.status, 0, lines.stderr)
   assert.ok(lines.stdout.includes("rizzstructions adopt rattorney"), "the command of every tool is printed")
 })
 
-test("the init leaves a tool that rizzstructions governs already off its list", () => {
+test("the init leaves a tool that rizzstructions governs already off its list", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "rizzstructions" },
   })
 
-  const answer = run(["init", "--yes", "--json"], box.env)
+  const answer = await run(["init", "--yes", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { adoptable: string[] }
   assert.deepEqual(result.adoptable, [])
 })
 
-test("the uninstall gives the skills of the governed tools back before it removes itself", () => {
+test("the uninstall gives the skills of the governed tools back before it removes itself", async () => {
   const box = machine()
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "rizzstructions" },
   })
 
-  const answer = run(["uninstall", "--json"], box.env)
+  const answer = await run(["uninstall", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const result = JSON.parse(answer.stdout) as { unadopted: string[] }
@@ -73,7 +73,7 @@ test("the uninstall gives the skills of the governed tools back before it remove
   assert.ok((registry.tools["rattorney"]?.nativeSkills ?? []).length > 0, "the tool got its skills back")
 })
 
-test("the adoption makes the playbook of a git work tree ignore the generated files", () => {
+test("the adoption makes the playbook of a git work tree ignore the generated files", async () => {
   const box = machine()
   mkdirSync(join(box.playbook, ".git"), { recursive: true })
   writeRegistry(box.env, {
@@ -81,7 +81,7 @@ test("the adoption makes the playbook of a git work tree ignore the generated fi
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
 
-  const answer = run(["adopt", "rattorney", "--json"], box.env)
+  const answer = await run(["adopt", "rattorney", "--json"], box.env)
 
   assert.equal(answer.status, 0, answer.stderr)
   const gitignore = join(box.playbook, ".gitignore")

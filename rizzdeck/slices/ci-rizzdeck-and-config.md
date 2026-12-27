@@ -21,7 +21,8 @@ Attach `standaloneFallback` (`skill`, `section`, `callout`) whenever the guidanc
 - **`on` events must be canonical engine events:** `session.created`, `prompt`, `context`, `compaction`, `compaction.before`, `tool.before`, `tool.after`, `turn.ended`, `idle`, or `session.deleted` (CLI-moment aliases like `pre-tool` / `post-tool` are refused by `rizzstructions validate`).
 - **Match predicates live inside `trigger.when`:** place `tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`, and `contractPhases` inside `trigger.when`, never directly on `trigger`.
 - **One work, two ways:** the conditions of a trigger are alternatives. `trigger.when` holds the first one and `trigger.any` the others; the window opens when one of them answers to the work. Use it when the same work reaches the machine in two shapes - a close of a tool through its tool and the same close through its command line.
-- **No playbook-internal paths in `forms`:** write self-contained imperatives instead of citing `targets/<id>/AGENTS.md`, `domains/<id>/AGENTS.md`, or `~/.config/rizzstructions/...`.
+- **Optional `followUpCheck` for adherence measurement:** when an instruction asks for an observable command, tool, or edited path and its `until` is not already a work condition, add `"followUpCheck": { "tools"?, "pathContains"?, "commandMatches"? }` so `rizzstructions adherence --json` measures whether deliveries are followed.
+- **No playbook-internal paths in `forms`:** write self-contained imperatives instead of citing `targets/<id>/AGENTS.md`, `domains/<id>/AGENTS.md`, or `~/.config/rizzstructions/...`, following the canonical `full`/`brief`/`nudge` rules in `rizzstructions/docs/reference.md` ("Canonical prompt forms" — include the exact command from `full` in `brief`, verified with `rizzstructions validate --check-briefs`).
 
 ```json
 {

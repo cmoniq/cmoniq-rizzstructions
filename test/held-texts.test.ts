@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import type { ServiceEventAnswer } from "../src/index.js"
+import { RizzstructionsEngine, type ServiceEventAnswer } from "../src/index.js"
 import type { FocusedSession } from "./focused-session.js"
 import { ask, inSession, runTests } from "./invoice-session.js"
 
@@ -50,7 +50,7 @@ test("the nudge form leaves the full form in the context: its section has an ori
   inSession(async (session) => {
     const originOfTestRun = async (): Promise<string | undefined> => {
       const { deliveries } = await runTests(session)
-      return deliveries.find(({ id }) => id.endsWith("read-the-failure"))?.text.match(/holds the \S+ of (\S+) within/)?.[1]
+      return deliveries.find(({ id }) => id.endsWith("read-the-failure"))?.text.match(/section \S+ (\S+)/)?.[1]
     }
     await ask(session, "Add the invoice page to the demo.")
     const full = await originOfTestRun()
@@ -100,3 +100,44 @@ test("after a compaction every text comes back in full, and a conditional instru
     assert.deepEqual(textsOf(await listFiles(session)), [])
     assert.deepEqual(await formsAtTestRun(session), ["full"], "the summary dropped the text, so its short form would point at nothing")
   }))
+
+test("a conditional instruction matched only via an already-open request speaks once in full and does not repeat nudges across turns", async () => {
+  const engine = new RizzstructionsEngine()
+  engine.register({
+    id: "deploy-checklist",
+    owner: "project-handbooks",
+    label: "deploy checklist",
+    purpose: "Checks deploy steps once for a deploy request.",
+    on: ["prompt", "tool.after"],
+    priority: "normal",
+    trigger: {
+      when: { requestMatches: "\\bdeploy\\b" },
+      followUpAction: "Verify the deploy checklist before deploying.",
+    },
+    until: "turn-end",
+    forms: {
+      full: "Check health endpoints before deploying.",
+      brief: "Check health before deploying.",
+      nudge: "Verify deploy checklist.",
+    },
+  })
+  engine.setState("s1", "contract", {
+    phase: "working",
+    isChatOnly: false,
+    requests: [],
+    activeRequests: [{ meaning: "Deploy the release", expectedResult: "healthy", phase: "working" }],
+    paths: [],
+    settled: [],
+  })
+  const formsAtPrompt = async (): Promise<string[]> => {
+    engine.noteUserPrompt("s1")
+    return (await engine.evaluate("s1", "prompt", {}, { pushTranscript: () => {} })).map(({ form }) => form)
+  }
+
+  assert.deepEqual(await formsAtPrompt(), ["full"])
+  assert.deepEqual(await formsAtPrompt(), [], "an already-open request must not re-trigger repeat nudges on later turns")
+  assert.deepEqual(await formsAtPrompt(), [])
+
+  await engine.evaluate("s1", "compaction", {}, { pushTranscript: () => {} })
+  assert.deepEqual(await formsAtPrompt(), ["full"], "after compaction the held text returns in full")
+})

@@ -50,7 +50,7 @@ const pairings = readPairings(values.brands)
 const list = renderList(pairings)
 if (!values.check) {
   writeFileSync(values.out, list)
-  console.log(`${pairings.length} verified pairings written to ${values.out}`)
+  process.stdout.write(`${pairings.length} verified pairings written to ${values.out}\n`)
 } else if (!existsSync(values.out) || readFileSync(values.out, "utf8") !== list) {
   console.error(`The list of verified pairings is outdated: ${values.out}\nThe way out: node scripts/generate_verified_pairings.mjs`)
   process.exitCode = 1

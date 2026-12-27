@@ -122,6 +122,90 @@ test("the timeline has one lane per prompt, for all its forms", () => {
   assert.equal(names[1]?.title, "skill:playwright-cli", "the full name of the lane stays with the lane")
 })
 
+test("TST-RIZ-058: studio Live Context Mix groups multi-handbook lanes by handbook in scope hue", () => {
+  const now = Date.now()
+  const multiRecords = [
+    {
+      seq: 1,
+      at: now,
+      program: "opencode",
+      session: "multi-hb",
+      step: 1,
+      moment: "prompt",
+      scopes: { projectHandbooks: ["repo-a", "nested-b"], usageManuals: [], craftDomains: [] },
+      activePrompts: [
+        { id: "rule:target:repo-a", scope: "target:repo-a", priority: "high", windowState: "scope" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "rule:target:repo-a", scope: "target:repo-a", form: "full", reason: "activation", tokens: 40, text: "A rules" },
+      ],
+    },
+    {
+      seq: 2,
+      at: now + 1000,
+      program: "opencode",
+      session: "multi-hb",
+      step: 2,
+      moment: "post-tool",
+      scopes: { projectHandbooks: ["repo-a", "nested-b"], usageManuals: [], craftDomains: [] },
+      activePrompts: [
+        { id: "rule:target:nested-b", scope: "target:nested-b", priority: "high", windowState: "scope" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "rule:target:nested-b", scope: "target:nested-b", form: "full", reason: "activation", tokens: 30, text: "B rules" },
+      ],
+    },
+    {
+      seq: 3,
+      at: now + 2000,
+      program: "opencode",
+      session: "multi-hb",
+      step: 3,
+      moment: "post-tool",
+      scopes: { projectHandbooks: ["repo-a", "nested-b"], usageManuals: [], craftDomains: [] },
+      activePrompts: [
+        { id: "repo-a:guard", scope: "target:repo-a", priority: "normal", windowState: "triggered" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "repo-a:guard", scope: "target:repo-a", form: "brief", reason: "trigger", tokens: 12, text: "A guard" },
+      ],
+    },
+  ]
+
+  const panel = panelSandbox(() => multiRecords)
+  const serialized = JSON.stringify(multiRecords)
+  panel.run(`mixSetSession("opencode", "multi-hb", ${serialized})`)
+  panel.run(`swimlaneSetSession("opencode", "multi-hb", ${serialized})`)
+
+  const groups = JSON.parse(
+    String(
+      panel.run(
+        "JSON.stringify(window.STUDIO_SWIMLANE.groups().map((g) => ({ key: g.key, kind: g.kind, handbook: g.handbook, ids: g.lanes.map((l) => l.id) })))",
+      ),
+    ),
+  ) as { key: string; kind: string; handbook: string; ids: string[] }[]
+  assert.deepEqual(groups, [
+    { key: "projectHandbook:repo-a", kind: "projectHandbook", handbook: "repo-a", ids: ["rule:target:repo-a", "repo-a:guard"] },
+    { key: "projectHandbook:nested-b", kind: "projectHandbook", handbook: "nested-b", ids: ["rule:target:nested-b"] },
+  ])
+
+  const items = panel.element("swimlaneLanes").children
+  assert.deepEqual(
+    items.map((item) => [item.children[0]?.dataset.prompt, item.dataset.handbook]),
+    [
+      ["rule:target:repo-a", "repo-a"],
+      ["repo-a:guard", "repo-a"],
+      ["rule:target:nested-b", "nested-b"],
+    ],
+  )
+  for (const item of items) {
+    assert.match(item.children[0]?.style.borderLeft ?? "", /hsl\(152,/, "every project-handbook lane keeps scope hue 152")
+  }
+})
+
 test("the playhead of the timeline replays the session in the live view", () => {
   const panel = panelSandbox(recordsOfSession)
   setSession(panel)

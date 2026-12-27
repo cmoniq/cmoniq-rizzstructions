@@ -86,6 +86,9 @@ export interface RizzstructionsServiceState {
 /** The fields of the outcome line of an ask of the service. */
 const ASK_FIELDS = ["session", "moments", "state", "deliveries", "tokens", "missing"] as const
 
+/** Cap on suppressed program prompt ids remembered within a single user turn (SRQ-RIZ-085). */
+const MAX_IGNORED_PROMPT_IDS = 64
+
 /** Runs after default-order (`0`) state publishers (`project-handbooks`, `rattorney`). */
 export const RIZZSTRUCTIONS_TOOL_ORDER = 10
 
@@ -151,8 +154,20 @@ async function handleEvent(
 
   switch (event.kind) {
     case "prompt": {
+      // A program prompt in a session that holds an earlier user or unknown prompt delivers no text
+      // and leaves the turn and stored prompt unchanged (SRQ-RIZ-085).
+      if (event.origin === "program" && state.hasNonProgramPrompt) {
+        if (event.promptId && !state.ignoredPromptIds.includes(event.promptId)) {
+          const ignoredPromptIds = [...state.ignoredPromptIds, event.promptId].slice(-MAX_IGNORED_PROMPT_IDS)
+          writeSessionState(event.ide, event.sessionId, { ...state, ignoredPromptIds }, env)
+        }
+        return []
+      }
       const key = turnKeyOf(event.promptId, event.prompt)
       if (key !== state.turnKey) state = newTurn(state, key, event.prompt)
+      if (event.origin === "user" || event.origin === "unknown") {
+        state = { ...state, hasNonProgramPrompt: true }
+      }
       if (event.cwd) state = { ...state, cwd: event.cwd }
       facts = {
         ...(state.cwd ? { cwd: state.cwd } : {}),
@@ -170,7 +185,10 @@ async function handleEvent(
       break
     }
     case "tool.after": {
-      if (!observeOnly && event.promptId && event.promptId !== state.turnKey) state = newTurn(state, event.promptId, "")
+      const isIgnoredPrompt = Boolean(event.promptId && state.ignoredPromptIds.includes(event.promptId))
+      if (!observeOnly && event.promptId && !isIgnoredPrompt && event.promptId !== state.turnKey) {
+        state = newTurn(state, event.promptId, "")
+      }
       facts = {
         ...factsOfCall(event),
         // The output of the command is what the trigger of a prompt can look at: only its tail
@@ -378,5 +396,5 @@ function missingId(missing: ServiceMissing): string {
 
 /** The state of a new turn: the counters of the session stay, the turn starts empty. */
 function newTurn(state: SessionState, turnKey: string, prompt: string): SessionState {
-  return { ...state, turnKey, prompt, injected: [] }
+  return { ...state, turnKey, prompt, injected: [], ignoredPromptIds: [] }
 }

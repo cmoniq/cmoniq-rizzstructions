@@ -172,7 +172,8 @@ test("the tool of the project handbooks works without an option: it writes the h
       await service.close()
     }
 
-    // The session starts again and the service is gone: the handbook is taken from the file.
+    // The session starts again and the service is gone: the handbook is taken from the file,
+    // and the unchanged status line does not repeat.
     await withEnv(
       {
         XDG_STATE_HOME: stateHome,
@@ -194,8 +195,14 @@ test("the tool of the project handbooks works without an option: it writes the h
           prompt: "check ssh on 192.0.2.10",
         })
 
-        const said = actions.find((action) => action.kind === "say")
-        assert.match(String(said && "text" in said ? said.text : ""), /Project handbook loaded: board\./)
+        assert.deepEqual(actions, [])
+        const afterReload = JSON.parse(readFileSync(statusFile(stateHome, "session-of-the-handbook"), "utf8")) as {
+          target?: { id?: string; handbooks?: string[] }
+          injections?: Record<string, { detail?: string; text?: string }>
+        }
+        assert.deepEqual(afterReload.target?.handbooks, ["board"])
+        assert.equal(afterReload.injections?.["loaded"]?.detail, "board")
+        assert.equal(afterReload.injections?.["loaded"]?.text, "Project handbook loaded: board.")
       },
     )
   } finally {

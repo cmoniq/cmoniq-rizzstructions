@@ -139,14 +139,20 @@ export function createOfflineModeInstruction(opts?: {
     purpose:
       "Guides the agent during sustained board outages (naming start time and health check) and announces recovery on the next prompt once the board answers again.",
     surface: "contract",
-    on: "prompt",
+    on: ["prompt", "session.deleted"],
     priority: opts?.priority ?? "high",
     trigger: {
       when: {},
       followUpAction: "Follow the current board connectivity status (offline cache during a real outage, normal online flow once recovered).",
     },
     until: "turn-end",
-    when: (ctx) => modeFor(ctx) !== undefined,
+    when: (ctx) => {
+      if (ctx.event === "session.deleted") {
+        sessions.delete(ctx.sessionID)
+        return false
+      }
+      return modeFor(ctx) !== undefined
+    },
     render: (ctx) => {
       const mode = modeFor(ctx)
       if (!mode) return undefined

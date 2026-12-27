@@ -36,7 +36,7 @@
 - **Why** — Right rule at the right moment · In full once, then silent · Zero-friction multi-IDE coexistence · Selective `adopt` and Playbook Studio → [more](#why-rizzstructions)
 - **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" /> squirrelevant · <img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" /> tracehound · <img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" /> quotapus → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-rizzstructions` then `rizzstructions packs` → [Get Started](#get-started)
-- **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions onboard [dir]` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` · `rizzstructions ui` → [Interface Surface](#interface-surface)
+- **Surface** — `rizzstructions init` / `update` / `doctor` / `uninstall` · `rizzstructions packs` / `validate` · `rizzstructions onboard [dir]` · `rizzstructions reminder` / `domain` / `skill` / `targets` · `rizzstructions adopt` / `unadopt` · `rizzstructions rizzplays list` / `show` · `rizzstructions focus` / `mcp` · `rizzstructions ide` · `rizzstructions hook` / `serve` / `trace` / `adherence` · `rizzstructions ui` → [Interface Surface](#interface-surface)
 <!-- /generated -->
 
 <!-- diagram-spec: ./assets/architecture.json -->
@@ -139,6 +139,21 @@ rizzstructions init --yes                      # 3. Write playbook, registry ent
 rizzstructions doctor --json                   # 4. Verify playbook, registry, plugin slots, and service
 ```
 
+### MCP Client Config
+
+Add `rizzstructions mcp` (`io.github.cmoniq/rizzstructions`) to your MCP client configuration to expose the focus MCP server:
+
+```json
+{
+  "mcpServers": {
+    "rizzstructions": {
+      "command": "rizzstructions",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 > [!TIP]
 > Ready to add a project handbook, dry-run routing, adopt a skill, or open the Studio UI? See the **[5-Minute Quickstart](docs/quickstart.md)** for a copy-paste agent setup prompt and workflow recipes.
 
@@ -148,13 +163,13 @@ rizzstructions doctor --json                   # 4. Verify playbook, registry, p
 | :--- | :--- |
 | `rizzstructions init` / `update` / `doctor` / `uninstall` | Additive lifecycle management for playbook, tool registry, and IDE plugin slots |
 | `rizzstructions packs` / `validate` | List neutral starter packs or validate `targets.json` and playbook files |
-| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print exact playbook authoring and verification commands (`--json`) |
+| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print the binding rules of its contribution guides and exact playbook authoring and verification commands (`--json`) |
 | `rizzstructions reminder` / `domain` / `skill` / `targets` | Mutate and test reminders, craft domains, skills, and project handbooks (`--json`) |
 | `rizzstructions adopt` / `unadopt` | Adopt a native `SKILL.md` or Cmoniq tool's `rizzplay` (or restore standalone skills) |
 | `rizzstructions rizzplays list` / `show` | Inspect compiled read-only `rizzplay` entries from sibling tools |
 | `rizzstructions focus` / `mcp` | Declare active session abilities and expose the focus MCP server |
 | `rizzstructions ide` | Manage IDE MCP wiring, agent permissions, and Cmoniq registry toggles (delegated to `@cmoniq/cmoniq-ide-adapter`) |
-| `rizzstructions hook` / `serve` / `trace` | Run hook evaluation, background daemon, or inspect delivery trace logs |
+| `rizzstructions hook` / `serve` / `trace` / `adherence` | Run hook evaluation, background daemon, inspect delivery trace logs, or evaluate deterministic instruction adherence (`--json`) |
 | `rizzstructions ui` | Launch the optional local Playbook Studio and Live Context Mix viewer |
 
 <!-- generated: public-kit.readme-footer -->

@@ -70,8 +70,11 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   assert.match(withSession.forms.full ?? "", new RegExp(rawUuid))
   assert.match(withSession.forms.full ?? "", /omit `prompt`/)
   assert.doesNotMatch(withSession.forms.full ?? "", /claude-code\//)
+  assert.match(withSession.forms.full ?? "", /`focus`.*`focus_work`/)
   assert.match(withSession.forms.brief ?? "", new RegExp(rawUuid))
+  assert.match(withSession.forms.brief ?? "", /focus_work/)
   assert.match(withSession.forms.nudge ?? "", new RegExp(rawUuid))
+  assert.match(withSession.forms.nudge ?? "", /focus_work/)
 })
 
 test("the demand for a reading holds the whole contract: in full once for each context, and as one line after that", async () => {
@@ -83,7 +86,7 @@ test("the demand for a reading holds the whole contract: in full once for each c
     const [demand] = await engine.evaluate("s1", "prompt", {}, { pushTranscript: () => {} })
     return demand
   }
-  const wholeContract = [/before (changing anything|the first change)/, /one (entry|request) per (deliverable|task)/, /wait for the answer/, /validate every request.*observed evidence/]
+  const wholeContract = [/before (changing anything|the first change)/i, /one (entry|request) per (deliverable|task)/i, /wait for the answer/i, /validate every request.*observed evidence/i]
 
   const full = await ask()
   assert.equal(full?.form, "full")
@@ -92,6 +95,7 @@ test("the demand for a reading holds the whole contract: in full once for each c
   assert.ok(!line.text.includes("\n"), line.text)
   for (const part of wholeContract) {
     assert.match(full.text, part)
+    assert.match(full.brief ?? "", part)
     assert.match(line.text, part)
   }
   await engine.evaluate("s1", "compaction", {}, { pushTranscript: () => {} })

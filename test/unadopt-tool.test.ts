@@ -29,7 +29,7 @@ function skillFiles(folder: string): string[] {
     .sort()
 }
 
-test("the unadoption gives the skills of the tool back: every IDE has the skill files and the store none", () => {
+test("the unadoption gives the skills of the tool back: every IDE has the skill files and the store none", async () => {
   const box = machine()
   // OpenCode is on the machine as well: the folder of its configuration is there.
   mkdirSync(join(box.env["OPENCODE_CONFIG_DIR"]!), { recursive: true })
@@ -38,11 +38,11 @@ test("the unadoption gives the skills of the tool back: every IDE has the skill 
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
 
-  const adopted = run(["adopt", "rattorney", "--json"], box.env)
+  const adopted = await run(["adopt", "rattorney", "--json"], box.env)
   assert.equal(adopted.status, 0, adopted.stderr)
   assert.ok(rizzplayFiles(box).length > 0, "the store holds the rizzplay of the tool")
 
-  const unadopted = run(["unadopt", "rattorney", "--json"], box.env)
+  const unadopted = await run(["unadopt", "rattorney", "--json"], box.env)
   assert.equal(unadopted.status, 0, unadopted.stderr)
 
   // Every IDE of the machine holds the skill files of the tool.
@@ -64,14 +64,14 @@ test("the unadoption gives the skills of the tool back: every IDE has the skill 
   }
 })
 
-test("the unadoption leaves the skill of the developer with the same folder name alone", () => {
+test("the unadoption leaves the skill of the developer with the same folder name alone", async () => {
   const box = machine()
   mkdirSync(join(box.env["OPENCODE_CONFIG_DIR"]!), { recursive: true })
   writeRegistry(box.env, {
     rizzstructions: { package: "@cmoniq/cmoniq-rizzstructions" },
     rattorney: { rizzdeck: rattorneyDeck(), governedBy: "self", pushFunction: pushEntry(box, "rattorney") },
   })
-  run(["adopt", "rattorney", "--json"], box.env)
+  await run(["adopt", "rattorney", "--json"], box.env)
 
   // The developer wrote a skill of their own into the skill folder of Claude Code.
   const developer = join(box.home, ".claude", "skills", "use-rattorney", "SKILL.md")
@@ -79,7 +79,7 @@ test("the unadoption leaves the skill of the developer with the same folder name
   const text = "---\nname: use-rattorney\ndescription: The skill of the developer.\n---\n\nMine.\n"
   writeFileSync(developer, text, "utf8")
 
-  const unadopted = run(["unadopt", "rattorney", "--json"], box.env)
+  const unadopted = await run(["unadopt", "rattorney", "--json"], box.env)
   assert.equal(unadopted.status, 0, unadopted.stderr)
 
   assert.equal(readFileSync(developer, "utf8"), text)

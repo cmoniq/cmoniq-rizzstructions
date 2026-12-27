@@ -14,6 +14,8 @@ export interface AccountabilityOptions {
 interface SessionTracker {
   knownPaths: Set<string>
   pendingNewPaths: string[]
+  /** Turn index on which the full post-edit-mirror instruction text was last emitted. */
+  lastFullMirrorTurn: number
 }
 
 /** The most files one check names, so that its text fits into a message. The next check names the rest. */
@@ -92,7 +94,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
   const trackerFor = (sessionID: string): SessionTracker => {
     let t = trackers.get(sessionID)
     if (!t) {
-      t = { knownPaths: new Set<string>(), pendingNewPaths: [] }
+      t = { knownPaths: new Set<string>(), pendingNewPaths: [], lastFullMirrorTurn: -1 }
       trackers.set(sessionID, t)
     }
     return t
@@ -114,15 +116,20 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
   }
 
   return [
-    // Silent: forgets the files of a session that was deleted.
+    // Silent: forgets deleted sessions and resets turn-level mirror compaction after compaction.
     {
       id: "accountability-tracker",
       owner,
       label: "accountability tracker",
       surface: "silent",
-      on: "session.deleted",
+      on: ["session.deleted", "compaction"],
       when: (ctx) => {
-        trackers.delete(ctx.sessionID)
+        if (ctx.event === "compaction") {
+          const t = trackers.get(ctx.sessionID)
+          if (t) t.lastFullMirrorTurn = -1
+        } else {
+          trackers.delete(ctx.sessionID)
+        }
         return false
       },
       render: () => undefined,
@@ -195,7 +202,11 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
       render: (ctx) => {
         const t = trackerFor(ctx.sessionID)
         const paths = t.pendingNewPaths.splice(0, MAX_PATHS_PER_CHECK)
-        const question = "Does an active request need this change? If none does, undo it and state the consideration in the reply instead."
+        const isRepeatInTurn = t.lastFullMirrorTurn === ctx.turn
+        if (!isRepeatInTurn) t.lastFullMirrorTurn = ctx.turn
+        const question = isRepeatInTurn
+          ? "Needed by an active request?"
+          : "Does an active request need this change? If none does, undo it and state the consideration in the reply instead."
         const check = `newly modified file(s): ${paths.map(compactPathLabel).join(", ")}. ${question}`
         return {
           forms: {

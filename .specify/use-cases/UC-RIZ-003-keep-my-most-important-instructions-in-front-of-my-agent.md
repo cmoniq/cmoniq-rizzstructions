@@ -36,7 +36,7 @@ The registry contains prompts and rizzstructions is wired as a tool of `ide-adap
 
 1. When a reminder, a rule or a skill starts to belong to the session, rizzstructions injects its full form.
 2. On every event, rizzstructions evaluates prompt triggers and `until` conditions (activating matched prompts with their follow-up actions and handling same-step handoffs).
-3. While the context holds a prompt, rizzstructions stays silent about it. Only a conditional instruction whose trigger matches again speaks, in its nudge form and at most once per message of the developer.
+3. While the context holds a prompt, rizzstructions stays silent about it. Only a conditional instruction whose trigger matches the moment again (not merely an already-open request via `requestMatches`) speaks, in its nudge form and at most once per message of the developer.
 4. rizzstructions delivers every due prompt to the agent through `ide-adapter`.
 
 ## Alternative flows
@@ -57,5 +57,5 @@ The registry contains prompts and rizzstructions is wired as a tool of `ide-adap
 | # | Criterion | How it is checked |
 |---|---|---|
 | 1 | Reminders, rules and skills speak in full when they start to belong to the session and after a compaction | test |
-| 2 | While the context holds a prompt, only a new match of a conditional instruction brings its nudge form, at most once per message; trigger activation, same-step handoff and withdrawal notices work | test |
+| 2 | While the context holds a prompt, only a new match of a conditional instruction on the moment itself (excluding a standing `requestMatches` match on an already-open request) brings its nudge form, at most once per message; trigger activation, same-step handoff and withdrawal notices work | test |
 | 3 | Due prompts deliver through `ide-adapter` on every event, and undeliverable instructions are reported without blocking | test |

@@ -194,7 +194,24 @@ export class RizzstructionsEngine {
         this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "env-mismatch" })
         continue
       }
-      const applies = instruction.when ? Boolean(await instruction.when(ctx)) : true
+      let applies = true
+      try {
+        applies = instruction.when ? Boolean(await instruction.when(ctx)) : true
+      } catch (err) {
+        // A condition that cannot be read leaves out its own prompt for this event and is named in
+        // the trace; the window and the ledger of the prompt stay as they were, and the other
+        // prompts still speak (SRQ-RIZ-037).
+        this.recordTrace({
+          at: now,
+          sessionID,
+          ruleId: instruction.id,
+          owner: instruction.owner,
+          event,
+          action: "error",
+          reason: err instanceof Error ? err.message : String(err),
+        })
+        continue
+      }
       windows.set(instruction.id, { applies })
       if (!applies) {
         if (led.active) {

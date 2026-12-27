@@ -54,7 +54,8 @@ Usage:
   rizzstructions mcp [--config <dir>]
   rizzstructions ide <mcp|tools|settings> <command> [options]
   rizzstructions focus --session <id> --abilities <name> [--abilities <name>...] [--requests <id>]
-  rizzstructions trace [--session <id>] [--tail <n>] [--log <path>] [--json]
+  rizzstructions trace [--session <id>] [--tail <n>] [--history <dir>] [--json]
+  rizzstructions adherence [--rizz <id>] [--since <YYYY-MM-DD>] [--history <dir>] [--config <dir>] [--json]
   rizzstructions init [--dir <path>] [--packs <id1,id2>] [--ide auto|${AGENTIC_IDES.join("|")}|none]
                     [--yes] [--force] [--json]
   rizzstructions update [--config <dir>] [--json]
@@ -64,7 +65,7 @@ Usage:
   rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]
   rizzstructions packs [--json]
   rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
-  rizzstructions validate [--config <dir>] [--file <path>] [--json]
+  rizzstructions validate [--config <dir>] [--file <path>] [--check-briefs] [--json]
   rizzstructions reminder list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
   rizzstructions domain list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
   rizzstructions skill list|set|remove [<id>] [--config <dir>] [--json]
@@ -107,7 +108,7 @@ stay on stderr.
 
 The commands on the registry work on the playbook of a config dir. They share the validation and
 the write path of the studio, so the command line and the studio write the same registry.
-  validate     check the registry of the config dir, or the file given with --file
+  validate     check the registry of the config dir, or the file given with --file (pass --check-briefs to list briefs omitting commands from their full form)
   reminder     the rules that hold in every session
   domain       the overlays that cross project boundaries
   skill        the skills of the registry and the bodies they are read from

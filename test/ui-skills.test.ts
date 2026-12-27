@@ -3,11 +3,13 @@ import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import vm from "node:vm"
 import {
   startRizzstructionsUiServer,
   validateRegistryForSave,
   type TargetRegistry,
 } from "../src/index.js"
+import { SKILLS_VIEW } from "../src/ui/skills-view.js"
 
 /**
  * The registry the studio of the tests works on.
@@ -327,4 +329,37 @@ test("the page carries the tab of the skills and the code that manages them", as
     await ui.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("SRQ-RIZ-008: removing a skill in the Studio removes it from general.skills as well as every other scope", () => {
+  const state = {
+    registry: {
+      general: {
+        alwaysSkills: ["keep-always", "drop-skill"],
+        skills: ["keep-general", "drop-skill"],
+      },
+      targets: {
+        board: {
+          skills: ["keep-flat", "drop-skill"],
+          scopes: {
+            develop: { skills: ["keep-dev", "drop-skill"] },
+            use: { skills: ["keep-use", "drop-skill"] },
+          },
+        },
+      },
+      domains: {
+        testing: { skills: ["keep-domain", "drop-skill"] },
+      },
+    },
+  }
+  const context = vm.createContext({ state, window: {} })
+  vm.runInContext(SKILLS_VIEW, context)
+  vm.runInContext('removeSkillEverywhere("drop-skill")', context)
+
+  assert.deepEqual(state.registry.general.alwaysSkills, ["keep-always"])
+  assert.deepEqual(state.registry.general.skills, ["keep-general"])
+  assert.deepEqual(state.registry.targets.board.skills, ["keep-flat"])
+  assert.deepEqual(state.registry.targets.board.scopes.develop.skills, ["keep-dev"])
+  assert.deepEqual(state.registry.targets.board.scopes.use.skills, ["keep-use"])
+  assert.deepEqual(state.registry.domains.testing.skills, ["keep-domain"])
 })

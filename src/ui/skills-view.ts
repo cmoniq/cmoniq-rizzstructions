@@ -58,6 +58,9 @@ function removeSkillEverywhere(id) {
   if (general && Array.isArray(general.alwaysSkills)) {
     general.alwaysSkills = general.alwaysSkills.filter((s) => s !== id);
   }
+  if (general && Array.isArray(general.skills)) {
+    general.skills = general.skills.filter((s) => s !== id);
+  }
   for (const target of Object.values(state.registry.targets || {})) {
     if (Array.isArray(target.skills)) target.skills = target.skills.filter((s) => s !== id);
     for (const kind of ["develop", "use"]) {
@@ -104,16 +107,16 @@ function addSkillToScope(id, scope) {
 }
 
 function skillTriggerRow(trigger, index) {
-  return '<div class="card" data-trigger-index="' + index + '" style="margin-bottom:8px;">' +
-    '<div class="row" style="margin-bottom:8px;">' +
+  return '<div class="lc-card studio-card" data-trigger-index="' + index + '">' +
+    '<div class="row row-gap">' +
     "<strong>Trigger " + (index + 1) + "</strong><span class=\\"spacer\\"></span>" +
-    '<button class="small danger sk-del-trigger">Remove</button></div>' +
+    '<button class="lc-button lc-button-small lc-button-danger sk-del-trigger">Remove</button></div>' +
     '<div class="grid-2">' +
-    '<div><label>Tools (comma-separated)</label><input type="text" class="t-tools" value="' + esc(listToCsv(trigger.tools || [])) + '" /></div>' +
-    '<div><label>Path contains (comma-separated)</label><input type="text" class="t-paths" value="' + esc(listToCsv(trigger.pathContains || [])) + '" /></div>' +
-    '<div><label>Command matches (regex)</label><input type="text" class="t-command" value="' + esc(trigger.commandMatches || "") + '" /></div>' +
-    '<div><label>Prompt matches (regex)</label><input type="text" class="t-prompt" value="' + esc(trigger.promptMatches || "") + '" /></div>' +
-    '<div><label>Reading of a request matches (regex)</label><input type="text" class="t-request" value="' + esc(trigger.requestMatches || "") + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Tools (comma-separated)</label><input type="text" class="lc-input t-tools" value="' + esc(listToCsv(trigger.tools || [])) + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Path contains (comma-separated)</label><input type="text" class="lc-input t-paths" value="' + esc(listToCsv(trigger.pathContains || [])) + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Command matches (regex)</label><input type="text" class="lc-input t-command" value="' + esc(trigger.commandMatches || "") + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Prompt matches (regex)</label><input type="text" class="lc-input t-prompt" value="' + esc(trigger.promptMatches || "") + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Reading of a request matches (regex)</label><input type="text" class="lc-input t-request" value="' + esc(trigger.requestMatches || "") + '" /></div>' +
     "</div></div>";
 }
 
@@ -128,50 +131,50 @@ function skillCard(skill, index) {
   const triggers = entry.triggers || [];
   const scopeKey = skillScopeKey(skill.scope);
   const also = skill.alsoIn && skill.alsoIn.length
-    ? '<span class="muted">also: ' + esc(skill.alsoIn.map(skillScopeLabel).join(", ")) + "</span>"
+    ? '<span class="lc-small-print">also: ' + esc(skill.alsoIn.map(skillScopeLabel).join(", ")) + "</span>"
     : "";
-  return '<div class="card" data-skill-index="' + index + '">' +
-    '<div class="row" style="margin-bottom:8px;">' +
-    '<strong style="font-size:15px;">' + esc(skill.id) + "</strong>" +
-    '<span class="scope-tag ' + esc(skill.scope.kind) + '">' + esc(skillScopeLabel(skill.scope)) + "</span>" +
-    (skill.orphan ? '<span class="muted">no scope names it</span>' : "") + also +
+  return '<div class="lc-card studio-card" data-skill-index="' + index + '">' +
+    '<div class="row row-gap">' +
+    "<strong>" + esc(skill.id) + "</strong>" +
+    '<span class="lc-kind-badge is-quiet">' + esc(skillScopeLabel(skill.scope)) + "</span>" +
+    (skill.orphan ? '<span class="lc-small-print">no scope names it</span>' : "") + also +
     '<span class="spacer"></span>' +
-    '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);">Priority</label>' +
-    '<select class="sk-priority">' +
+    '<label class="lc-field-label">Priority</label>' +
+    '<select class="lc-input field-short sk-priority">' +
     ["critical", "high", "normal", "low"].map((p) =>
       '<option value="' + p + '"' + ((entry.priority || "normal") === p ? " selected" : "") + ">" + p + "</option>").join("") +
     "</select></div>" +
-    '<div class="grid-2" style="margin-bottom:8px;">' +
-    "<div><label>Where the skill belongs</label><select class=\\"sk-scope\\">" + skillScopeOptions(scopeKey) + "</select></div>" +
-    '<div><label>Description (the nudge falls back to it)</label><input type="text" class="sk-description" value="' + esc(skill.description) + '" /></div>' +
-    '<div><label>Needed when ... (empty: it comes with its scope)</label><input type="text" class="sk-situation" value="' + esc(entry.situation || "") + '" placeholder="e.g. you fix a bug" /></div>' +
+    '<div class="grid-2 row-gap">' +
+    '<div class="lc-field"><label class="lc-field-label">Where the skill belongs</label><select class="lc-input sk-scope">' + skillScopeOptions(scopeKey) + "</select></div>" +
+    '<div class="lc-field"><label class="lc-field-label">Description (the nudge falls back to it)</label><input type="text" class="lc-input sk-description" value="' + esc(skill.description) + '" /></div>' +
+    '<div class="lc-field"><label class="lc-field-label">Needed when ... (empty: it comes with its scope)</label><input type="text" class="lc-input sk-situation" value="' + esc(entry.situation || "") + '" placeholder="e.g. you fix a bug" /></div>' +
     "</div>" +
-    '<div class="row" style="margin-bottom:8px;"><strong>Triggers (' + triggers.length + ")</strong>" +
-    '<span class="muted">the work under which the full skill is needed now</span><span class="spacer"></span>' +
-    '<button class="small sk-add-trigger">+ Add Trigger</button></div>' +
+    '<div class="row row-gap"><strong>Triggers (' + triggers.length + ")</strong>" +
+    '<span class="lc-small-print">the work under which the full skill is needed now</span><span class="spacer"></span>' +
+    '<button class="lc-button lc-button-small sk-add-trigger">+ Add Trigger</button></div>' +
     triggers.map(skillTriggerRow).join("") +
-    '<div class="grid-2" style="margin-top:10px;">' +
-    '<div><label>Full skill (the body of the file)</label><textarea class="sk-full">' + esc(skill.forms.full.text) + "</textarea>" +
-    '<span class="muted">' + esc(skill.path || "no file") + " · " + skill.forms.full.tokens + " tokens</span></div>" +
-    '<div><label>Skill brief</label><textarea class="sk-brief">' + esc(skill.forms.brief.text) + "</textarea>" +
-    '<span class="muted">' + esc(skillFormNote(skill.forms.brief, "falls back to the full skill")) + " · " + skill.forms.brief.tokens + " tokens</span></div>" +
+    '<div class="grid-2 row-top">' +
+    '<div class="lc-field"><label class="lc-field-label">Full skill (the body of the file)</label><textarea class="lc-input sk-full">' + esc(skill.forms.full.text) + "</textarea>" +
+    '<span class="lc-small-print">' + esc(skill.path || "no file") + " · " + skill.forms.full.tokens + " tokens</span></div>" +
+    '<div class="lc-field"><label class="lc-field-label">Skill brief</label><textarea class="lc-input sk-brief">' + esc(skill.forms.brief.text) + "</textarea>" +
+    '<span class="lc-small-print">' + esc(skillFormNote(skill.forms.brief, "falls back to the full skill")) + " · " + skill.forms.brief.tokens + " tokens</span></div>" +
     "</div>" +
-    '<div style="margin-top:10px;"><label>Skill nudge</label><textarea class="sk-nudge">' + esc(skill.forms.nudge.text) + "</textarea>" +
-    '<span class="muted">' + esc(skillFormNote(skill.forms.nudge, "falls back to the description")) + " · " + skill.forms.nudge.tokens + " tokens</span></div>" +
+    '<div class="lc-field row-top"><label class="lc-field-label">Skill nudge</label><textarea class="lc-input sk-nudge">' + esc(skill.forms.nudge.text) + "</textarea>" +
+    '<span class="lc-small-print">' + esc(skillFormNote(skill.forms.nudge, "falls back to the description")) + " · " + skill.forms.nudge.tokens + " tokens</span></div>" +
     "</div>";
 }
 
 function renderSkillsTab() {
-  if (!skillsState.loaded) return '<div class="card muted">Loading the skills...</div>';
+  if (!skillsState.loaded) return '<div class="lc-card studio-card lc-small-print">Loading the skills...</div>';
   const preview = skillsState.preview ? skillsStatePreviewText(skillsState.preview) : "";
-  let html = '<div class="card">' +
+  let html = '<div class="lc-card studio-card">' +
     '<div class="test-bar">' +
-    "<div><label>Preview — an example of the work: which skills would load and how often each form would be injected</label>" +
-    '<input type="text" id="skillExample" placeholder="Enter sample prompt..." value="' + esc(skillsState.example) + '" /></div>' +
-    '<button id="skillPreviewBtn">Preview</button></div>' +
-    '<pre id="skillPreviewOut" class="out"' + (preview ? "" : ' style="display:none;"') + ">" + esc(preview) + "</pre></div>";
+    '<div class="lc-field"><label class="lc-field-label">Preview — an example of the work: which skills would load and how often each form would be injected</label>' +
+    '<input type="text" class="lc-input" id="skillExample" placeholder="Enter sample prompt..." value="' + esc(skillsState.example) + '" /></div>' +
+    '<button class="lc-button" id="skillPreviewBtn">Preview</button></div>' +
+    '<pre id="skillPreviewOut" class="lc-text-well is-wrapped out"' + (preview ? "" : ' style="display:none;"') + ">" + esc(preview) + "</pre></div>";
   if (!skillsState.skills.length) {
-    return html + '<div class="card muted">No skill yet.</div>';
+    return html + '<div class="lc-card studio-card lc-small-print">No skill yet.</div>';
   }
   return html + skillsState.skills.map(skillCard).join("");
 }

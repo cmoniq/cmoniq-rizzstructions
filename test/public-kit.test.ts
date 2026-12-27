@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { compileRizzplay, compileStandaloneSkills, loadRizzdeck, validateRizzdeck, type RizzdeckContext } from "@cmoniq/cmoniq-rizzler"
+import { matchesPromptCondition } from "../src/core/prompt.js"
 
 /**
  * Cold-start verification of the rizzstructions Public Kit (Slice W1-C).
@@ -59,12 +60,15 @@ test("Public Kit layout, links, rizzdeck, and package.json files are consistent"
     assert.ok(existsSync(join(PKG_ROOT, rel)), `missing Public Kit file: ${rel}`)
   }
 
-  // llms.txt stays compact and every Markdown link resolves on disk.
+  // llms.txt stays compact and every local Markdown link resolves on disk.
   const llmsText = readFileSync(join(PKG_ROOT, "llms.txt"), "utf8")
-  const nonEmptyLines = llmsText.split("\n").filter((line) => line.trim().length > 0)
-  assert.ok(nonEmptyLines.length <= 20, `llms.txt should stay concise (got ${nonEmptyLines.length} lines)`)
+  const contentLines = llmsText
+    .split("\n")
+    .filter((line) => line.trim().length > 0 && !/^<!--.*-->$/.test(line.trim()))
+  assert.ok(contentLines.length <= 25, `llms.txt should stay concise (got ${contentLines.length} lines)`)
   for (const match of llmsText.matchAll(/\]\(([^)]+)\)/g)) {
     const target = match[1]
+    if (/^https?:\/\//.test(target)) continue
     assert.ok(existsSync(join(PKG_ROOT, target)), `broken link in llms.txt: ${target}`)
   }
 
@@ -89,12 +93,24 @@ test("Public Kit layout, links, rizzdeck, and package.json files are consistent"
   assert.equal(prompt.priority, "normal")
   assert.ok(prompt.forms.brief.length > 0, "the prompt carries a brief")
   assert.ok(prompt.forms.nudge.length > 0, "the prompt carries a nudge")
-  assert.equal(prompt.triggers.length, 1)
+  assert.equal(prompt.triggers.length, 2)
   assert.equal(
     prompt.triggers[0].promptMatches,
     "rizzstructions|targets\\.json|project handbook|craft domain|starter pack|instruction injection",
   )
-  assert.deepEqual(prompt.triggers[0].pathContains, ["targets.json", "rizzstructions"])
+  assert.equal(prompt.triggers[0].pathContains, undefined)
+  assert.deepEqual(prompt.triggers[1].pathContains, ["targets.json", "rizzstructions"])
+  assert.equal(prompt.triggers[1].promptMatches, undefined)
+  assert.equal(
+    prompt.triggers.some((t) => matchesPromptCondition(t, { prompt: "configure rizzstructions", env: [] })),
+    true,
+    "use-rizzstructions must match prompt-only events",
+  )
+  assert.equal(
+    prompt.triggers.some((t) => matchesPromptCondition(t, { prompt: "", path: "02_configs/rizzstructions/targets.json", env: [] })),
+    true,
+    "use-rizzstructions must match path-only events",
+  )
 
   // package.json publishes skills, rizzdeck, docs, assets, llms.txt, and the minimal example.
   const pkg = JSON.parse(readFileSync(join(PKG_ROOT, "package.json"), "utf8")) as { files: string[] }

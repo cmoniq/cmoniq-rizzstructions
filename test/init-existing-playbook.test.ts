@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
+import { runCliInProcess } from "./in-process-cli.js"
 
 /**
  * `rizzstructions init` on a machine that already holds a playbook.
@@ -12,8 +11,6 @@ import { fileURLToPath } from "node:url"
  * The files of a playbook are the work of the developer: the command writes the ones that are
  * missing and leaves the others alone, unless the developer asks for the starter texts.
  */
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
 /** The files that the starter playbook of the tests holds. */
 const TARGETS = "targets.json"
@@ -27,14 +24,14 @@ interface InitAnswer {
 
 /** A playbook on a machine of its own, and the command that installs the starter texts into it. */
 interface PlaybookMachine {
-  readonly init: (packs: readonly string[], ...args: readonly string[]) => InitAnswer
+  readonly init: (packs: readonly string[], ...args: readonly string[]) => Promise<InitAnswer>
   readonly read: (file: string) => string
   readonly write: (file: string, text: string) => void
   /** The files of the playbook that an answer names as written. */
   readonly writtenIn: (answer: InitAnswer) => string[]
 }
 
-function withPlaybook(run: (machine: PlaybookMachine) => void): void {
+async function withPlaybook(run: (machine: PlaybookMachine) => Promise<void>): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), "rizz-init-"))
   const config = join(home, ".config")
   const playbook = join(home, "playbook")
@@ -47,10 +44,10 @@ function withPlaybook(run: (machine: PlaybookMachine) => void): void {
   }
   try {
     mkdirSync(config, { recursive: true })
-    run({
-      init: (packs, ...args) => {
+    await run({
+      init: async (packs, ...args) => {
         const fixed = ["init", "--yes", "--dir", playbook, "--ide", "none", "--json", "--packs", packs.join(",")]
-        const answer = spawnSync(process.execPath, [CLI, ...fixed, ...args], { encoding: "utf8", env })
+        const answer = await runCliInProcess([...fixed, ...args], { env })
         assert.equal(answer.status, 0, answer.stderr)
         return JSON.parse(answer.stdout) as InitAnswer
       },
@@ -68,13 +65,13 @@ const BOTH_PACKS = ["testing-and-reliability", "web-design"]
 const OWN_REGISTRY = '{ "general": { "reminders": [] } }\n'
 const OWN_RULES = "# Testing\n\n- My own rule.\n"
 
-test("init leaves every file alone that the playbook already holds", () => {
-  withPlaybook(({ init, read, write, writtenIn }) => {
-    init(BOTH_PACKS)
+test("init leaves every file alone that the playbook already holds", async () => {
+  await withPlaybook(async ({ init, read, write, writtenIn }) => {
+    await init(BOTH_PACKS)
     write(TARGETS, OWN_REGISTRY)
     write(TESTING_RULES, OWN_RULES)
 
-    const answer = init(BOTH_PACKS)
+    const answer = await init(BOTH_PACKS)
 
     assert.equal(read(TARGETS), OWN_REGISTRY)
     assert.equal(read(TESTING_RULES), OWN_RULES)
@@ -83,12 +80,12 @@ test("init leaves every file alone that the playbook already holds", () => {
   })
 })
 
-test("init writes the files that the playbook misses", () => {
-  withPlaybook(({ init, read, write, writtenIn }) => {
-    init(["testing-and-reliability"])
+test("init writes the files that the playbook misses", async () => {
+  await withPlaybook(async ({ init, read, write, writtenIn }) => {
+    await init(["testing-and-reliability"])
     write(TESTING_RULES, OWN_RULES)
 
-    const answer = init(BOTH_PACKS)
+    const answer = await init(BOTH_PACKS)
 
     assert.equal(read(TESTING_RULES), OWN_RULES)
     assert.match(read(WEB_RULES), /^# Web Design/)
@@ -96,13 +93,13 @@ test("init writes the files that the playbook misses", () => {
   })
 })
 
-test("init --force puts the starter texts in the place of every file", () => {
-  withPlaybook(({ init, read, write, writtenIn }) => {
-    init(BOTH_PACKS)
+test("init --force puts the starter texts in the place of every file", async () => {
+  await withPlaybook(async ({ init, read, write, writtenIn }) => {
+    await init(BOTH_PACKS)
     write(TARGETS, OWN_REGISTRY)
     write(TESTING_RULES, OWN_RULES)
 
-    const answer = init(BOTH_PACKS, "--force")
+    const answer = await init(BOTH_PACKS, "--force")
 
     assert.match(read(TARGETS), /breath-and-align/)
     assert.match(read(TESTING_RULES), /^# Testing & Reliability Craft/)

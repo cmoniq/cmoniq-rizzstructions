@@ -11,7 +11,7 @@ import {
 import type { SkillWork } from "../skills/triggers.js"
 import type { SessionSkill } from "../skills/types.js"
 import { resolveScopes } from "../targets/scopes.js"
-import { scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
+import { scopesForMachineEnv, scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
 import type { TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./protocol.js"
 
@@ -46,6 +46,10 @@ export interface ServiceSkillSession {
   readonly calledManuals?: readonly string[]
   /** The agent's reading of every open request, one text per request. */
   readonly requests?: readonly string[]
+  /** Project files written by the current call (for example a shell command). */
+  readonly changedPaths?: readonly string[]
+  /** The environment of the machine the service runs on (SRQ-RIZ-048). */
+  readonly machineEnv?: readonly string[]
 }
 
 /**
@@ -54,10 +58,15 @@ export interface ServiceSkillSession {
  * The prompt of the work is the last thing the user said: a trigger answers to what the
  * agent is asked to do now, not to the request of the whole session.
  */
-export function workOfFacts(facts: ServiceEventRequest["overrides"], requests: readonly string[] = []): SkillWork {
+export function workOfFacts(
+  facts: ServiceEventRequest["overrides"],
+  requests: readonly string[] = [],
+  changedPaths: readonly string[] = [],
+): SkillWork {
   return {
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { filePath: facts.path } : {}),
+    ...(changedPaths.length > 0 ? { changedPaths } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
     ...(facts?.output !== undefined ? { output: facts.output } : {}),
     ...(facts?.prompt ? { prompt: facts.prompt } : {}),
@@ -96,11 +105,11 @@ export function resolveServiceSkills(
   request: ServiceEventRequest,
   registry: TargetRegistry | undefined,
   configDir: string,
-  { published, joined, recentPaths = [], focus, calledManuals = [], requests }: ServiceSkillSession,
+  { published, joined, recentPaths = [], focus, calledManuals = [], requests, changedPaths = [], machineEnv = [] }: ServiceSkillSession,
 ): ServiceSkills {
   if (!registry) return { skills: [], refused: [], joined: [...joined] }
 
-  const work = workOfFacts(request.overrides, requests)
+  const work = workOfFacts(request.overrides, requests, changedPaths)
   const facts = request.overrides ?? {}
   const selected = published
     ? selectedScopes(published)
@@ -118,12 +127,13 @@ export function resolveServiceSkills(
         }
       })()
 
-  const scopes = scopesUnderFocus(focus, selected, calledManuals)
-  joinCalledSkills(registry, scopes, work, joined)
+  const scopes = scopesForMachineEnv(registry, scopesUnderFocus(focus, selected, calledManuals), machineEnv)
+  joinCalledSkills(registry, scopes, work, joined, machineEnv)
 
   const context: SessionSkillContext = {
     work,
     joined: [...joined],
+    machineEnv,
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
   const { skills, refused } = resolveSessionSkills(configDir, registry, scopes, context)

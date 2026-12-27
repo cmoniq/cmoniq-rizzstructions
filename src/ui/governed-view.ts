@@ -11,7 +11,7 @@ export const GOVERNED_VIEW = `
  * The badge of a prompt of a rizzplay: the name of the tool that governs it.
  */
 function governedBadge(tool) {
-  return '<span class="governed-badge" title="This prompt belongs to ' + esc(tool) +
+  return '<span class="lc-telemetry-tag st-stale governed-badge" title="This prompt belongs to ' + esc(tool) +
     '. Change it with the configuration of ' + esc(tool) + '.">governed by ' + esc(tool) + "</span>";
 }
 
@@ -24,29 +24,27 @@ function governedBadge(tool) {
 function renderGovernedPrompts() {
   const prompts = state.governed || [];
   if (!prompts.length) return "";
-  let html = '<div class="row" style="margin-bottom:10px;">'
+  let html = '<div class="row row-gap">'
     + "<strong>Prompts of the governed tools (" + prompts.length + ")</strong>"
-    + '<span class="muted">These prompts belong to the tools that govern them: the next '
+    + '<span class="lc-small-print">These prompts belong to the tools that govern them: the next '
     + "compilation writes them again, so the studio offers no way to change them.</span>"
     + "</div>";
   for (const prompt of prompts) {
     const forms = prompt.forms || {};
-    html += '<div class="card governed-card" data-governed="' + esc(prompt.id) + '">'
-      + '<div class="row" style="margin-bottom:8px;">'
-      + '<input type="checkbox" disabled />'
-      + '<input type="text" class="g-label" value="' + esc(prompt.label || "") + '" disabled'
-      + ' style="max-width:260px;font-weight:600;" />'
-      + '<input type="text" class="g-id" value="' + esc(prompt.id || "") + '" disabled'
-      + ' style="max-width:300px;font-family:monospace;" />'
-      + '<span class="muted">' + esc(prompt.kind || "") + "</span>"
+    html += '<div class="lc-card studio-card" data-tone="warn" data-governed="' + esc(prompt.id) + '">'
+      + '<div class="row row-gap">'
+      + '<label class="lc-check-row"><input type="checkbox" disabled /></label>'
+      + '<input type="text" class="lc-input field-narrow g-label" value="' + esc(prompt.label || "") + '" disabled />'
+      + '<input type="text" class="lc-input lc-mono field-id-wide g-id" value="' + esc(prompt.id || "") + '" disabled />'
+      + '<span class="lc-small-print">' + esc(prompt.kind || "") + "</span>"
       + governedBadge(prompt.tool)
       + '<span class="spacer"></span>'
-      + '<button class="small danger g-del" disabled>Remove</button>'
+      + '<button class="lc-button lc-button-small lc-button-danger g-del" disabled>Remove</button>'
       + "</div>"
       + '<div class="grid-2">'
-      + '<div><label>Full form</label><textarea class="g-full" disabled>' + esc(forms.full || "") + "</textarea></div>"
-      + '<div><label>Brief form</label><textarea class="g-brief" disabled>' + esc(forms.brief || "") + "</textarea></div>"
-      + '<div><label>Nudge form</label><textarea class="g-nudge" disabled>' + esc(forms.nudge || "") + "</textarea></div>"
+      + '<div class="lc-field"><label class="lc-field-label">Full form</label><textarea class="lc-input g-full" disabled>' + esc(forms.full || "") + "</textarea></div>"
+      + '<div class="lc-field"><label class="lc-field-label">Brief form</label><textarea class="lc-input g-brief" disabled>' + esc(forms.brief || "") + "</textarea></div>"
+      + '<div class="lc-field"><label class="lc-field-label">Nudge form</label><textarea class="lc-input g-nudge" disabled>' + esc(forms.nudge || "") + "</textarea></div>"
       + "</div>"
       + "</div>";
   }

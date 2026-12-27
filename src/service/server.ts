@@ -6,8 +6,8 @@ import { SERVICE_STARTED, SERVICE_STOPPED } from "../logging/events.js"
 import { reportNote } from "../logging/output.js"
 import { clearServiceAddress, serviceStateDir, writeServiceAddress } from "./address.js"
 import { warmChainReport } from "./chain-report.js"
-import { corsHeaders, handleHistoryRoute } from "./history-routes.js"
-import { HistoryStore } from "./history-store.js"
+import { claimedTaskFromContractState, corsHeaders, handleHistoryRoute } from "./history-routes.js"
+import { openHistory } from "./open-history.js"
 import { modelAccessOf } from "./model-access.js"
 import { readBody } from "./read-body.js"
 import type {
@@ -185,11 +185,7 @@ export async function startRizzstructionsService(
   // The model access of the machine: quotapus and nothing else. A machine without it has no
   // model for the identification, and the deterministic signals decide alone.
   const model = modelAccessOf({ modelEndpoint: options.modelEndpoint, env })
-  // The history of the injections: the service that announces itself keeps its record in the
-  // state directory of the machine, so that the views of the machine find it.
-  const historyDir =
-    options.historyDir ?? (options.announce !== false ? join(serviceStateDir(env), "history") : undefined)
-  const history = historyDir ? new HistoryStore({ dir: historyDir }) : undefined
+  const history = openHistory(options, env)
   const sessions = new ServiceSessions({
     configDir: options.configDir,
     memoryDir,
@@ -265,6 +261,8 @@ export async function startRizzstructionsService(
         const answered = handleHistoryRoute(request, response, url, {
           history,
           live: (program, session) => live.has(`${program}/${session}`),
+          claimedTaskOf: (program, session) =>
+            claimedTaskFromContractState(sessions.stateOf({ program, session }, "contract")),
         })
         if (answered) {
           outcome.set({ status: 200 })

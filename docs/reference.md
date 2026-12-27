@@ -11,7 +11,7 @@
 Complete CLI commands and flags, 3-form prompt model, delivery rules, activation windows, 3-layer target identification, scopes, `rizzplay` governance, focus profiles, and Studio UI for `@cmoniq/cmoniq-rizzstructions`.
 
 <!-- generated: public-kit.reference-jump -->
-> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model & Activation Windows](#prompt-model--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Live State Service API (POST /state)](#live-state-service-api-post-state) · [Delivery Across IDEs](#delivery-across-ides)
+> **Jump to:** [CLI Commands](#cli-commands) · [Configuration Resolution](#configuration-resolution) · [Prompt Model & Activation Windows](#prompt-model--activation-windows) · [3-Layer Target Identification & Scopes](#3-layer-target-identification--scopes) · [Live State Service API (POST /state)](#live-state-service-api-post-state) · [Collection of Used Texts](#collection-of-used-texts) · [Delivery Across IDEs](#delivery-across-ides)
 <!-- /generated -->
 
 ---
@@ -38,13 +38,13 @@ Every registry command shares the validation and write path of Studio UI and pri
 
 | Command | Flags | Description |
 | :--- | :--- | :--- |
-| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--json` | Validate `targets.json`: its shape, that every text has its three forms (also every skill that a handbook, a usage manual, a craft domain or the general layer names), that every trigger and until names known conditions, and that every `match` hint is a list of names |
-| `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model and print exact playbook write and verification commands |
+| `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--check-briefs`, `--json` | Validate `targets.json`: its shape, that every text has its three forms (also every skill that a handbook, a usage manual, a craft domain or the general layer names), that every trigger, until, and optional `followUpCheck` names known conditions, and that every `match` hint is a list of names |
+| `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model — inferring monorepo project IDs from workspace packages when root names are generic, filtering non-binding conversational prose from contribution guides (root, `docs/`, `.github/`; rules about AI first), and printing exact playbook write and verification commands |
 | `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
 | `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
 | `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies (`remove` also takes the skill out of every scope that names it) |
 | `rizzstructions targets list\|test\|describe\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage project handbooks and dry-run routing (`test`) |
-| `rizzstructions adopt <path-to-SKILL.md>` | `--domain <id>`, `--target <id>`, `--brief <text>`, `--nudge <text>`, `--priority low\|normal\|high\|critical`, `--trigger <json>`, `--remove-native`, `--json` | Import a native `SKILL.md` into the playbook |
+| `rizzstructions adopt <path-to-SKILL.md>` | `--domain <id>`, `--target <id>`, `--brief <text>`, `--nudge <text>`, `--priority low\|normal\|high\|critical`, `--situation <text>`, `--trigger <json>`, `--remove-native`, `--json` | Import a native `SKILL.md` into the playbook |
 | `rizzstructions adopt <tool>` | `--json` | Delegate a Cmoniq tool's skills to `rizzstructions` via its compiled `rizzplay` |
 | `rizzstructions unadopt <tool>` | `--ide auto\|<ide>[,<ide>]`, `--json` | Restore a Cmoniq tool's standalone native IDE skills |
 | `rizzstructions rizzplays list` | `--json` | List loaded compiled `rizzplay` files from sibling tools |
@@ -59,10 +59,11 @@ Every registry command shares the validation and write path of Studio UI and pri
 | `rizzstructions ide` | `<mcp\|tools\|settings> <command> [options]` | Manage IDE MCP wiring, agent permissions, and Cmoniq registry toggles; the commands are delegated to `@cmoniq/cmoniq-ide-adapter` |
 | `rizzstructions hook` | `--event pre-tool\|post-tool\|prompt`, `--tool <name>`, `--path <file>`, `--command <line>`, `--prompt <text>`, `--repo <name>`, `--cwd <dir>`, `--config <dir>`, `--stdin`, `--json` | Evaluate conditional instructions for a single hook event |
 | `rizzstructions serve` | `--host <h>`, `--port <p>`, `--config <dir>` | Run the local HTTP hook/evaluation service |
-| `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--log <path>`, `--json` | Inspect recent delivery trace entries |
-| `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Rizzdecks, Live Context Mix). The tab "Rizzdecks" shows for every message of a compiled rizzdeck its trigger, its settings, how often it was delivered in the kept histories, and which other tools it reacts to or mentions, and for every tool its verified pairings with other tools |
+| `rizzstructions trace` | `--session <id>`, `--tail <n>`, `--history <dir>`, `--json` | Show the last deliveries, transitions and prompt failures of the sessions, read from the history of the service (`<state dir>/history`), without the texts |
+| `rizzstructions adherence` | `--rizz <id>`, `--since <YYYY-MM-DD>`, `--history <dir>`, `--config <dir>`, `--json` | Deterministically evaluate every non-withdrawal delivery across session histories and archive (optionally starting at `00:00:00Z` of `--since`) into `followed`, `not-followed`, and `unmeasurable` across playbook, rizzplay, built-in engine (`source: "builtin"`, evaluating `request-reading` and `requirement-identification` across MCP and CLI calls), and history-only rizzes using `followUpCheck` (or work-condition `until` deactivation when `followUpCheck` is absent), with zero LLM calls (`SRQ-RIZ-086`) |
+| `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Rizzdecks, Live Context Mix). For every Cmoniq tool with a rizzplay in the rizzplay store, the tab "Rizzdecks" shows every rizz of its rizzplays (events, trigger and conditions as stored, `followUpAction`, `until`, `priority`, `full`/`brief`/`nudge` prompts, and every distinct content by surface when rizzplays differ across surfaces), delivery count and last delivery moment across live and archived histories (or `"never"`), which other registered Cmoniq tools each rizz `"reacts to"` (in triggers/conditions) or `"mentions"` (only in prompts/follow-up action), the reciprocal list of other tools' rizzes that react to or mention each tool, and each tool's verified pairings with direction and gain from `rizzstructions`' shipped verified-pairings list (`SRQ-RIZ-081`, `SRQ-RIZ-082`) |
 
-From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`).
+From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`). Studio supports `#session=<id>` deep links into `Live Context Mix` and reads sibling cockpit `uiUrl`s from `~/.config/cmoniq/cmoniq-tools.json`.
 
 ---
 
@@ -80,14 +81,21 @@ Installed tools and single-owner skill governance (`governedBy: "self"` vs. `"ri
 
 ## Prompt Model & Activation Windows
 
-Every reminder, rule file, skill, and conditional instruction shares three forms:
-- **`full`** — the complete instruction. It comes when the instruction starts to belong to the session, and again after a compaction.
-- **`brief`** — the short version. It comes only when no message can hold the full text, and names the file that does.
-- **`nudge`** — one line that points back to a full text the context still holds.
+### Canonical prompt forms (`full`, `brief`, `nudge`)
 
-A text is refused, and only that text, when it lacks one of its forms, when its `trigger` or `until` names an unknown condition, or when it has a situation and no trigger that can match (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`). The text arrives as soon as it is complete. A text whose `brief` is longer than a message is left out and named in the same way (`missing="too-long"`).
+Every reminder, rule file, skill, and conditional instruction shares three forms. All authoring skills (`write-good-skills`, `enrich-an-adopted-skill`, `design-conditional-instructions`, `write-rizzdeck`) refer to this definition:
 
-The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. The triggers of a skill may name every condition except `contractPhases`; the ones of a reminder may name them all.
+| Form | What the agent can do with it alone | When `rizzstructions` delivers it |
+| :--- | :--- | :--- |
+| **`full`** | Execute the step correctly, special cases and edge cases included. | When the instruction starts to belong to the session, when `full` changes, and again after a compaction. |
+| **`brief`** | Execute the normal case: the **action**, the **exact command(s)** named in `full` (when `full` names commands), and the **one rule broken most often** — never a heading list or bare label. | Only when no message can hold `full`, paired with the path to the full file. |
+| **`nudge`** | Recall an action already read in one short line (~10 words) — never new rules or commands. | For a conditional instruction whose trigger matches the moment again while the context still holds `full` (at most once per developer message; an already-open request via `requestMatches` opens the prompt once and does not re-trigger repeat nudges). |
+
+Run `rizzstructions validate --config <dir> --check-briefs` (or inspect `rizzstructions doctor`) for an advisory list of every rizz whose `full` form names concrete CLI commands missing from its `brief` form.
+
+A text is refused, and only that text, when it lacks one of its forms, when its `trigger` or `until` names an unknown condition, when its optional `followUpCheck` names a condition outside `tools`, `pathContains`, and `commandMatches` (or holds an empty list, empty word, empty pattern, or invalid regular expression), or when it has a situation and no trigger that can match (`SRQ-RIZ-044`). `rizzstructions validate`, `doctor`, the studio and every command that saves the playbook name the gap. A running session goes on without the refused text, gets every other one, and hears once what is missing and why (`<rizzstructions missing="text-refused">`, `SRQ-RIZ-037`) — except a skill that declares a `situation` with missing or empty `triggers`, which a running session brings along with its scope instead of losing it in silence (while an unknown condition in a skill's trigger is still refused by name). The text arrives as soon as it is complete. A text whose `brief` is longer than a message is left out and named in the same way (`missing="too-long"`).
+
+The conditions of a `trigger` and an `until`: `tools`, `pathContains` and `contractPhases` (lists of words), `commandMatches`, `outputMatches`, `promptMatches` and `requestMatches` (patterns). Optional `followUpCheck` (on reminders, skills, and conditional instructions, in `targets.json` or compiled rizzplays) accepts only the history-observable subset (`tools`, `pathContains`, `commandMatches`) so `rizzstructions adherence` can evaluate follow-up actions deterministically without writing raw command output or user prompts into JSONL histories (`SRQ-RIZ-086`). `requestMatches` looks at what the agent recorded for an open request of the session: its requested action and its expected result, as `rattorney` publishes them. `commandMatches` matches against the commands actually executed by the shell (including chained commands, command substitutions, nested shell scripts, and SQL CLI query arguments) rather than raw shell text, so comments, heredoc file writes, grep/search patterns, and quoted prose arguments do not trigger false alarms; commands invoked indirectly inside external script files (for example `bash script.sh`) or non-shell interpreters (`python3 -c`, `node -e`) are a known boundary and are not inspected. Skills and conditional instructions share the same condition matcher (`pathContains` checks edited or shell-written project paths, never read-only shell commands). The triggers of a skill may name every condition except `contractPhases`; the ones of a reminder may name them all.
 
 ### When an instruction speaks
 
@@ -96,7 +104,7 @@ An instruction comes in full once for every context. While the context holds it,
 | What happens | What comes |
 |---|---|
 | The instruction starts to belong to the session | its `full` text |
-| The `trigger` of a conditional instruction matches again | its `nudge`, at most once per message of the developer |
+| The `trigger` of a conditional instruction matches the moment again (excluding a standing `requestMatches` match on an already-open request) | its `nudge`, at most once per message of the developer |
 | The full text changes | the new `full` text |
 | The context is compacted | every instruction of the session in `full`; a conditional instruction waits for its next match |
 
@@ -110,9 +118,9 @@ The settings that paced the instructions up to version 0.11 change nothing any m
 
 With rattorney, rizzstructions keeps the work in step with its requests:
 
-- **A new message without a reading** brings the request contract: in full once for each context, and as one line after that (`SRQ-RIZ-080`).
+- **A new message without a reading** brings the request contract: in full once for each context, and as one line after that, reminding the agent across all three forms (`full`, `brief`, `nudge`) to pass `focus` on `read_request` (or call `focus_work`) before editing (`SRQ-RIZ-080`).
 - **Every message** shows the active requests, and marks the current one with `← current` when the focus names it and leaves another open request out (`SRQ-RIZ-005`).
-- **A file of a repository** that the session changes for the first time is named once, with the question whether an active request needs the change. Files outside a repository are not named.
+- **A file of a repository** that the session changes for the first time is named once, with the question whether an active request needs the change. Subsequent newly modified file checks within the same turn use the shortened question (`"Needed by an active request?"`), resetting to the full wording on the next developer turn or after compaction. Files outside a repository are not named.
 
 Triggered prompts stay dormant until their `trigger` matches (carrying a `followUpAction`), and close automatically at `until`: `"step-end"`, `"turn-end"`, `"scope-end"`, or a matching condition. Built-in request-contract instructions gate `requirement-identification` on both `reqcoon` being registered/enabled in `cmoniq-tools.json` and `rattorney`'s `reqcoonLookup` toggle (`SRQ-REQ-081`), and record estimated delivered `tokens` on every ask outcome log line (`SRQ-RIZ-064`).
 
@@ -133,7 +141,7 @@ A domain or a project handbook brings its skills along, or it only lists them. T
 
 - **Without a `situation`**, the skill comes together with its domain or handbook.
 - **With a `situation`**, the rules of the domain or handbook end with a list that names every waiting skill and when it is needed. The skill arrives when one of its `triggers` matches or when the focus names it (`skill:<id>`), and it stays as long as its domain or handbook stays.
-- **A situation without a usable trigger** is refused. A running session then brings the skill along instead of losing it.
+- **A situation without a usable trigger** is refused on validation and save. In a running session, a skill whose `triggers` are missing or empty comes along with its scope instead of waiting forever, while a trigger naming an unknown condition is refused by name (`<rizzstructions missing="text-refused">`).
 
 `rizzstructions adopt <SKILL.md> --domain <id> --situation "<when>" --trigger '<json>'` writes such an entry.
 
@@ -153,7 +161,7 @@ A reminder of the general layer or of a rizzplay can wait in the same way:
 }
 ```
 
-- **Without a `situation`**, the reminder comes with the first message. A focus that does not name it takes it out of the session.
+- **Without a `situation`**, the reminder holds in every session: it comes with the first message and stays whatever the focus names.
 - **With a `situation`**, it comes when one of its `triggers` matches, whatever the focus names, and stays until the session ends. A focus can bring it earlier (`reminder:<id>`).
 - **`"triggers": [{ "contractPhases": ["working"] }]`** means that the work on a request has started: its reading is recorded. A session without a request contract has no such phase, so there the reminder comes with the first message.
 - **A situation without a usable trigger**, and triggers without a situation, are refused. A running session names the reminder that is missing.
@@ -229,13 +237,24 @@ The service keeps the last `contract` of every session in `contracts.json` besid
 
 It also writes down which texts the context of a session already holds: one file per session in `session-memory/`, kept for two days after the last event of the session. So a restart does not bring a text a second time. A handbook or an instruction that changed in the meantime comes in full, and so does every text after a compaction that happened while the service was down.
 
-Built-in state-driven rules include `rattorney`'s session contract and task focus (`namespace: "contract"`, `"work-focus"`) and `quotapus`'s dismissible low-noise subscription-switch nudge (`scope: "machine"`, `namespace: "quota-advice"`, `SRQ-RIZ-079`). Full wire specification: `https://cmoniq.eu/docs/interoperability/live-state-and-nudges/`.
+Built-in state-driven rules include `rattorney`'s session contract and task focus (`namespace: "contract"`, `"work-focus"`), `rattorney`'s machine-wide deferred task wake-up nudges (`scope: "machine"`, `namespace: "deferred-wakeups"`, `SRQ-RIZ-084` — zero-LLM date/cue evaluation with `AND` semantics for `after`+`cue`, project-scoped date-only surfacing, `snoozedUntil` silence, once-per-session dedup persisted across restarts, and a per-turn cap of 2), and `quotapus`'s dismissible low-noise subscription-switch nudge (`scope: "machine"`, `namespace: "quota-advice"`, `SRQ-RIZ-079`). Full wire specification: `https://cmoniq.eu/docs/interoperability/live-state-and-nudges/`.
+
+---
+
+## Collection of Used Texts
+
+The service keeps which skills, project handbooks, usage manuals and craft domains the agents received in `$XDG_DATA_HOME/rizzstructions/used-texts/` (fallback `~/.local/share/rizzstructions/used-texts/`):
+
+- `texts/<id>--<hash>.md`: every full prompt once, exactly as delivered. A changed prompt is a new file.
+- `uses.jsonl`: one line per session and text, written when the session receives the text for the first time: `at`, `program`, `session`, `projectHandbooks`, `id`, `reason` and `text` (the name of the file).
+
+The history of the injections holds every delivery and is deleted after 30 days or above 2 GB; rizzstructions deletes nothing from the collection.
 
 ---
 
 ## Delivery Across IDEs
 
-The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files. Section context markers (`Informative note to all agents: ...`) are emitted only when `squirrelevant` is registered and enabled in `cmoniq-tools.json` (and the IDE supports context marks), saving tokens on standalone setups. On events where an IDE declares `canSay: false` (Antigravity tool hooks, Codex `PostCompact`), `rizzstructions` observes signals, trackers, and compaction resets silently (`observeOnly`) and flushes queued reminders or lean compaction recovery on the next speakable hook.
+The engine emits into one abstract transcript channel; `@cmoniq/cmoniq-ide-adapter` translates delivery natively per IDE (`synthetic` messages in OpenCode, `additionalContext` in Claude Code, `injectSteps` in Antigravity, and hook responses in Codex) without editing user IDE configuration files. Section context markers (`Informative note to all agents: ...`) are emitted only when `squirrelevant` is registered and enabled in `cmoniq-tools.json` (and the IDE supports context marks), saving tokens on standalone setups. On events where an IDE declares `canSay: false` (Antigravity tool hooks, Codex `PostCompact`), `rizzstructions` observes signals, trackers, and compaction resets silently (`observeOnly`) and flushes queued reminders or lean compaction recovery on the next speakable hook. When `ide-adapter` delivers a prompt with origin `program` (such as a Claude Code `<task-notification>` or an Antigravity wakeup) in a session that already holds an earlier `user` or `unknown` prompt, `rizzstructions` delivers no text at that prompt, leaves the turn and stored prompt unchanged, and delivers any due texts at the next speakable tool call (or next speakable event when tool calls are observe-only, `SRQ-RIZ-085`); sessions started solely by a program still receive their texts.
 
 <!-- generated: public-kit.docs-footer -->
 ---

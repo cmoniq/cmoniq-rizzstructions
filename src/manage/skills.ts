@@ -16,7 +16,7 @@ import type { TargetRegistry } from "../targets/types.js"
 import { allSkillFilePaths } from "../skills/registry.js"
 import { listStudioSkills, writeStudioSkillFiles } from "../ui/skills.js"
 import { refuseGovernedId } from "./governance.js"
-import { printJson, readDocument, readRegistryOf, refuseMissingId, saveRegistry } from "./manage-io.js"
+import { checkRegistry, printJson, readDocument, readRegistryOf, refuseMissingId, saveRegistry } from "./manage-io.js"
 
 /** The `skill` command: list, set, remove. */
 export async function runSkillCommand(args: readonly string[]): Promise<number> {
@@ -84,10 +84,11 @@ function setSkill(configDir: string, id: string | undefined, args: readonly stri
     return 1
   }
   const registry = read.registry
+  const next: TargetRegistry = { ...registry, skills: { ...registry.skills, [id]: body.entry } }
+  if (!checkRegistry(next)) return 1
   const files = writeStudioSkillFiles(configDir, [
     { id, scope: { kind: "general" }, description: body.description, content: body.content },
   ])
-  const next: TargetRegistry = { ...registry, skills: { ...registry.skills, [id]: body.entry } }
   const saved = saveRegistry(configDir, next)
   if (!saved.ok) return 1
   printJson({ command: "skill set", id, skill: body.entry, files, path: saved.path })

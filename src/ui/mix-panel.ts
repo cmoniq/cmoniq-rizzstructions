@@ -26,15 +26,15 @@ const MIX_DELIVERY_WINDOW = 50;
 function renderMixPanel() {
   return [
     '<div class="mix-body">',
-    '  <div class="mix-live">',
+    '  <div class="lc-panel mix-canvas-frame">',
     '    <canvas id="mixCanvas" width="960" height="420"></canvas>',
     '  </div>',
-    '  <div class="mix-side">',
-    '    <h3 class="mix-heading">Prompts of the session</h3>',
+    '  <div class="lc-panel mix-side">',
+    '    <h3 class="lc-group-label mix-heading">Prompts of the session</h3>',
     '    <ul id="mixList" class="mix-list" aria-label="Prompts of the session"></ul>',
     '  </div>',
     '</div>',
-    '<div id="mixDetail" class="mix-detail" aria-live="polite">No prompt chosen yet.</div>',
+    '<div id="mixDetail" class="lc-text-well mix-detail" aria-live="polite">No prompt chosen yet.</div>',
   ].join("\\n");
 }
 
@@ -58,7 +58,7 @@ function mixDrawList() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "mix-line" + (MIX.selected === prompt.id ? " selected" : "");
+    button.className = "lc-row mix-line" + (MIX.selected === prompt.id ? " selected" : "");
     button.dataset.prompt = prompt.id;
     button.setAttribute("aria-pressed", MIX.selected === prompt.id ? "true" : "false");
     button.textContent =
@@ -86,7 +86,7 @@ function mixUpdateListSelection() {
     const button = item.children && item.children[0];
     if (!button) continue;
     const selected = button.dataset.prompt === MIX.selected;
-    button.className = "mix-line" + (selected ? " selected" : "");
+    button.className = "lc-row mix-line" + (selected ? " selected" : "");
     button.setAttribute("aria-pressed", selected ? "true" : "false");
   }
 }
@@ -114,7 +114,7 @@ function mixDrawDetail() {
     MIX_PANEL.limit = MIX_DELIVERY_WINDOW;
   }
   const heading = document.createElement("div");
-  heading.className = "mix-detail-heading";
+  heading.className = "lc-group-label mix-detail-heading";
   heading.textContent = prompt.id + " · " + (prompt.scopeId || scopeColourOf(prompt.kind).label);
   detail.appendChild(heading);
   const deliveries = document.createElement("ul");
@@ -124,7 +124,9 @@ function mixDrawDetail() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "mix-delivery" + (MIX_PANEL.picked === delivery.id ? " selected" : "");
+    const picked = MIX_PANEL.picked === delivery.id;
+    button.className = "lc-row mix-delivery" + (picked ? " selected" : "");
+    button.setAttribute("aria-pressed", picked ? "true" : "false");
     button.dataset.delivery = delivery.id;
     button.textContent =
       "step " + delivery.step +
@@ -141,7 +143,7 @@ function mixDrawDetail() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "mix-deliveries-more";
+    button.className = "lc-button lc-button-small mix-deliveries-more";
     button.textContent = remaining > MIX_DELIVERY_WINDOW
       ? "Show more (" + remaining + " remaining)"
       : "Show all (" + remaining + " remaining)";

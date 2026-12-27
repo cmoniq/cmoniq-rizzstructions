@@ -22,7 +22,15 @@ export type InjectionWindowState = "scope" | "triggered"
 export type InjectionTransitionKind = "activated" | "deactivated"
 
 /** Why a prompt came into the session or left it. */
-export type InjectionTransitionReason = "scope" | "trigger" | "until" | "step-end" | "turn-end" | "session-deleted"
+export type InjectionTransitionReason =
+  | "scope"
+  | "trigger"
+  | "until"
+  | "step-end"
+  | "turn-end"
+  | "when-false"
+  | "focus"
+  | "session-deleted"
 
 /** The scopes of a session: the project handbooks, the usage manuals and the craft domains. */
 export interface InjectionScopes {
@@ -74,6 +82,14 @@ export interface InjectionDelivery {
   readonly text?: string
 }
 
+/** A prompt that failed or was refused in a step. */
+export interface InjectionFailure {
+  /** The id of the prompt. */
+  readonly id: string
+  /** Why the prompt failed or was refused. */
+  readonly reason: string
+}
+
 /** The work of a step, as far as a view can use it. */
 export interface InjectionWork {
   readonly tool?: string
@@ -105,6 +121,8 @@ export interface InjectionStepRecord {
   readonly transitions: readonly InjectionTransition[]
   /** The instructions that were delivered in the step. */
   readonly deliveries: readonly InjectionDelivery[]
+  /** The prompts that failed or were refused in the step, omitted when none failed. */
+  readonly failures?: readonly InjectionFailure[]
 }
 
 /** The summary of a session, live or historic. */

@@ -152,6 +152,31 @@ export function projectOfFiles(
   return undefined
 }
 
+/**
+ * The changed files that belong to a project, resolved behind symlinks (keeping the link path too
+ * when it differs so rules matching either path hear it). Files outside every project are left out.
+ */
+export function projectFilesOf(
+  paths: readonly string[],
+  place: CallPlace,
+  signals: Map<string, ExtractedTargetSignals>,
+): string[] {
+  const result: string[] = []
+  const seen = new Set<string>()
+  const add = (value: string): void => {
+    if (value && !seen.has(value)) {
+      seen.add(value)
+      result.push(value)
+    }
+  }
+  for (const path of paths) {
+    if (!projectOfFile(path, place, signals)) continue
+    add(realPathOf(path, place.cwd))
+    add(path)
+  }
+  return result
+}
+
 /** The answer while a session has a focus and has changed no file of a project: none is worked on yet. */
 export const NO_PROJECT_YET: TargetIdentificationResult = {
   target: "",

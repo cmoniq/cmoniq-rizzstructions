@@ -1,5 +1,7 @@
 import { FOCUS_STATE_NAMESPACE, namedIds, type FocusContext, type FocusState } from "../core/focus.js"
-import type { TargetSessionSnapshot } from "./types.js"
+import { matchesEnvFilter } from "../core/prompt.js"
+import { normalizeDomain, normalizeTargetScopes } from "./registry.js"
+import type { TargetRegistry, TargetSessionSnapshot } from "./types.js"
 
 /**
  * The scopes a session wears, named by their ids.
@@ -69,4 +71,33 @@ export function scopesOfSession(ctx: FocusContext): SessionScopeIds {
     selectedScopes(ctx.state<TargetSessionSnapshot>("target")),
     ctx.state<readonly string[]>(MANUALS_STATE_NAMESPACE) ?? [],
   )
+}
+
+/**
+ * The scopes of a session that belong to the environment of this machine (SRQ-RIZ-048).
+ *
+ * A scope whose `env` filter does not match `machineEnv` stays out of the session completely —
+ * its rules, conditional instructions, and skills are all excluded on other machines.
+ */
+export function scopesForMachineEnv(
+  registry: TargetRegistry,
+  scopes: SessionScopeIds,
+  machineEnv: readonly string[],
+): SessionScopeIds {
+  return {
+    handbooks: scopes.handbooks.filter((id) => {
+      const spec = registry.targets?.[id]
+      return !spec || matchesEnvFilter(normalizeTargetScopes(spec).develop.env, machineEnv)
+    }),
+    useTargets: scopes.useTargets.filter((id) => {
+      const spec = registry.targets?.[id]
+      if (!spec) return true
+      const use = normalizeTargetScopes(spec).use
+      return matchesEnvFilter(use?.env ?? spec.env, machineEnv)
+    }),
+    domains: scopes.domains.filter((id) => {
+      const spec = registry.domains?.[id]
+      return !spec || matchesEnvFilter(normalizeDomain(spec).env, machineEnv)
+    }),
+  }
 }

@@ -59,63 +59,64 @@ export const STUDIO_CLIENT_SCOPE_CARD = `function renderScopeSection(t, kind) {
   const match = scopeValue(t, kind, "match", {}) || {};
   const instructions = scopeValue(t, kind, "conditionalInstructions", []) || [];
 
+  const tone = isDevelop ? "accent" : "open";
   let html = \`
-    <div class="card scope-card \${kind}" id="scope-\${kind}">
-      <div class="row" style="margin-bottom:10px;">
-        <span class="scope-tag \${kind}">\${kind}</span>
-        <strong style="font-size:15px;">\${esc(title)}</strong>
+    <div class="lc-card studio-card" data-tone="\${tone}" id="scope-\${kind}">
+      <div class="row row-gap">
+        <span class="lc-kind-badge is-quiet">\${kind}</span>
+        <strong>\${esc(title)}</strong>
         <span class="spacer"></span>
       </div>
-      <div class="grid-2" style="margin-bottom:10px;">
-        <div>
-          <label>Rules file (relative to config dir)</label>
-          <input type="text" class="s-rules" data-scope="\${kind}" data-field="rules" value="\${esc(rules)}" placeholder="targets/\${esc(selectedTarget)}/AGENTS.md" />
+      <div class="grid-2 row-gap">
+        <div class="lc-field">
+          <label class="lc-field-label">Rules file (relative to config dir)</label>
+          <input type="text" class="lc-input s-rules" data-scope="\${kind}" data-field="rules" value="\${esc(rules)}" placeholder="targets/\${esc(selectedTarget)}/AGENTS.md" />
         </div>
-        <div>
-          <label>Skills (comma-separated)</label>
-          <input type="text" class="s-skills" data-scope="\${kind}" data-field="skills" value="\${esc(listToCsv(skills))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Skills (comma-separated)</label>
+          <input type="text" class="lc-input s-skills" data-scope="\${kind}" data-field="skills" value="\${esc(listToCsv(skills))}" />
         </div>
       </div>
       \${isDevelop ? "" : \`
-      <div style="margin-bottom:10px;">
-        <label>Scope name — the word that names this scope in the command that switches it on</label>
-        <input type="text" class="s-name" data-scope="use" data-field="name" value="\${esc(String(scopeValue(t, "use", "name", "") ?? ""))}" placeholder="e.g. api — then: use \${esc(selectedTarget)} api" />
+      <div class="lc-field row-gap">
+        <label class="lc-field-label">Scope name — the word that names this scope in the command that switches it on</label>
+        <input type="text" class="lc-input s-name" data-scope="use" data-field="name" value="\${esc(String(scopeValue(t, "use", "name", "") ?? ""))}" placeholder="e.g. api — then: use \${esc(selectedTarget)} api" />
       </div>\`}
       <div class="skill-pills">
-        \${skills.map(s => \`<span class="skill-pill" data-scope="\${kind}" data-skill="\${esc(s)}">\${esc(s)}<button class="s-move" data-to="\${other}" title="Move to the \${other} scope">→\${other}</button><button class="s-remove" title="Remove from the \${kind} scope">✕</button></span>\`).join("")}
+        \${skills.map(s => \`<span class="lc-item-chip is-compact skill-pill" data-scope="\${kind}" data-skill="\${esc(s)}"><span class="lc-item-chip-name">\${esc(s)}</span><button class="lc-text-button s-move" data-to="\${other}" title="Move to the \${other} scope">→\${other}</button><button class="lc-text-button s-remove" title="Remove from the \${kind} scope">✕</button></span>\`).join("")}
       </div>
-      <div class="grid-2" style="margin-top:10px;">
-        <div>
-          <label>Layer 1 Match — Repos (comma-separated)</label>
-          <input type="text" class="s-repos" data-scope="\${kind}" data-field="repos" value="\${esc(listToCsv(match.repos))}" />
+      <div class="grid-2 row-top">
+        <div class="lc-field">
+          <label class="lc-field-label">Layer 1 Match — Repos (comma-separated)</label>
+          <input type="text" class="lc-input s-repos" data-scope="\${kind}" data-field="repos" value="\${esc(listToCsv(match.repos))}" />
         </div>
-        <div>
-          <label>Layer 1 Match — Paths (comma-separated)</label>
-          <input type="text" class="s-paths" data-scope="\${kind}" data-field="paths" value="\${esc(listToCsv(match.paths))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Layer 1 Match — Paths (comma-separated)</label>
+          <input type="text" class="lc-input s-paths" data-scope="\${kind}" data-field="paths" value="\${esc(listToCsv(match.paths))}" />
         </div>
-        <div>
-          <label>Layer 1 Match — Hosts / IPs (comma-separated)</label>
-          <input type="text" class="s-hosts" data-scope="\${kind}" data-field="hosts" value="\${esc(listToCsv(match.hosts))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Layer 1 Match — Hosts / IPs (comma-separated)</label>
+          <input type="text" class="lc-input s-hosts" data-scope="\${kind}" data-field="hosts" value="\${esc(listToCsv(match.hosts))}" />
         </div>
-        <div>
-          <label>Layer 1 Match — Keywords (comma-separated)</label>
-          <input type="text" class="s-keywords" data-scope="\${kind}" data-field="keywords" value="\${esc(listToCsv(match.keywords))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Layer 1 Match — Keywords (comma-separated)</label>
+          <input type="text" class="lc-input s-keywords" data-scope="\${kind}" data-field="keywords" value="\${esc(listToCsv(match.keywords))}" />
         </div>
         \${isDevelop ? "" : \`
-        <div>
-          <label>Tool-call Match — Commands (comma-separated)</label>
-          <input type="text" class="s-commands" data-scope="use" data-field="commands" value="\${esc(listToCsv(match.commands))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Tool-call Match — Commands (comma-separated)</label>
+          <input type="text" class="lc-input s-commands" data-scope="use" data-field="commands" value="\${esc(listToCsv(match.commands))}" />
         </div>
-        <div>
-          <label>Tool-call Match — MCP servers (comma-separated)</label>
-          <input type="text" class="s-mcp-servers" data-scope="use" data-field="mcpServers" value="\${esc(listToCsv(match.mcpServers))}" />
+        <div class="lc-field">
+          <label class="lc-field-label">Tool-call Match — MCP servers (comma-separated)</label>
+          <input type="text" class="lc-input s-mcp-servers" data-scope="use" data-field="mcpServers" value="\${esc(listToCsv(match.mcpServers))}" />
         </div>\`}
       </div>
-      <div class="row" style="margin:12px 0 0;">
+      <div class="row row-top">
         <strong>Conditional Instructions (\${instructions.length})</strong>
-        <span class="muted">\${isDevelop ? "Active while this project handbook is the one the session works on." : "Active while this usage manual is in the session."}</span>
+        <span class="lc-small-print">\${isDevelop ? "Active while this project handbook is the one the session works on." : "Active while this usage manual is in the session."}</span>
         <span class="spacer"></span>
-        <button class="small s-add-instruction" data-scope="\${kind}">+ Add Conditional Instruction</button>
+        <button class="lc-button lc-button-small s-add-instruction" data-scope="\${kind}">+ Add Conditional Instruction</button>
       </div>
     </div>
   \`;

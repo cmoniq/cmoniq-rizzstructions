@@ -37,11 +37,11 @@ const REGISTRY: TargetRegistry = {
 
 const PLAYBOOK: TestPlaybook = { registry: REGISTRY, ruleFolders: ["domains/web"], skillFolders: {} }
 
-/** A session whose focus names the reminder and the craft domain; their texts are longer than a message. */
+/** A session whose focus names the craft domain; its texts and the always-on reminder are longer than a message. */
 const inSession = (run: (session: FocusedSession) => Promise<void>) =>
   runSession(PLAYBOOK, undefined, async (session) => {
     session.rewrite("domains/web/AGENTS.md", LONG)
-    await session.focusOn("domain:web", "reminder:stay-calm")
+    await session.focusOn("domain:web")
     await run(session)
   })
 

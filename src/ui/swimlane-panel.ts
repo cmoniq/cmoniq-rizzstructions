@@ -25,16 +25,16 @@ function renderSwimlanePanel() {
   return [
     '<div class="swimlane-panel">',
     '  <div class="row swimlane-row">',
-    '    <button id="swimlaneAxis" type="button">Time axis</button>',
-    '    <label for="swimlanePlayhead">Replay</label>',
-    '    <input id="swimlanePlayhead" type="range" min="0" max="0" value="0" />',
-    '    <button id="swimlaneLive" type="button">Live</button>',
+    '    <button class="lc-button lc-button-small" id="swimlaneAxis" type="button">Time axis</button>',
+    '    <label class="lc-field-label" for="swimlanePlayhead">Replay</label>',
+    '    <input class="lc-slider" id="swimlanePlayhead" type="range" min="0" max="0" value="0" />',
+    '    <button class="lc-button lc-button-small" id="swimlaneLive" type="button">Live</button>',
     '  </div>',
-    '  <canvas id="swimlaneCanvas" width="960" height="280"></canvas>',
+    '  <div class="lc-panel mix-canvas-frame"><canvas id="swimlaneCanvas" width="960" height="280"></canvas></div>',
     '  <ul id="swimlaneLanes" class="lane-list" aria-label="Lanes of the timeline"></ul>',
-    '  <p class="swimlane-hint">Drag over the bar below to zoom into the session.</p>',
-    '  <canvas id="swimlaneOverview" width="960" height="44"></canvas>',
-    '  <div id="swimlaneTooltip" class="session-tooltip" hidden></div>',
+    '  <p class="lc-small-print swimlane-hint">Drag over the bar below to zoom into the session.</p>',
+    '  <div class="lc-panel swimlane-overview-wrap"><canvas id="swimlaneOverview" width="960" height="44"></canvas></div>',
+    '  <div id="swimlaneTooltip" class="lc-tooltip session-tooltip" hidden></div>',
     '</div>',
   ].join("\\n");
 }
@@ -51,10 +51,16 @@ function renderSwimlaneLanes() {
   list.innerHTML = "";
   for (const lane of window.STUDIO_SWIMLANE.lanes()) {
     const item = document.createElement("li");
+    item.dataset.group = lane.groupKey || lane.kind;
+    if (lane.handbook) item.dataset.handbook = lane.handbook;
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "lane-name";
+    button.className = "lc-item-chip is-compact lane-name";
     button.dataset.prompt = lane.id;
+    button.dataset.group = lane.groupKey || lane.kind;
+    if (lane.handbook) button.dataset.handbook = lane.handbook;
+    const colour = scopeColourOf(lane.kind);
+    button.style.borderLeft = "3px solid hsl(" + colour.hue + ", " + colour.saturation + "%, " + colour.lightness + "%)";
     button.textContent = lane.id;
     button.title = lane.id;
     button.addEventListener("click", () => mixSelect(lane.id));
@@ -101,10 +107,10 @@ function swimlaneOpenMarker(marker) {
 function swimlaneGrow(added) {
   const fresh = Array.isArray(added) ? added : [];
   if (!fresh.length) return;
-  const before = window.STUDIO_SWIMLANE.lanes().map((lane) => lane.id).join("|");
+  const before = window.STUDIO_SWIMLANE.lanes().map((lane) => lane.id + "@" + (lane.groupKey || lane.kind)).join("|");
   SWIMLANE_PANEL.records = SWIMLANE_PANEL.records.concat(fresh);
   window.STUDIO_SWIMLANE.append(fresh);
-  const after = window.STUDIO_SWIMLANE.lanes().map((lane) => lane.id).join("|");
+  const after = window.STUDIO_SWIMLANE.lanes().map((lane) => lane.id + "@" + (lane.groupKey || lane.kind)).join("|");
   if (before !== after) renderSwimlaneLanes();
   const playhead = document.getElementById("swimlanePlayhead");
   if (playhead) playhead.max = String(Math.max(0, SWIMLANE_PANEL.records.length - 1));

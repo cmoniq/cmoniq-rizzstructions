@@ -1,8 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, truncateSync, unlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { HistoryStore, type InjectionStepRecord } from "../src/index.js"
+import { readHistoryTrace } from "../src/service/history-trace.js"
 import { makeHistoryDir, recordOf } from "./history-harness.js"
 
 /**
@@ -363,6 +364,46 @@ test("the archive evicts the oldest history when the archive grows over its byte
   }
 })
 
+test("a store without limits of its own keeps the archive for 30 days and up to 2 GB", () => {
+  const day = 24 * 60 * 60 * 1000
+  const gigabyte = 1024 ** 3
+  const clock = 1_700_000_000_000
+  const survivorsOf = (histories: ReadonlyArray<{ readonly name: string; readonly ageDays: number; readonly bytes: number }>): string[] => {
+    const dir = makeHistoryDir()
+    try {
+      const archive = join(dir, "archive")
+      mkdirSync(archive, { recursive: true })
+      for (const { name, ageDays, bytes } of histories) {
+        const path = join(archive, `opencode__${name}.jsonl`)
+        // A sparse file takes no room on the disk; its record stands at the end.
+        const line = `\n${JSON.stringify({ ...recordOf(name, 1, "prompt"), at: clock - ageDays * day })}\n`
+        writeFileSync(path, "", "utf8")
+        truncateSync(path, Math.max(0, bytes - Buffer.byteLength(line)))
+        appendFileSync(path, line, "utf8")
+      }
+      new HistoryStore({ dir, now: () => clock }).archiveIdle()
+      return readdirSync(archive).map((file) => file.replace(/^opencode__|\.jsonl$/g, "")).sort()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  assert.deepEqual(
+    survivorsOf([{ name: "day30", ageDays: 30, bytes: 0 }, { name: "day31", ageDays: 31, bytes: 0 }]),
+    ["day30"],
+  )
+  assert.deepEqual(
+    survivorsOf([{ name: "newer", ageDays: 4, bytes: gigabyte }, { name: "older", ageDays: 5, bytes: gigabyte }]),
+    ["newer", "older"],
+    "exactly 2 GB stay",
+  )
+  assert.deepEqual(
+    survivorsOf([{ name: "newer", ageDays: 4, bytes: gigabyte }, { name: "older", ageDays: 5, bytes: gigabyte + 1 }]),
+    ["newer"],
+    "one byte more evicts the oldest history",
+  )
+})
+
 test("the archive sweeps the idle histories while the service appends", () => {
   const dir = makeHistoryDir()
   try {
@@ -377,6 +418,163 @@ test("the archive sweeps the idle histories while the service appends", () => {
     assert.ok(!existsSync(join(dir, "opencode__live.jsonl")), "the idle history left the live directory")
     assert.ok(existsSync(join(dir, "archive", "opencode__live.jsonl")), "the idle history moved into the archive")
     assert.ok(existsSync(join(dir, "opencode__later.jsonl")), "the history that received a record stays live")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+/** Every file and folder under `dir` with its exact bytes, sorted by relative path. */
+function snapshotFolder(dir: string, prefix = ""): Array<[string, string | Buffer]> {
+  const entries: Array<[string, string | Buffer]> = []
+  for (const dirent of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = prefix ? `${prefix}/${dirent.name}` : dirent.name
+    const full = join(dir, dirent.name)
+    if (dirent.isDirectory()) {
+      entries.push([rel, "dir"])
+      entries.push(...snapshotFolder(full, rel))
+    } else {
+      entries.push([rel, readFileSync(full)])
+    }
+  }
+  return entries
+}
+
+test("a store opened for reading runs no archive round and leaves the folder byte for byte the same", () => {
+  const dir = makeHistoryDir()
+  try {
+    const clock = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    const idle = { ...recordOf("idle", 1, "prompt"), at: clock - 3 * day }
+    const active = { ...recordOf("active", 1, "prompt"), at: clock }
+    const ancient = { ...recordOf("ancient", 1, "prompt"), at: clock - 40 * day }
+    writeFileSync(join(dir, "opencode__idle.jsonl"), `${JSON.stringify(idle)}\n`, "utf8")
+    writeFileSync(join(dir, "opencode__active.jsonl"), `${JSON.stringify(active)}\n`, "utf8")
+    mkdirSync(join(dir, "archive"), { recursive: true })
+    writeFileSync(join(dir, "archive", "opencode__ancient.jsonl"), `${JSON.stringify(ancient)}\n`, "utf8")
+    const before = snapshotFolder(dir)
+
+    const reader = new HistoryStore({
+      dir,
+      readOnly: true,
+      now: () => clock,
+      archiveKeepDays: 14,
+      maxArchiveBytes: 1,
+    })
+
+    assert.equal(reader.read().length, 2, "the idle history stays readable because no archive round ran")
+    assert.equal(reader.summaries().length, 2)
+    assert.equal(reader.recentHistories().flatMap((history) => history.read()).length, 2)
+    assert.deepEqual(snapshotFolder(dir), before, "the folder is byte for byte the same after reading")
+
+    // A read-only open does not consume the archive cooldown of a writable store on the same folder.
+    new HistoryStore({ dir, now: () => clock, archiveKeepDays: 14, maxArchiveBytes: 0 })
+    assert.ok(!existsSync(join(dir, "opencode__idle.jsonl")), "a writable store still archives the idle history")
+    assert.ok(existsSync(join(dir, "archive", "opencode__idle.jsonl")))
+    assert.ok(!existsSync(join(dir, "archive", "opencode__ancient.jsonl")), "a writable store still prunes expired archives")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a store opened for reading refuses writes, archival, and subscriptions without creating files", () => {
+  const root = makeHistoryDir()
+  const missing = join(root, "missing")
+  try {
+    const reader = new HistoryStore({ dir: missing, readOnly: true })
+
+    assert.deepEqual(reader.read(), [])
+    assert.deepEqual(reader.summaries(), [])
+    assert.deepEqual(reader.recentHistories(), [])
+    assert.equal(existsSync(missing), false, "opening and reading a missing folder creates nothing")
+
+    assert.throws(() => reader.append(recordOf("s1", 1, "prompt")), /REFUSED:.*read-only/)
+    assert.throws(() => reader.archiveIdle(), /REFUSED:.*read-only/)
+    assert.throws(() => reader.subscribe(() => undefined), /REFUSED:.*read-only/)
+    assert.throws(() => reader.poll(), /REFUSED:.*read-only/)
+    assert.equal(existsSync(missing), false, "refused calls leave the missing folder uncreated")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("recentHistories orders newest first and the trace keeps its early stop through the store", () => {
+  const dir = makeHistoryDir()
+  try {
+    const now = 1_700_000_010_000
+    const delivery = (id: string) => ({
+      id,
+      form: "full" as const,
+      reason: "activation" as const,
+      tokens: 10,
+      text: "THE FULL TEXT",
+    })
+    const newerPath = join(dir, "opencode__newer.jsonl")
+    const olderPath = join(dir, "opencode__older.jsonl")
+    writeFileSync(
+      newerPath,
+      [
+        JSON.stringify({ ...recordOf("newer", 1, "prompt"), at: now - 100, deliveries: [delivery("first")] }),
+        JSON.stringify({ ...recordOf("newer", 2, "prompt"), at: now, deliveries: [delivery("second")] }),
+      ].join("\n") + "\n",
+      "utf8",
+    )
+    // An artificially newer record timestamp inside an older-mtime file can only surface if the
+    // older file is actually opened and read, proving whether the early stop fired.
+    writeFileSync(
+      olderPath,
+      `${JSON.stringify({ ...recordOf("older", 1, "prompt"), at: now + 1000, deliveries: [delivery("sentinel")] })}\n`,
+      "utf8",
+    )
+    utimesSync(newerPath, new Date(now), new Date(now))
+    utimesSync(olderPath, new Date(now - 5000), new Date(now - 5000))
+    const before = snapshotFolder(dir)
+
+    const reader = new HistoryStore({ dir, readOnly: true })
+    const histories = reader.recentHistories()
+    assert.equal(histories.length, 2)
+    assert.ok(histories[0]!.changedAt > histories[1]!.changedAt, "histories are ordered newest first")
+    assert.deepEqual(histories[1]!.read({ session: "newer" }), [])
+    assert.equal(histories[0]!.read()[0]?.deliveries[0]?.text, undefined, "instruction text is omitted by default")
+    assert.equal(histories[0]!.read({ includeText: true })[0]?.deliveries[0]?.text, "THE FULL TEXT")
+
+    const stopped = readHistoryTrace(dir, { tail: 2 })
+    assert.deepEqual(
+      stopped?.map((entry) => entry.ruleId),
+      ["first", "second"],
+      "early stop skips files whose mtime is older than the oldest kept entry",
+    )
+
+    const continued = readHistoryTrace(dir, { tail: 3 })
+    assert.deepEqual(
+      continued?.map((entry) => entry.ruleId),
+      ["first", "second", "sentinel"],
+      "when the tail needs more entries, older files are read",
+    )
+
+    const filtered = readHistoryTrace(dir, { session: "older", tail: 2 })
+    assert.deepEqual(
+      filtered?.map((entry) => entry.ruleId),
+      ["sentinel"],
+    )
+    assert.deepEqual(snapshotFolder(dir), before, "tracing leaves the folder byte for byte the same")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a read-only store tolerates a history file archived between listing and reading", () => {
+  const dir = makeHistoryDir()
+  try {
+    const file = join(dir, "opencode__s1.jsonl")
+    writeFileSync(file, `${JSON.stringify(recordOf("s1", 1, "prompt"))}\n`, "utf8")
+    const reader = new HistoryStore({ dir, readOnly: true })
+    const [handle] = reader.recentHistories()
+    assert.ok(handle)
+
+    unlinkSync(file)
+
+    assert.deepEqual(handle.read(), [])
+    assert.deepEqual(handle.read({ session: "s1" }), [])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

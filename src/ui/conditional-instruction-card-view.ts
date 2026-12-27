@@ -25,75 +25,75 @@ function untilOf(c) {
 }
 
 function renderInstructionCard(c, cidx, scope) {
-  const dis = c.enabled === false ? "disabled-card" : "";
+  const dis = c.enabled === false ? "is-dimmed" : "";
   const priority = c.priority || "normal";
   const until = untilOf(c);
   const trigger = triggerOf(c);
   const forms = c.forms || {};
   return \`
-      <div class="card \${dis}" data-cscope="\${scope}" data-cidx="\${cidx}">
-        <div class="row" style="margin-bottom:8px;">
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);">
+      <div class="lc-card studio-card \${dis}" data-cscope="\${scope}" data-cidx="\${cidx}">
+        <div class="row row-gap">
+          <label class="lc-check-row">
             <input type="checkbox" class="c-enabled" \${c.enabled !== false ? "checked" : ""} /> Enabled
           </label>
-          <input type="text" class="c-id" value="\${esc(c.id)}" placeholder="instruction-id" style="max-width:160px;font-family:monospace;" />
-          <input type="text" class="c-label" value="\${esc(c.label)}" placeholder="Sidebar label" style="max-width:200px;" />
-          <select class="c-priority" style="max-width:110px;">
+          <input type="text" class="lc-input lc-mono field-id c-id" value="\${esc(c.id)}" placeholder="instruction-id" />
+          <input type="text" class="lc-input field-narrow c-label" value="\${esc(c.label)}" placeholder="Sidebar label" />
+          <select class="lc-input field-short c-priority">
             \${PRIORITIES.map(p => \`<option value="\${p}" \${priority===p?"selected":""}>\${p}</option>\`).join("")}
           </select>
           <span class="spacer"></span>
-          <button class="small danger c-del">Remove</button>
+          <button class="lc-button lc-button-small lc-button-danger c-del">Remove</button>
         </div>
-        <div class="grid-2" style="margin-bottom:8px;">
-          <div>
-            <label>Trigger: promptMatches (regex, optional)</label>
-            <input type="text" class="c-trigger-prompt" value="\${esc(trigger.when.promptMatches ?? "")}" placeholder="e.g. ssh|docker|restart" />
+        <div class="grid-2 row-gap">
+          <div class="lc-field">
+            <label class="lc-field-label">Trigger: promptMatches (regex, optional)</label>
+            <input type="text" class="lc-input c-trigger-prompt" value="\${esc(trigger.when.promptMatches ?? "")}" placeholder="e.g. ssh|docker|restart" />
           </div>
-          <div>
-            <label>Trigger: requestMatches (regex on the reading of a request, optional)</label>
-            <input type="text" class="c-trigger-request" value="\${esc(trigger.when.requestMatches ?? "")}" placeholder="e.g. bug|crash" />
+          <div class="lc-field">
+            <label class="lc-field-label">Trigger: requestMatches (regex on the reading of a request, optional)</label>
+            <input type="text" class="lc-input c-trigger-request" value="\${esc(trigger.when.requestMatches ?? "")}" placeholder="e.g. bug|crash" />
           </div>
-          <div>
-            <label>Trigger: pathContains (comma-separated, optional)</label>
-            <input type="text" class="c-trigger-paths" value="\${esc(listToCsv(trigger.when.pathContains))}" placeholder="e.g. pom.xml, .java" />
+          <div class="lc-field">
+            <label class="lc-field-label">Trigger: pathContains (comma-separated, optional)</label>
+            <input type="text" class="lc-input c-trigger-paths" value="\${esc(listToCsv(trigger.when.pathContains))}" placeholder="e.g. pom.xml, .java" />
           </div>
-          <div>
-            <label>Trigger: tools (comma-separated, optional)</label>
-            <input type="text" class="c-trigger-tools" value="\${esc(listToCsv(trigger.when.tools))}" placeholder="e.g. edit, write, bash" />
+          <div class="lc-field">
+            <label class="lc-field-label">Trigger: tools (comma-separated, optional)</label>
+            <input type="text" class="lc-input c-trigger-tools" value="\${esc(listToCsv(trigger.when.tools))}" placeholder="e.g. edit, write, bash" />
           </div>
-          <div>
-            <label>Follow-up action (every trigger needs one)</label>
-            <input type="text" class="c-follow-up" value="\${esc(trigger.followUpAction ?? "")}" placeholder="what the agent does after the prompt" />
+          <div class="lc-field">
+            <label class="lc-field-label">Follow-up action (every trigger needs one)</label>
+            <input type="text" class="lc-input c-follow-up" value="\${esc(trigger.followUpAction ?? "")}" placeholder="what the agent does after the prompt" />
           </div>
         </div>
-        <div class="grid-2" style="margin-bottom:8px;">
-          <div>
-            <label>Until</label>
-            <select class="c-until">
+        <div class="grid-2 row-gap">
+          <div class="lc-field">
+            <label class="lc-field-label">Until</label>
+            <select class="lc-input c-until">
               \${UNTILS.map(u => \`<option value="\${u}" \${until.kind===u?"selected":""}>\${u}</option>\`).join("")}
             </select>
           </div>
-          <div>
-            <label>Until: promptMatches (regex, for the condition)</label>
-            <input type="text" class="c-until-prompt" value="\${esc(until.kind==="condition" ? (until.when.promptMatches ?? "") : "")}" placeholder="e.g. done|finished" />
+          <div class="lc-field">
+            <label class="lc-field-label">Until: promptMatches (regex, for the condition)</label>
+            <input type="text" class="lc-input c-until-prompt" value="\${esc(until.kind==="condition" ? (until.when.promptMatches ?? "") : "")}" placeholder="e.g. done|finished" />
           </div>
-          <div>
-            <label>Environment (comma-separated, optional)</label>
-            <input type="text" class="c-env" value="\${esc(listToCsv(c.env))}" placeholder="e.g. wsl" />
+          <div class="lc-field">
+            <label class="lc-field-label">Environment (comma-separated, optional)</label>
+            <input type="text" class="lc-input c-env" value="\${esc(listToCsv(c.env))}" placeholder="e.g. wsl" />
           </div>
         </div>
         <div class="grid-2">
-          <div>
-            <label>Full form</label>
-            <textarea class="c-full">\${esc(forms.full ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Full form</label>
+            <textarea class="lc-input c-full">\${esc(forms.full ?? "")}</textarea>
           </div>
-          <div>
-            <label>Brief form</label>
-            <textarea class="c-brief">\${esc(forms.brief ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Brief form</label>
+            <textarea class="lc-input c-brief">\${esc(forms.brief ?? "")}</textarea>
           </div>
-          <div>
-            <label>Nudge form</label>
-            <textarea class="c-nudge">\${esc(forms.nudge ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Nudge form</label>
+            <textarea class="lc-input c-nudge">\${esc(forms.nudge ?? "")}</textarea>
           </div>
         </div>
       </div>

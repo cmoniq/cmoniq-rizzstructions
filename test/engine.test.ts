@@ -1,17 +1,26 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 import {
   PromptFormValidationError,
   RizzstructionsEngine,
+  ServiceSessions,
+  compileTargetInstructions,
   createResponseOpeningInstruction,
+  renderResponseOpening,
   resolvePromptForms,
   selectPromptForm,
   validatePromptForms,
   type DeliverySink,
   type ContractOpeningSnapshot,
+  type TargetRegistry,
+  type TargetSessionSnapshot,
 } from "../src/index.js"
+import { compileRulePrompts } from "../src/targets/rules.js"
 /**
- * Proves TST-RIZ-001, TST-RIZ-020 — the system requirements whose proof this suite carries.
+ * Proves TST-RIZ-001, TST-RIZ-020, TST-RIZ-048 — the system requirements whose proof this suite carries.
  */
 
 /** Collects what the engine writes into the transcript of a session. */
@@ -174,6 +183,305 @@ test("a prompt with an environment filter stays out of a session on another mach
   assert.deepEqual(texts, ["WSL ONLY"])
 })
 
+test("TST-RIZ-048: scopes declaring a non-matching environment stay out of the session and speak when the environment matches", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rizz-scope-env-"))
+  try {
+    const configDir = join(root, "config")
+    const files: Record<string, string> = {
+      "targets/wsl-handbook/AGENTS.md": "WSL HANDBOOK RULES",
+      "targets/win-tool/USE.md": "WSL USAGE MANUAL RULES",
+      "domains/wsl-craft/AGENTS.md": "WSL CRAFT DOMAIN RULES",
+      "targets/host-box/AGENTS.md": "HOST-SPECIFIC HANDBOOK RULES",
+      "targets/shared/AGENTS.md": "SHARED HANDBOOK RULES",
+    }
+    for (const [relative, content] of Object.entries(files)) {
+      const fullPath = join(configDir, relative)
+      mkdirSync(dirname(fullPath), { recursive: true })
+      writeFileSync(fullPath, content, "utf8")
+    }
+
+    const registry: TargetRegistry = {
+      targets: {
+        "wsl-handbook": {
+          description: "WSL-only project handbook.",
+          env: ["wsl"],
+          rules: "targets/wsl-handbook/AGENTS.md",
+          rulesBrief: "WSL handbook brief.",
+          rulesNudge: "WSL handbook nudge.",
+          conditionalInstructions: [
+            {
+              id: "wsl-handbook-ci",
+              label: "wsl handbook check",
+              on: "prompt",
+              forms: {
+                full: "WSL HANDBOOK CI",
+                brief: "WSL handbook CI brief.",
+                nudge: "WSL handbook CI.",
+              },
+            },
+          ],
+        },
+        "win-tool": {
+          description: "Tool with a WSL-only usage manual.",
+          scopes: {
+            use: {
+              env: ["wsl"],
+              rules: "targets/win-tool/USE.md",
+              rulesBrief: "WSL manual brief.",
+              rulesNudge: "WSL manual nudge.",
+              conditionalInstructions: [
+                {
+                  id: "wsl-use-ci",
+                  label: "wsl usage manual check",
+                  on: "prompt",
+                  forms: {
+                    full: "WSL USAGE MANUAL CI",
+                    brief: "WSL manual CI brief.",
+                    nudge: "WSL manual CI.",
+                  },
+                },
+              ],
+            },
+          },
+        },
+        "host-box": {
+          description: "Handbook tied to one hostname.",
+          scopes: {
+            develop: {
+              env: ["workstation-a"],
+              rules: "targets/host-box/AGENTS.md",
+              rulesBrief: "Host box brief.",
+              rulesNudge: "Host box nudge.",
+            },
+          },
+        },
+        shared: {
+          description: "Handbook that belongs to every machine.",
+          rules: "targets/shared/AGENTS.md",
+          rulesBrief: "Shared brief.",
+          rulesNudge: "Shared nudge.",
+        },
+      },
+      domains: {
+        "wsl-craft": {
+          description: "WSL-only craft domain.",
+          env: ["wsl"],
+          rules: "domains/wsl-craft/AGENTS.md",
+          rulesBrief: "WSL craft brief.",
+          rulesNudge: "WSL craft nudge.",
+          conditionalInstructions: [
+            {
+              id: "wsl-domain-ci",
+              label: "wsl craft check",
+              on: "prompt",
+              forms: {
+                full: "WSL CRAFT DOMAIN CI",
+                brief: "WSL craft CI brief.",
+                nudge: "WSL craft CI.",
+              },
+            },
+          ],
+        },
+      },
+    }
+
+    const activeSnapshot: TargetSessionSnapshot = {
+      handbooks: ["wsl-handbook", "host-box", "shared"],
+      derived: true,
+      unmatched: false,
+      skills: [],
+      lastPrompt: "check environment scopes",
+      useTargets: [{ id: "win-tool", skills: [] }],
+      activeDomains: [{ id: "wsl-craft", source: "project", skills: [] }],
+    }
+
+    const evaluateOn = async (machineEnv: readonly string[]): Promise<string[]> => {
+      const engine = new RizzstructionsEngine({ env: machineEnv })
+      engine.replaceOwnerRules("project-handbooks", [
+        ...compileTargetInstructions(registry, "project-handbooks", machineEnv),
+        ...compileRulePrompts(registry, configDir, "project-handbooks", machineEnv),
+      ])
+      engine.setState("s1", "target", activeSnapshot)
+      const { sink, texts } = transcriptSink()
+      await engine.evaluate("s1", "prompt", {}, sink)
+      return texts
+    }
+
+    // On a non-matching Linux machine, every WSL-only and workstation-a scope stays out;
+    // only the unfiltered shared scope speaks.
+    const onOtherLinux = await evaluateOn(["linux", "workstation-b"])
+    assert.deepEqual(onOtherLinux, ["SHARED HANDBOOK RULES"])
+
+    // On a matching hostname (still Linux), host-box joins while WSL-only scopes stay out.
+    const onMatchingHost = await evaluateOn(["linux", "workstation-a"])
+    assert.ok(onMatchingHost.includes("SHARED HANDBOOK RULES"))
+    assert.ok(onMatchingHost.includes("HOST-SPECIFIC HANDBOOK RULES"))
+    assert.equal(onMatchingHost.some((text) => text.includes("WSL")), false)
+
+    // On WSL, all three WSL-only scopes (project handbook, usage manual, craft domain) deliver
+    // both their rules and their conditional instructions.
+    const onWsl = await evaluateOn(["wsl", "workstation-b"])
+    assert.ok(onWsl.includes("SHARED HANDBOOK RULES"))
+    assert.ok(onWsl.includes("WSL HANDBOOK RULES"))
+    assert.ok(onWsl.includes("WSL HANDBOOK CI"))
+    assert.ok(onWsl.includes("WSL USAGE MANUAL RULES"))
+    assert.ok(onWsl.includes("WSL USAGE MANUAL CI"))
+    assert.ok(onWsl.includes("WSL CRAFT DOMAIN RULES"))
+    assert.ok(onWsl.includes("WSL CRAFT DOMAIN CI"))
+    assert.equal(onWsl.includes("HOST-SPECIFIC HANDBOOK RULES"), false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("TST-RIZ-048: ServiceSessions keeps rules, conditional instructions, and skills of non-matching scopes out of the session", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rizz-service-scope-env-"))
+  try {
+    const configDir = join(root, "config")
+    const files: Record<string, string> = {
+      "targets/wsl-handbook/AGENTS.md": "WSL HANDBOOK BODY",
+      "targets/wsl-handbook/skills/wsl-handbook-skill/SKILL.md":
+        "---\nname: wsl-handbook-skill\ndescription: WSL handbook skill.\n---\nWSL HANDBOOK SKILL BODY",
+      "targets/win-tool/USE.md": "WSL MANUAL BODY",
+      "targets/win-tool/skills/wsl-use-skill/SKILL.md":
+        "---\nname: wsl-use-skill\ndescription: WSL usage manual skill.\n---\nWSL MANUAL SKILL BODY",
+      "domains/wsl-craft/AGENTS.md": "WSL DOMAIN BODY",
+      "domains/wsl-craft/skills/wsl-domain-skill/SKILL.md":
+        "---\nname: wsl-domain-skill\ndescription: WSL craft skill.\n---\nWSL DOMAIN SKILL BODY",
+      "targets/shared/AGENTS.md": "SHARED HANDBOOK BODY",
+      "targets/shared/skills/shared-skill/SKILL.md":
+        "---\nname: shared-skill\ndescription: Shared skill.\n---\nSHARED SKILL BODY",
+    }
+    for (const [relative, content] of Object.entries(files)) {
+      const fullPath = join(configDir, relative)
+      mkdirSync(dirname(fullPath), { recursive: true })
+      writeFileSync(fullPath, content, "utf8")
+    }
+
+    const registry: TargetRegistry = {
+      skills: {
+        "wsl-handbook-skill": { brief: "WSL handbook skill brief.", nudge: "WSL handbook skill." },
+        "wsl-use-skill": { brief: "WSL manual skill brief.", nudge: "WSL manual skill." },
+        "wsl-domain-skill": { brief: "WSL domain skill brief.", nudge: "WSL domain skill." },
+        "shared-skill": { brief: "Shared skill brief.", nudge: "Shared skill." },
+      },
+      targets: {
+        "wsl-handbook": {
+          description: "WSL-only project handbook.",
+          env: ["wsl"],
+          rules: "targets/wsl-handbook/AGENTS.md",
+          rulesBrief: "WSL handbook brief.",
+          rulesNudge: "WSL handbook nudge.",
+          skills: ["wsl-handbook-skill"],
+          conditionalInstructions: [
+            {
+              id: "wsl-handbook-ci",
+              label: "wsl handbook check",
+              on: "prompt",
+              forms: { full: "WSL HANDBOOK CI", brief: "WSL CI.", nudge: "WSL CI." },
+            },
+          ],
+        },
+        "win-tool": {
+          description: "Tool with WSL-only usage manual.",
+          scopes: {
+            use: {
+              env: ["wsl"],
+              rules: "targets/win-tool/USE.md",
+              rulesBrief: "WSL manual brief.",
+              rulesNudge: "WSL manual nudge.",
+              skills: ["wsl-use-skill"],
+              conditionalInstructions: [
+                {
+                  id: "wsl-use-ci",
+                  label: "wsl manual check",
+                  on: "prompt",
+                  forms: { full: "WSL MANUAL CI", brief: "WSL manual CI.", nudge: "WSL manual CI." },
+                },
+              ],
+            },
+          },
+        },
+        shared: {
+          description: "Unfiltered shared handbook.",
+          rules: "targets/shared/AGENTS.md",
+          rulesBrief: "Shared brief.",
+          rulesNudge: "Shared nudge.",
+          skills: ["shared-skill"],
+        },
+      },
+      domains: {
+        "wsl-craft": {
+          description: "WSL-only craft domain.",
+          env: ["wsl"],
+          rules: "domains/wsl-craft/AGENTS.md",
+          rulesBrief: "WSL domain brief.",
+          rulesNudge: "WSL domain nudge.",
+          skills: ["wsl-domain-skill"],
+          conditionalInstructions: [
+            {
+              id: "wsl-domain-ci",
+              label: "wsl domain check",
+              on: "prompt",
+              forms: { full: "WSL DOMAIN CI", brief: "WSL domain CI.", nudge: "WSL domain CI." },
+            },
+          ],
+        },
+      },
+    }
+    writeFileSync(join(configDir, "targets.json"), JSON.stringify(registry, null, 2), "utf8")
+
+    const machineDir = join(root, "machine")
+    const isolatedEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      XDG_CONFIG_HOME: join(machineDir, "config"),
+      XDG_STATE_HOME: join(machineDir, "state"),
+      CMONIQ_TOOLS_FILE: join(machineDir, "config", "cmoniq", "cmoniq-tools.json"),
+      RIZZSTRUCTIONS_CONFIG_DIR: configDir,
+    }
+
+    const activeSnapshot: TargetSessionSnapshot = {
+      handbooks: ["wsl-handbook", "shared"],
+      derived: true,
+      unmatched: false,
+      skills: [],
+      lastPrompt: "work with scopes",
+      useTargets: [{ id: "win-tool", skills: [] }],
+      activeDomains: [{ id: "wsl-craft", source: "project", skills: [] }],
+    }
+
+    const runSession = async (machineEnv: readonly string[]) => {
+      const sessions = new ServiceSessions({ configDir, env: isolatedEnv, machineEnv })
+      sessions.publish({ program: "opencode", session: "s1", namespace: "target", value: activeSnapshot })
+      const answer = await sessions.evaluate({ program: "opencode", session: "s1", moments: ["prompt"] })
+      assert.equal(answer.ok, true)
+      return answer.ok ? answer.deliveries.map((d) => d.text).join("\n") : ""
+    }
+
+    const linuxOutput = await runSession(["linux", "workstation-b"])
+    assert.match(linuxOutput, /SHARED HANDBOOK BODY/)
+    assert.match(linuxOutput, /SHARED SKILL BODY/)
+    assert.doesNotMatch(linuxOutput, /WSL HANDBOOK/)
+    assert.doesNotMatch(linuxOutput, /WSL MANUAL/)
+    assert.doesNotMatch(linuxOutput, /WSL DOMAIN/)
+
+    const wslOutput = await runSession(["wsl", "workstation-b"])
+    assert.match(wslOutput, /SHARED HANDBOOK BODY/)
+    assert.match(wslOutput, /SHARED SKILL BODY/)
+    assert.match(wslOutput, /WSL HANDBOOK BODY/)
+    assert.match(wslOutput, /WSL HANDBOOK CI/)
+    assert.match(wslOutput, /WSL HANDBOOK SKILL BODY/)
+    assert.match(wslOutput, /WSL MANUAL BODY/)
+    assert.match(wslOutput, /WSL MANUAL CI/)
+    assert.match(wslOutput, /WSL MANUAL SKILL BODY/)
+    assert.match(wslOutput, /WSL DOMAIN BODY/)
+    assert.match(wslOutput, /WSL DOMAIN CI/)
+    assert.match(wslOutput, /WSL DOMAIN SKILL BODY/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test("priority ordering and the replacement of the rules of an owner", async () => {
   // The service compiles the rules of every owner and hands them to an engine: the rules of
   // an owner are replaced as a whole, so that a rule that is gone does not speak any more.
@@ -288,6 +596,78 @@ test("response-opening conditional instruction is silent during working, fires o
   assert.equal(texts.length, 0)
 })
 
+test("SRQ-RIZ-020 / SRQ-RIZ-037: response-opening caps modified paths once at 20 compact labels and does not force ACTION REQUIRED on accumulated session paths", () => {
+  // 1. Clean completed turn with accumulated session paths allows CLEAN while reminding to verify uncommitted changes
+  const singlePathText = renderResponseOpening({
+    phase: "validated",
+    isChatOnly: false,
+    requests: [{ meaning: "Land the fix", outcome: "completed", thread: [], evidence: "suite green" }],
+    paths: ["src/app.ts"],
+    settled: [],
+  })
+  assert.ok(singlePathText)
+  assert.match(singlePathText, /CLEAN — safe to close session/)
+  assert.doesNotMatch(singlePathText, /\*\*MUST\*\* mark this reply `ACTION REQUIRED/)
+  assert.match(singlePathText, /Files modified in this session[^\n]*src\/app\.ts/)
+  assert.equal(singlePathText.match(/src\/app\.ts/g)?.length, 1, "modified path must appear once, not duplicated")
+
+  // 2. Boundary: exactly 20 paths lists all 20 with no overflow suffix; 21 paths shows 20 of 21 + (+1 more)
+  const twentyPaths = Array.from({ length: 20 }, (_, i) => `src/file-${i + 1}.ts`)
+  const atCap = renderResponseOpening({
+    phase: "validated",
+    isChatOnly: false,
+    requests: [{ meaning: "Refactor modules", outcome: "completed", thread: [] }],
+    paths: twentyPaths,
+    settled: [],
+  })!
+  assert.match(atCap, /src\/file-20\.ts/)
+  assert.doesNotMatch(atCap, /\(\+\d+ more\)/)
+
+  const twentyOnePaths = [...twentyPaths, "src/file-21.ts"]
+  const overCap = renderResponseOpening({
+    phase: "validated",
+    isChatOnly: false,
+    requests: [{ meaning: "Refactor modules", outcome: "completed", thread: [] }],
+    paths: twentyOnePaths,
+    settled: [],
+  })!
+  assert.match(overCap, /showing 20 of 21/)
+  assert.match(overCap, /\(\+1 more\)/)
+  assert.doesNotMatch(overCap, /src\/file-21\.ts/)
+
+  // 3. Large 200-file session with long worktree paths stays well under the 7,500-byte prompt budget
+  const longPaths = Array.from(
+    { length: 200 },
+    (_, i) => `.worktrees/de59e91b-dbba-49d6-b0b9-db3500fb79cf/08_devOps_projects/rizzstructions/src/module-${i}.ts`,
+  )
+  const hugeText = renderResponseOpening({
+    phase: "validated",
+    isChatOnly: false,
+    requests: [{ meaning: "Run wide sweep", outcome: "completed", thread: [] }],
+    paths: longPaths,
+    settled: [],
+  })!
+  assert.match(hugeText, /showing 20 of 200/)
+  assert.match(hugeText, /\(\+180 more\)/)
+  assert.match(hugeText, /…\/rizzstructions\/src\/module-0\.ts/)
+  assert.doesNotMatch(hugeText, /module-20\.ts/)
+  assert.ok(
+    Buffer.byteLength(hugeText, "utf8") < 4_000,
+    `expected capped response-opening well under 7,500B prompt room, got ${Buffer.byteLength(hugeText, "utf8")}B`,
+  )
+
+  // 4. Hard Layer-1 blocker still fires for judgement-needed / clarification without repeating paths in reasons
+  const blockedText = renderResponseOpening({
+    phase: "question",
+    isChatOnly: false,
+    requests: [{ meaning: "Pick retry cap", outcome: "needs clarification", thread: [], questions: ["Keep 3 retries?"] }],
+    paths: ["src/retry.ts"],
+    settled: [],
+  })!
+  assert.match(blockedText, /\*\*MUST\*\* mark this reply `ACTION REQUIRED — do not close yet`/)
+  assert.equal(blockedText.match(/src\/retry\.ts/g)?.length, 1, "path must still appear once even when Layer-1 blocker is active")
+})
+
 test("SRQ-RIZ-044: missing forms or unknown form requests fail loudly with no silent fallback", async () => {
   // Missing full, brief, or nudge reports exact missing forms loudly.
   assert.deepEqual(validatePromptForms({ full: "a", brief: "b", nudge: "c" }), [])
@@ -331,4 +711,41 @@ test("SRQ-RIZ-044: missing forms or unknown form requests fail loudly with no si
   const refusal = engine.getTrace("s1").find(({ ruleId }) => ruleId === "incomplete-dynamic")
   assert.equal(refusal?.action, "error")
   assert.match(refusal?.reason ?? "", /"incomplete-dynamic" is missing required form\(s\): nudge/)
+})
+
+test("a `when` that throws leaves out its own prompt only, and its open window stays open", async () => {
+  const engine = new RizzstructionsEngine()
+  const { sink, texts } = transcriptSink()
+  let stateIsReadable = true
+  engine.register({
+    id: "reads-state",
+    owner: "test",
+    label: "reads state",
+    on: "prompt",
+    when: () => {
+      if (!stateIsReadable) throw new Error("state not readable")
+      return true
+    },
+    forms: { full: "STATE FULL", brief: "STATE BRIEF", nudge: "STATE NUDGE" },
+  })
+  engine.register({ id: "healthy", owner: "test", label: "healthy", on: "prompt", trigger: { when: { promptMatches: "go" }, followUpAction: "go on" }, forms: { full: "HEALTHY FULL", brief: "HEALTHY BRIEF", nudge: "HEALTHY NUDGE" } })
+
+  // The window of the prompt opens while its state is readable.
+  await engine.evaluate("s1", "prompt", { text: "wait" }, sink)
+  assert.deepEqual(texts, ["STATE FULL"])
+
+  // The state cannot be read: the evaluation resolves, and the other prompt of the event speaks.
+  stateIsReadable = false
+  const delivered = await engine.evaluate("s1", "prompt", { text: "go" }, sink)
+  assert.deepEqual(delivered.map(({ ruleId }) => ruleId), ["healthy"])
+  assert.deepEqual(texts, ["STATE FULL", "HEALTHY FULL"])
+  const failure = engine.getTrace("s1").filter(({ ruleId }) => ruleId === "reads-state").at(-1)
+  assert.equal(failure?.action, "error")
+  assert.equal(failure?.reason, "state not readable")
+
+  // The window that was open stays open: nothing withdrew the prompt, and it does not speak in full again.
+  stateIsReadable = true
+  await engine.evaluate("s1", "prompt", { text: "wait" }, sink)
+  assert.equal(engine.getTrace("s1").some(({ ruleId, action }) => ruleId === "reads-state" && action === "withdrawn"), false)
+  assert.equal(texts.filter((text) => text === "STATE FULL").length, 1)
 })

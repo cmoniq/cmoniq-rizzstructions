@@ -4,9 +4,10 @@
  * The matching passes over a name it does not know. With a misspelled condition, a conditional
  * instruction would speak at every call and a skill would never answer to its trigger. The
  * validation of the playbook, the adoption of a skill and the running session therefore ask here
- * whether a rizz can be served.
+ * whether a rizz can be served. A value that matches never or always is refused in the same way:
+ * a pattern that does not compile, an empty pattern, an empty list, an empty word.
  */
-import type { PromptCondition, PromptTrigger, PromptUntil } from "./prompt.js"
+import type { FollowUpCheck, PromptCondition, PromptTrigger, PromptUntil } from "./prompt.js"
 
 /** Every condition that the window of a prompt may name. */
 export const PROMPT_CONDITIONS = [
@@ -22,18 +23,52 @@ export const PROMPT_CONDITIONS = [
 /** The conditions of the trigger of a skill: the phase belongs to the request contract, not to the work. */
 export const SKILL_CONDITIONS: readonly string[] = PROMPT_CONDITIONS.filter((name) => name !== "contractPhases")
 
+/** The history-observable conditions that an optional follow-up check may name (SRQ-RIZ-044). */
+export const FOLLOW_UP_CONDITIONS = [
+  "tools",
+  "pathContains",
+  "commandMatches",
+] as const satisfies readonly (keyof FollowUpCheck)[]
+
 /** The ends of a window that need no condition. */
 const WINDOW_ENDS: readonly unknown[] = ["step-end", "turn-end", "scope-end"] satisfies PromptUntil[]
 
-/** A condition that cannot be matched: its name, and the shape that it lacks. An unknown condition has no shape. */
+/**
+ * A condition that cannot be matched: its name, and the shape that it lacks or the fault of its
+ * value. An unknown condition has neither.
+ */
 export interface WrongCondition {
   readonly name: string
   readonly mustBe?: "a list of words" | "a pattern"
+  /** What is wrong with a value of the right shape, with the value and the way out. */
+  readonly fault?: string
 }
 
 /** Whether a condition holds a pattern; every other one holds a list of words. */
 export function holdsPattern(condition: string): boolean {
   return condition.endsWith("Matches")
+}
+
+/** Why a pattern matches never or always, or nothing when it can tell one text from another. */
+function faultOfPattern(pattern: string): string | undefined {
+  if (pattern === "") return `is "", and an empty pattern matches every text. Write the pattern, or take the condition out.`
+  try {
+    // The flags of the matcher of the conditions (prompt.ts).
+    new RegExp(pattern, "i")
+    return undefined
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    return `is ${JSON.stringify(pattern)}, and that is no regular expression, so it matches never (${reason}). Write a pattern that compiles.`
+  }
+}
+
+/** Why a list of words matches always, or nothing when it can tell one moment from another. */
+function faultOfWords(words: readonly string[]): string | undefined {
+  if (words.length === 0) return `is [], and an empty list matches every moment. Name at least one word, or take the condition out.`
+  if (words.some((word) => word.trim() === "")) {
+    return `is ${JSON.stringify(words)}, and an empty word matches every moment. Take the empty word out.`
+  }
+  return undefined
 }
 
 /** The first condition of a place that cannot be matched there, or nothing when all of them can. */
@@ -45,8 +80,13 @@ export function wrongConditionOf(
     if (!known.includes(name)) return { name }
     if (holdsPattern(name)) {
       if (typeof value !== "string") return { name, mustBe: "a pattern" }
+      const fault = faultOfPattern(value)
+      if (fault) return { name, fault }
     } else if (!Array.isArray(value) || value.some((word) => typeof word !== "string")) {
       return { name, mustBe: "a list of words" }
+    } else {
+      const fault = faultOfWords(value as readonly string[])
+      if (fault) return { name, fault }
     }
   }
   return undefined
@@ -60,6 +100,7 @@ function refusalOfConditions(conditions: unknown, place: string, known: readonly
   const wrong = wrongConditionOf(conditions as Record<string, unknown>, known)
   if (!wrong) return undefined
   if (wrong.mustBe) return `The ${wrong.name} of ${place} must be ${wrong.mustBe}.`
+  if (wrong.fault) return `The ${wrong.name} of ${place} ${wrong.fault}`
   return `The condition "${wrong.name}" of ${place} is unknown. The known conditions: ${known.join(", ")}.`
 }
 
@@ -90,4 +131,17 @@ export function refusalOfWindow(
     return `The until of ${owner} names the unknown end "${until}". The known ends: ${WINDOW_ENDS.join(", ")}, or an object with conditions.`
   }
   return refusalOfConditions(until, `the until of ${owner}`, PROMPT_CONDITIONS)
+}
+
+/** Why a rizz is refused because of its follow-up check, or nothing when the follow-up check is valid (SRQ-RIZ-044). */
+export function refusalOfFollowUpCheck(followUpCheck: unknown, owner: string): string | undefined {
+  if (followUpCheck === undefined) return undefined
+  if (!followUpCheck || typeof followUpCheck !== "object" || Array.isArray(followUpCheck)) {
+    return `The followUpCheck of ${owner} must be an object.`
+  }
+  const entries = followUpCheck as Record<string, unknown>
+  if (Object.keys(entries).length === 0) {
+    return `The followUpCheck of ${owner} names no condition. Name at least one of: ${FOLLOW_UP_CONDITIONS.join(", ")}.`
+  }
+  return refusalOfConditions(entries, `the followUpCheck of ${owner}`, FOLLOW_UP_CONDITIONS)
 }

@@ -7,6 +7,7 @@
  * all of them.
  */
 
+import { executedCommandsOf } from "../service/run-commands.js"
 import type { InstructionEvent } from "./types.js"
 
 /** The forms a prompt takes, from the strongest to the weakest. */
@@ -57,7 +58,11 @@ export class PromptFormValidationError extends Error {
 export interface PromptCondition {
   readonly tools?: readonly string[]
   readonly pathContains?: readonly string[]
-  /** The pattern the command of the work has to match. */
+  /**
+   * The pattern an executed command of the work has to match (evaluated via `commandsRunBy`, not
+   * raw shell prose, grep patterns, or heredoc file writes; commands invoked indirectly inside
+   * external scripts or non-shell interpreters are not inspected).
+   */
   readonly commandMatches?: string
   /** The pattern the output of the command has to match. */
   readonly outputMatches?: string
@@ -87,10 +92,19 @@ export interface PromptTrigger {
 /** The end of the activation window of a prompt. */
 export type PromptUntil = "step-end" | "turn-end" | "scope-end" | PromptCondition
 
+/** History-observable condition proving the follow-up action of a rizz was carried out. */
+export interface FollowUpCheck {
+  readonly tools?: readonly string[]
+  readonly pathContains?: readonly string[]
+  readonly commandMatches?: string
+}
+
 /** The facts of one moment, used to match a condition against the work. */
 export interface PromptFacts {
   readonly tool?: string
   readonly path?: string
+  /** Project files written by the call (for example a shell command) when the tool carries no path of its own. */
+  readonly changedPaths?: readonly string[]
   readonly command?: string
   /** What the command printed; the empty text when it printed nothing. */
   readonly output?: string
@@ -216,12 +230,22 @@ export function matchesPromptCondition(condition: PromptCondition | undefined, f
     if (!condition.tools.some((entry) => entry.toLowerCase() === tool)) return false
   }
   if (condition.pathContains && condition.pathContains.length > 0) {
-    const path = (facts.path ?? "").toLowerCase()
-    if (!condition.pathContains.some((entry) => path.includes(entry.toLowerCase()))) return false
+    const candidates = [facts.path, ...(facts.changedPaths ?? [])]
+      .filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+      .map((entry) => entry.replace(/\\/g, "/").toLowerCase())
+    if (
+      !condition.pathContains.some((entry) => {
+        const needle = entry.toLowerCase()
+        return candidates.some((candidate) => candidate.includes(needle))
+      })
+    ) {
+      return false
+    }
   }
   if (condition.commandMatches) {
-    const command = facts.command ?? ""
-    if (!matchesPattern(condition.commandMatches, command)) return false
+    const pattern = condition.commandMatches
+    const executed = facts.command ? executedCommandsOf(facts.command) : []
+    if (!executed.some((command) => matchesPattern(pattern, command))) return false
   }
   if (condition.outputMatches) {
     const output = facts.output ?? ""

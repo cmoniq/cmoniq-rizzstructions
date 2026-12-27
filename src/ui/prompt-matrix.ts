@@ -83,21 +83,20 @@ function promptText(row) {
 function renderPromptMatrix() {
   const rows = collectPrompts();
   if (!rows.length) {
-    return '<div class="card"><span class="muted">No prompt is registered yet.</span></div>';
+    return '<div class="lc-card studio-card"><span class="lc-small-print">No prompt is registered yet.</span></div>';
   }
-  let html = '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:13px;">';
-  html += '<tr style="text-align:left;color:var(--muted);">'
-    + "<th>Place</th><th>Condition</th><th>Follow-up action</th><th>Until</th><th>Prompt</th></tr>";
+  let html = '<div class="lc-card studio-card"><table class="lc-table"><thead><tr>'
+    + "<th>Place</th><th>Condition</th><th>Follow-up action</th><th>Until</th><th>Prompt</th></tr></thead><tbody>";
   for (const row of rows) {
     const action = (row.trigger && row.trigger.followUpAction) || "";
-    html += '<tr style="vertical-align:top;border-top:1px solid var(--border);">'
-      + "<td>" + esc(row.scope) + '<br /><span class="muted">' + esc(row.id || "") + "</span></td>"
+    html += "<tr>"
+      + "<td>" + esc(row.scope) + '<br /><span class="lc-small-print">' + esc(row.id || "") + "</span></td>"
       + "<td>" + esc(triggerConditionsText(row.trigger)) + "</td>"
       + "<td>" + esc(action) + "</td>"
       + "<td>" + esc(untilText(row)) + "</td>"
       + "<td>" + esc(promptText(row)) + "</td>"
       + "</tr>";
   }
-  return html + "</table></div>";
+  return html + "</tbody></table></div>";
 }
 `

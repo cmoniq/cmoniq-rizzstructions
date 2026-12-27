@@ -18,7 +18,9 @@
         },
         "triggers": [
           {
-            "promptMatches": "rizzstructions|targets\\.json|project handbook|craft domain|starter pack|instruction injection",
+            "promptMatches": "rizzstructions|targets\\.json|project handbook|craft domain|starter pack|instruction injection"
+          },
+          {
             "pathContains": [
               "targets.json",
               "rizzstructions"

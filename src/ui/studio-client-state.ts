@@ -5,10 +5,16 @@
  * script grows with every view that is added. The CSRF token, the view-only flag and the
  * read-only tabs belong to the request, so the page hands them in.
  */
-export function studioClientState(csrfToken: string, viewOnly: boolean, readOnlyTabs: string): string {
+export function studioClientState(
+  csrfToken: string,
+  viewOnly: boolean,
+  readOnlyTabs: string,
+  cockpits: Readonly<Record<string, string>> = {},
+): string {
   return `const CSRF = ${JSON.stringify(csrfToken)};
 const VIEW_ONLY = ${JSON.stringify(viewOnly)};
 const READ_ONLY_TABS = ${readOnlyTabs};
+const COCKPITS = ${JSON.stringify(cockpits)};
 let state = { registry: { general: { alwaysSkills: [], reminders: [] }, targets: {}, domains: {} }, signals: {} };
 let activeTab = "general";
 let selectedTarget = null;
@@ -23,10 +29,10 @@ function markDirty() {
 function showToast(msg, kind = "ok") {
   const el = document.getElementById("toast");
   el.textContent = msg;
-  el.className = "toast " + kind;
-  el.style.display = "block";
+  el.className = "lc-toast" + (kind === "err" ? " is-error" : "");
+  el.hidden = false;
   clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+  window.__toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
 }
 
 function esc(s) {

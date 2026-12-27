@@ -20,6 +20,8 @@ interface KeptSession {
   readonly recentPaths: readonly string[]
   readonly reported: readonly string[]
   readonly advisedTarget?: string
+  readonly nudgedWakeUps?: readonly string[]
+  readonly recordedFailures?: readonly string[]
   readonly awaitsCompaction: boolean
 }
 
@@ -57,6 +59,10 @@ export class SessionMemory {
   readonly calledManuals = new Map<string, Set<string>>()
   /** The recommendation of quotapus that a session heard last — it hears each one once. */
   readonly advisedTargets = new Map<string, string>()
+  /** Waiting rattorney task IDs already surfaced as wake-up nudges in each session (`SRQ-RIZ-084`). */
+  readonly nudgedWakeUps = new Map<string, Set<string>>()
+  /** Prompt failures (`failureKey(id, reason)`) already written to the session history — once per session. */
+  readonly recordedFailures = new Map<string, Set<string>>()
 
   constructor(
     /** The directory of the files; without one the sessions are remembered as long as the service lives. */
@@ -82,6 +88,12 @@ export class SessionMemory {
     this.recentPaths.set(key, [...kept.recentPaths])
     this.reported.set(key, new Set(kept.reported))
     if (kept.advisedTarget !== undefined) this.advisedTargets.set(key, kept.advisedTarget)
+    if (Array.isArray(kept.nudgedWakeUps) && kept.nudgedWakeUps.length > 0) {
+      this.nudgedWakeUps.set(key, new Set(kept.nudgedWakeUps))
+    }
+    if (Array.isArray(kept.recordedFailures) && kept.recordedFailures.length > 0) {
+      this.recordedFailures.set(key, new Set(kept.recordedFailures))
+    }
     if (kept.awaitsCompaction) this.pendingCompaction.add(key)
   }
 
@@ -103,6 +115,8 @@ export class SessionMemory {
       recentPaths: this.recentPaths.get(key) ?? [],
       reported: [...(this.reported.get(key) ?? [])],
       advisedTarget: this.advisedTargets.get(key),
+      ...(this.nudgedWakeUps.get(key)?.size ? { nudgedWakeUps: [...this.nudgedWakeUps.get(key)!] } : {}),
+      ...(this.recordedFailures.get(key)?.size ? { recordedFailures: [...this.recordedFailures.get(key)!] } : {}),
       awaitsCompaction: this.pendingCompaction.has(key),
     }
     try {
@@ -118,7 +132,7 @@ export class SessionMemory {
 
   /** A deleted session is not remembered any more. */
   forget(key: string): void {
-    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.calledManuals, this.advisedTargets]
+    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.calledManuals, this.advisedTargets, this.nudgedWakeUps, this.recordedFailures]
     for (const note of notes) note.delete(key)
     if (this.dir !== undefined) removeFile(fileOf(this.dir, key))
   }

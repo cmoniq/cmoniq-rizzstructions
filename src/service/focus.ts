@@ -94,7 +94,9 @@ export function abilitiesOfRegistry(
     if (hasProjectHandbook(spec)) abilities.push(`target:${id}`)
     if (hasUsageManual(spec)) abilities.push(`use:${id}`)
   }
-  for (const reminder of registry.general?.reminders ?? []) abilities.push(`reminder:${reminder.id}`)
+  for (const reminder of registry.general?.reminders ?? []) {
+    if (reminder.situation !== undefined) abilities.push(`reminder:${reminder.id}`)
+  }
   for (const id of extraReminderIds) abilities.push(`reminder:${id}`)
   for (const id of registry.general?.alwaysSkills ?? []) abilities.push(`skill:${id}`)
   for (const id of registry.general?.skills ?? []) abilities.push(`skill:${id}`)

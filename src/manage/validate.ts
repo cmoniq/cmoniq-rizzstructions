@@ -6,9 +6,10 @@
  * registry the studio and the command line can write.
  */
 import { readFileSync } from "node:fs"
-import { isAbsolute, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { readFlag } from "../cli-levels.js"
 import { defaultConfigDir } from "../config-dir.js"
+import { findBriefsMissingCommands } from "../lifecycle/brief-command-check.js"
 import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
@@ -19,12 +20,13 @@ export async function runValidateCommand(args: readonly string[]): Promise<numbe
   const configDir = readFlag(args, "--config") ?? defaultConfigDir()
   const file = readFlag(args, "--file")
   const asJson = args.includes("--json")
-  if (file) return validateFile(file, asJson)
-  return validateRegistry(configDir, asJson)
+  const checkBriefs = args.includes("--check-briefs")
+  if (file) return validateFile(file, asJson, checkBriefs)
+  return validateRegistry(configDir, asJson, checkBriefs)
 }
 
 /** The registry of the config dir. */
-function validateRegistry(configDir: string, asJson: boolean): number {
+function validateRegistry(configDir: string, asJson: boolean, checkBriefs: boolean): number {
   const path = join(configDir, "targets.json")
   let raw: string
   try {
@@ -38,11 +40,11 @@ function validateRegistry(configDir: string, asJson: boolean): number {
     )
     return 1
   }
-  return validateText(raw, path, asJson, process.env)
+  return validateText(raw, path, configDir, asJson, checkBriefs, process.env)
 }
 
 /** The file that should hold a registry. */
-function validateFile(file: string, asJson: boolean): number {
+function validateFile(file: string, asJson: boolean, checkBriefs: boolean): number {
   const path = isAbsolute(file) ? file : resolve(process.cwd(), file)
   let raw: string
   try {
@@ -57,11 +59,18 @@ function validateFile(file: string, asJson: boolean): number {
     )
     return 1
   }
-  return validateText(raw, path, asJson, process.env)
+  return validateText(raw, path, dirname(path), asJson, checkBriefs, process.env)
 }
 
 /** The content of a registry, parsed and validated. */
-function validateText(raw: string, path: string, asJson: boolean, env: NodeJS.ProcessEnv): number {
+function validateText(
+  raw: string,
+  path: string,
+  configDir: string,
+  asJson: boolean,
+  checkBriefs: boolean,
+  env: NodeJS.ProcessEnv,
+): number {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -89,10 +98,27 @@ function validateText(raw: string, path: string, asJson: boolean, env: NodeJS.Pr
     )
     return 1
   }
+  const briefGaps = checkBriefs ? findBriefsMissingCommands(checked.registry, { configDir }) : undefined
   if (asJson) {
-    printJson({ command: "validate", path, ok: true })
+    printJson({
+      command: "validate",
+      path,
+      ok: true,
+      ...(briefGaps !== undefined ? { briefGaps } : {}),
+    })
     return 0
   }
-  printResult(`${path} is a valid registry.`)
+  const lines = [`${path} is a valid registry.`]
+  if (briefGaps !== undefined) {
+    if (briefGaps.length === 0) {
+      lines.push("Brief command check: every brief names at least one command from its full form.")
+    } else {
+      lines.push(`Brief command check: ${briefGaps.length} brief(s) lack any command named in their full form:`)
+      for (const gap of briefGaps) {
+        lines.push(`  - ${gap.location} (${gap.id}): missing ${gap.commands.join(", ")}`)
+      }
+    }
+  }
+  printResult(lines.join("\n"))
   return 0
 }

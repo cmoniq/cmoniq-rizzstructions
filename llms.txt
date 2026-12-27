@@ -1,13 +1,15 @@
-# @cmoniq/cmoniq-rizzstructions
+<!-- generated: public-kit.llms-header -->
+# rizzstructions (@cmoniq/cmoniq-rizzstructions)
 
 > Your agent gets the exact rule, handbook, or skill it needs at the exact moment it applies — paced across full, brief, and nudge forms without bloating every turn.
 
-Conditional, event-driven instruction delivery, project handbooks (`develop` / `use` scopes), craft domains, focus profiles, and Playbook Studio UI across OpenCode, Claude Code, Codex, and Antigravity.
+Just-in-time agent instructions, playbooks, and craft domains.
 
-## Documentation
-- [README](README.md): Overview, capabilities at a glance, quick start, and Cmoniq companions.
-- [Quickstart](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, starter packs, target routing, and Studio UI.
-- [Technical Reference](docs/reference.md): Complete CLI commands and flags, 3-form prompt model, situations, activation windows, target identification, rizzplays, and focus profiles.
+## Entry points
+- [README](README.md): Overview, highlights, quick start, and companions.
+- [Quickstart guide](docs/quickstart.md): 5-minute install, copy-paste agent setup prompt, starter packs, target routing, and Studio UI
+- [Technical reference](docs/reference.md): Complete CLI commands and flags, 3-form prompt model, delivery rules, activation windows, target identification, rizzplays, and focus profiles
+<!-- /generated -->
 - [Architecture diagram spec](assets/architecture.json): Machine-readable routing and delivery flow (session signals, playbook sources, deterministic router, multi-IDE delivery).
 
 ## Bundled Agent Skills
@@ -17,6 +19,15 @@ Conditional, event-driven instruction delivery, project handbooks (`develop` / `
 - [enrich-an-adopted-skill](skills/enrich-an-adopted-skill/SKILL.md): Agent procedure for adopting a native skill file and giving it `brief`, `nudge`, `priority`, and `trigger`.
 - [Minimal consumer example](examples/minimal-consumer/README.md): Self-contained neutral workspace for cold-start verification.
 
-## Telemetry & Feedback Commands
+## Agent CLI commands
+- `rizzstructions adherence [--rizz <id>] [--history <dir>] [--config <dir>] [--json]`: Deterministically evaluate delivery adherence across live and archived session histories using `followUpCheck` or work-condition `until` deactivation with zero LLM calls.
 - `rizzstructions telemetry [status|preview|enable|mute|disable|reset-id] [--json]`: Inspect, preview, or toggle optional anonymous daily health pulse (off by default) and local check-ins.
 - `rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]`: Preview (`--dry-run` default) or send redacted voluntary product feedback.
+
+<!-- generated: public-kit.llms-companions -->
+## Works with
+- [rattorney](https://github.com/cmoniq/cmoniq-rattorney): Deliver rattorney's config-aware rizzplay and enforce task-focus abilities automatically in your IDE.
+- [squirrelevant](https://github.com/cmoniq/cmoniq-squirrelevant): Keeps the active scopes and requests across compaction while squirrelevant's own hook preserves recall pointers and drops superseded injections.
+- [tracehound](https://github.com/cmoniq/cmoniq-tracehound): Inspect every rule, handbook, and skill delivery event in one read-only cross-tool session timeline.
+- [quotapus](https://github.com/cmoniq/cmoniq-quotapus): Deliver dismissible in-chat subscription-switch nudges from quotapus's live quota advice and route optional target identification through quotapus's local gateway.
+<!-- /generated -->

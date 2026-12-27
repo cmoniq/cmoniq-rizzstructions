@@ -13,6 +13,8 @@ export const SWIMLANE_MODEL = `
 const SWIMLANE = {
   records: [],
   lanes: [],
+  groups: [],
+  contentHeight: 0,
   markers: [],
   compactions: [],
   axis: "time",
@@ -34,7 +36,27 @@ const SWIMLANE_BUILD = {
 };
 
 const SWIMLANE_LANE_HEIGHT = 22;
+const SWIMLANE_GROUP_HEIGHT = 18;
 const SWIMLANE_KINDS = ["general", "projectHandbook", "usageManual", "craftDomain"];
+
+/** The canonical handbook id of a project-handbook lane, or "" for other scopes. */
+function swimlaneHandbookOf(kind, scopeId) {
+  if (kind !== "projectHandbook") return "";
+  const text = String(scopeId || "");
+  return text.indexOf("target:") === 0 ? text.slice("target:".length) : text;
+}
+
+/** The group identity and label of a lane: by scope, and by handbook for project handbooks. */
+function swimlaneGroupOf(lane) {
+  const colour = scopeColourOf(lane.kind);
+  if (lane.kind === "projectHandbook" && lane.handbook) {
+    return {
+      key: "projectHandbook:" + lane.handbook,
+      label: colour.label + " · " + lane.handbook,
+    };
+  }
+  return { key: lane.kind, label: colour.label };
+}
 
 /** The value of a record on the axis of the view: the wall clock or the step number. */
 function swimlaneValue(record, index) {
@@ -71,13 +93,31 @@ function swimlanePromptId(id) {
 function swimlaneLane(lanes, id, scopeId, scopes, index) {
   let lane = lanes.get(id);
   if (!lane) {
-    lane = { id, scopeId: scopeId || "", kind: scopeKindOf(scopeId, scopes), segments: [], markers: [], first: index, index: 0 };
+    const kind = scopeKindOf(scopeId, scopes);
+    const handbook = swimlaneHandbookOf(kind, scopeId);
+    lane = {
+      id,
+      scopeId: scopeId || "",
+      kind,
+      handbook,
+      groupKey: "",
+      groupLabel: "",
+      segments: [],
+      markers: [],
+      first: index,
+      index: 0,
+      yOffset: 0,
+    };
     lanes.set(id, lane);
     return lane;
   }
-  if (!lane.scopeId && scopeId) {
-    lane.scopeId = scopeId;
-    lane.kind = scopeKindOf(scopeId, scopes);
+  if ((!lane.scopeId && scopeId) || (lane.kind === "general" && scopeId)) {
+    const nextKind = scopeKindOf(scopeId, scopes);
+    if (!lane.scopeId || nextKind !== "general") {
+      lane.scopeId = scopeId;
+      lane.kind = nextKind;
+      lane.handbook = swimlaneHandbookOf(lane.kind, lane.scopeId);
+    }
   }
   return lane;
 }
@@ -169,18 +209,56 @@ function swimlaneBuild(from) {
   }
   SWIMLANE_BUILD.count = records.length;
   const list = [...lanes.values()];
+  const handbookFirst = new Map();
+  for (const lane of list) {
+    if (lane.kind !== "projectHandbook") continue;
+    const known = handbookFirst.get(lane.handbook);
+    if (known === undefined || lane.first < known) handbookFirst.set(lane.handbook, lane.first);
+  }
   list.sort((a, b) => {
     const kindA = SWIMLANE_KINDS.indexOf(a.kind);
     const kindB = SWIMLANE_KINDS.indexOf(b.kind);
     if (kindA !== kindB) return kindA - kindB;
+    if (a.kind === "projectHandbook" && a.handbook !== b.handbook) {
+      const firstA = handbookFirst.get(a.handbook);
+      const firstB = handbookFirst.get(b.handbook);
+      if (firstA !== firstB) return firstA - firstB;
+      return a.handbook.localeCompare(b.handbook);
+    }
     return a.first - b.first;
   });
-  // The place of a lane in the view is known here, so that the view does not have to look
-  // for it: the search of the lane of a marker cost a walk over all lanes per marker.
+  // Group lanes by scope (and by handbook for project handbooks) and compute each row's
+  // vertical offset once so the canvas and hit-test never rescan for group positions.
+  const groups = [];
+  let cursorY = 0;
   list.forEach((lane, index) => {
+    const info = swimlaneGroupOf(lane);
+    lane.groupKey = info.key;
+    lane.groupLabel = info.label;
     lane.index = index;
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== info.key) {
+      group = {
+        key: info.key,
+        kind: lane.kind,
+        handbook: lane.handbook,
+        label: info.label,
+        startIndex: index,
+        count: 0,
+        lanes: [],
+        yOffset: cursorY,
+      };
+      groups.push(group);
+      cursorY += SWIMLANE_GROUP_HEIGHT;
+    }
+    lane.yOffset = cursorY;
+    cursorY += SWIMLANE_LANE_HEIGHT;
+    group.count += 1;
+    group.lanes.push(lane);
   });
   SWIMLANE.lanes = list;
+  SWIMLANE.groups = groups;
+  SWIMLANE.contentHeight = cursorY;
   SWIMLANE.markers = markers;
   SWIMLANE.compactions = compactions;
 }

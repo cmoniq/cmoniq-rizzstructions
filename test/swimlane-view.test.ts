@@ -31,8 +31,22 @@ interface Lane {
   id: string
   scopeId: string
   kind: string
+  handbook: string
+  groupKey: string
+  groupLabel: string
   segments: { from: number; to: number; open: boolean }[]
   markers: Marker[]
+}
+
+/** A scope or per-handbook group of lanes in the timeline. */
+interface LaneGroup {
+  key: string
+  kind: string
+  handbook: string
+  label: string
+  startIndex: number
+  count: number
+  lanes: Lane[]
 }
 
 /** The view of the timeline, as the browser sees it. */
@@ -49,6 +63,7 @@ interface Swimlane {
   markerAt(x: number, y: number): Marker | null
   describe(marker: Marker): string
   lanes(): Lane[]
+  groups(): LaneGroup[]
   markers(): Marker[]
   compactions(): { index: number; at: number }[]
   axis(): string
@@ -303,4 +318,111 @@ test("a click on a marker asks for the injection it stands for", () => {
   assert.equal(clicked[0]?.id, "precise")
   assert.equal(clicked[0]?.seq, 1)
   assert.match(swimlane.describe(marker), /full/)
+})
+
+test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook while preserving scope grouping and scope hue", () => {
+  const { swimlane, canvas, clicked } = timelineSandbox()
+  const scopes = {
+    projectHandbooks: ["simon-workbench", "rizzstructions"],
+    usageManuals: ["board"],
+    craftDomains: ["testing"],
+  }
+  swimlane.setRecords([
+    {
+      seq: 1,
+      at: 1700000000000,
+      program: "opencode",
+      session: "multi",
+      step: 1,
+      moment: "prompt",
+      scopes,
+      activePrompts: [
+        { id: "rule:target:simon-workbench", scope: "target:simon-workbench", priority: "high", windowState: "scope" },
+        { id: "reminder:general-1", scope: "", priority: "high", windowState: "scope" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "rule:target:simon-workbench", scope: "target:simon-workbench", form: "full", reason: "activation", tokens: 60 },
+        { id: "reminder:general-1", scope: "", form: "full", reason: "activation", tokens: 20 },
+      ],
+    },
+    {
+      seq: 2,
+      at: 1700000060000,
+      program: "opencode",
+      session: "multi",
+      step: 2,
+      moment: "post-tool",
+      scopes,
+      activePrompts: [
+        { id: "rule:target:rizzstructions", scope: "target:rizzstructions", priority: "high", windowState: "scope" },
+        { id: "rule:use:board", scope: "target:board:use", priority: "normal", windowState: "scope" },
+        { id: "rule:domain:testing", scope: "domain:testing", priority: "normal", windowState: "scope" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "rule:target:rizzstructions", scope: "target:rizzstructions", form: "full", reason: "activation", tokens: 50 },
+        { id: "rule:use:board", scope: "target:board:use", form: "full", reason: "activation", tokens: 30 },
+        { id: "rule:domain:testing", scope: "domain:testing", form: "full", reason: "activation", tokens: 25 },
+      ],
+    },
+    {
+      seq: 3,
+      at: 1700000120000,
+      program: "opencode",
+      session: "multi",
+      step: 3,
+      moment: "post-tool",
+      scopes,
+      activePrompts: [
+        // Arrives AFTER rizzstructions, yet must group with simon-workbench (and bare scope name matches target: prefix).
+        { id: "simon-workbench:ci-late", scope: "simon-workbench", priority: "normal", windowState: "triggered" },
+        { id: "rizzstructions:ci-follow", scope: "target:rizzstructions", priority: "normal", windowState: "triggered" },
+      ],
+      transitions: [],
+      deliveries: [
+        { id: "simon-workbench:ci-late", scope: "simon-workbench", form: "brief", reason: "trigger", tokens: 15 },
+        { id: "rizzstructions:ci-follow", scope: "target:rizzstructions", form: "nudge", reason: "trigger", tokens: 8 },
+      ],
+    },
+  ])
+
+  const lanes = Array.from(swimlane.lanes())
+  assert.deepEqual(
+    lanes.map((lane) => [lane.id, lane.kind, lane.handbook]),
+    [
+      ["reminder:general-1", "general", ""],
+      ["rule:target:simon-workbench", "projectHandbook", "simon-workbench"],
+      ["simon-workbench:ci-late", "projectHandbook", "simon-workbench"],
+      ["rule:target:rizzstructions", "projectHandbook", "rizzstructions"],
+      ["rizzstructions:ci-follow", "projectHandbook", "rizzstructions"],
+      ["rule:use:board", "usageManual", ""],
+      ["rule:domain:testing", "craftDomain", ""],
+    ],
+  )
+
+  const groups = Array.from(swimlane.groups())
+  assert.deepEqual(
+    groups.map((group) => [group.key, group.kind, group.handbook, group.count]),
+    [
+      ["general", "general", "", 1],
+      ["projectHandbook:simon-workbench", "projectHandbook", "simon-workbench", 2],
+      ["projectHandbook:rizzstructions", "projectHandbook", "rizzstructions", 2],
+      ["usageManual", "usageManual", "", 1],
+      ["craftDomain", "craftDomain", "", 1],
+    ],
+  )
+
+  assert.ok(canvas.labels.some((label) => label.includes("simon-workbench")), `expected simon-workbench group label: ${canvas.labels.join(", ")}`)
+  assert.ok(canvas.labels.some((label) => label.includes("rizzstructions")), `expected rizzstructions group label: ${canvas.labels.join(", ")}`)
+
+  const handbookRects = canvas.rects.filter((rect) => rect.fill.includes("hsla(152,"))
+  assert.ok(handbookRects.length >= 6, "both handbook groups and their lanes draw in projectHandbook hue 152")
+
+  // Hit-testing remains accurate across group headers
+  const lateMarker = swimlane.markers().find((entry) => entry.id === "rizzstructions:ci-follow")
+  assert.ok(lateMarker)
+  canvas.fire("click", { clientX: lateMarker.x, clientY: lateMarker.y })
+  assert.equal(clicked.length, 1)
+  assert.equal(clicked[0]?.id, "rizzstructions:ci-follow")
 })

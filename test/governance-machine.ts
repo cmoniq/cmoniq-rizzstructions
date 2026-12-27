@@ -5,14 +5,12 @@
  * it, a temp registry of the tools and a temp playbook. Nothing of the machine of the developer
  * is read or written.
  */
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { isolatedIdeEnv } from "@cmoniq/cmoniq-ide-adapter"
 import { fileURLToPath } from "node:url"
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 /** A machine of its own: the env that names its folders and its registry of the tools. */
 export interface Machine {
@@ -27,11 +25,7 @@ export interface Machine {
 }
 
 /** The answer of the command line of the tool. */
-export interface Answer {
-  readonly status: number | null
-  readonly stdout: string
-  readonly stderr: string
-}
+export type Answer = CliRunResult
 
 /** The entry of a tool in the registry of the tools of the machine. */
 export interface ToolEntry {
@@ -77,10 +71,9 @@ export function machine(): Machine {
   return { dir, home, playbook, env }
 }
 
-/** Run the command line of the tool. */
-export function run(args: readonly string[], env: NodeJS.ProcessEnv): Answer {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+/** Run the command line of the tool in-process against the isolated machine environment. */
+export function run(args: readonly string[], env: NodeJS.ProcessEnv): Promise<Answer> {
+  return runCliInProcess(args, { env })
 }
 
 /** Write the registry of the tools of the machine. */

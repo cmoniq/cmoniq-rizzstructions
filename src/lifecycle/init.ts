@@ -138,7 +138,11 @@ export function runInit(options: InitOptions = {}): InitOutcome {
       "rizzstructions init --yes",
       options.dir ? ` --dir ${options.dir}` : "",
       options.packs?.length ? ` --packs ${options.packs.join(",")}` : "",
-      selection.mode === "list" ? ` --ide ${selection.ides.join(",")}` : "",
+      selection.mode === "list"
+        ? ` --ide ${selection.ides.join(",")}`
+        : selection.mode === "none"
+          ? " --ide none"
+          : "",
       options.force ? " --force" : "",
     ].join("")
     return {

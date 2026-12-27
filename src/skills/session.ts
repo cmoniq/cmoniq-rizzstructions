@@ -1,12 +1,12 @@
 import { readSkillBody, resolveSessionSkill } from "./registry.js"
-import { refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
+import { refusalOfFollowUpCheck, refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
 import { PromptFormValidationError } from "../core/prompt.js"
 import { declaredScopes } from "./declared-scopes.js"
 import { situationOf, waitingSkills, type WaitingSkill } from "./skill-list.js"
 import type { SessionSkill, SkillScope } from "./types.js"
 import { matchesSkillTrigger, type SkillWork } from "./triggers.js"
 import { normalizeDomain, normalizeTargetScopes } from "../targets/registry.js"
-import type { SessionScopeIds } from "../targets/session-scopes.js"
+import { scopesForMachineEnv, type SessionScopeIds } from "../targets/session-scopes.js"
 import type { TargetRegistry } from "../targets/types.js"
 
 /** A skill of a session and the scope that brought it in. */
@@ -44,6 +44,8 @@ export interface SessionSkillContext {
   readonly joined?: readonly string[]
   /** The skills the focus of the session names; undefined while the session has no focus. */
   readonly named?: readonly string[]
+  /** The environment of the machine the session runs on (SRQ-RIZ-048). */
+  readonly machineEnv?: readonly string[]
 }
 
 /** Whether a trigger of a skill answers to the work of the step. */
@@ -53,23 +55,28 @@ function answersTo(registry: TargetRegistry, id: string, work: SkillWork | undef
 }
 
 /** Every skill the scopes declare, in the order of the layers, with the scope that declares it. */
-function skillsOfScopes(registry: TargetRegistry, scopes: SessionScopeIds): SessionSkillScope[] {
+function skillsOfScopes(
+  registry: TargetRegistry,
+  scopes: SessionScopeIds,
+  machineEnv: readonly string[] = [],
+): SessionSkillScope[] {
+  const allowed = scopesForMachineEnv(registry, scopes, machineEnv)
   const skills: SessionSkillScope[] = []
-  for (const owner of scopes.handbooks) {
+  for (const owner of allowed.handbooks) {
     const spec = registry.targets?.[owner]
     if (!spec) continue
     for (const id of normalizeTargetScopes(spec).develop.skills) {
       skills.push({ id, scope: { kind: "target", owner, role: "develop" } })
     }
   }
-  for (const owner of scopes.useTargets) {
+  for (const owner of allowed.useTargets) {
     const spec = registry.targets?.[owner]
     if (!spec) continue
     for (const id of normalizeTargetScopes(spec).use?.skills ?? []) {
       skills.push({ id, scope: { kind: "target", owner, role: "use" } })
     }
   }
-  for (const owner of scopes.domains) {
+  for (const owner of allowed.domains) {
     const spec = registry.domains?.[owner]
     if (!spec) continue
     for (const id of normalizeDomain(spec).skills) skills.push({ id, scope: { kind: "domain", owner } })
@@ -78,8 +85,12 @@ function skillsOfScopes(registry: TargetRegistry, scopes: SessionScopeIds): Sess
 }
 
 /** The skills that the scopes only list, because each one waits for a situation of its own. */
-export function waitingSkillsOf(registry: TargetRegistry, scopes: SessionScopeIds): WaitingSkill[] {
-  return waitingSkills([...new Set(skillsOfScopes(registry, scopes).map(({ id }) => id))], registry.skills)
+export function waitingSkillsOf(
+  registry: TargetRegistry,
+  scopes: SessionScopeIds,
+  machineEnv: readonly string[] = [],
+): WaitingSkill[] {
+  return waitingSkills([...new Set(skillsOfScopes(registry, scopes, machineEnv).map(({ id }) => id))], registry.skills)
 }
 
 /**
@@ -94,9 +105,10 @@ export function joinCalledSkills(
   scopes: SessionScopeIds,
   work: SkillWork,
   joined: Set<string>,
+  machineEnv: readonly string[] = [],
 ): void {
   const general = registry.general?.skills ?? []
-  const ofScopes = skillsOfScopes(registry, scopes).map(({ id }) => id)
+  const ofScopes = skillsOfScopes(registry, scopes, machineEnv).map(({ id }) => id)
   for (const id of joined) {
     if (!general.includes(id) && !ofScopes.includes(id)) joined.delete(id)
   }
@@ -154,7 +166,7 @@ export function sessionSkillScopes(
     }
   }
 
-  for (const { id, scope } of skillsOfScopes(registry, scopes)) {
+  for (const { id, scope } of skillsOfScopes(registry, scopes, context?.machineEnv ?? [])) {
     if (situationOf(registry.skills?.[id]) && !wasCalledFor(registry, id, context)) continue
     offer(id, scope)
   }
@@ -198,7 +210,9 @@ export function resolveSessionSkills(
   for (const entry of wanted) {
     const body = readSessionSkillBody(configDir, entry.id, entry.scope)
     if (!body) continue
-    const wrongTrigger = refusalOfTriggers(registry.skills?.[entry.id]?.triggers, `the skill "${entry.id}"`, SKILL_CONDITIONS)
+    const wrongTrigger =
+      refusalOfTriggers(registry.skills?.[entry.id]?.triggers, `the skill "${entry.id}"`, SKILL_CONDITIONS) ??
+      refusalOfFollowUpCheck(registry.skills?.[entry.id]?.followUpCheck, `the skill "${entry.id}"`)
     if (wrongTrigger) {
       refused.push({ id: entry.id, cause: wrongTrigger })
       continue

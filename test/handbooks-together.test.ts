@@ -183,3 +183,118 @@ test("the handbook of the machine keeps the handbook of the repository out", asy
   assert.equal(joined.handbooks.includes("simon-ide"), false)
   assert.equal(joined.handbooks.includes("board"), true)
 })
+
+test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both and the handbook of the repository", async () => {
+  const dir = configDir()
+  const overlapping: TargetRegistry = {
+    general: { description: "Global rules." },
+    targets: {
+      "simon-ide": {
+        description: "The dotfiles of Simon.",
+        match: { repos: ["sample-app"] },
+      },
+      harness: {
+        description: "The harness of the agent.",
+        match: {
+          paths: ["05_documentation"],
+          hosts: ["shared-edge.example"],
+          keywords: ["opencode", "rizzstructions"],
+        },
+      },
+      "umbrella-site": {
+        description: "The umbrella website.",
+        match: {
+          paths: ["05_documentation/00_site/static/design-system/umbrella"],
+          hosts: ["shared-edge.example"],
+          keywords: ["umbrella", "arcade"],
+        },
+      },
+    },
+  }
+  try {
+    const byPath = await identifyWork(
+      {
+        workText: "",
+        paths: ["05_documentation/00_site/static/design-system/umbrella/tokens.css"],
+        repo: "sample-app",
+      },
+      { registry: overlapping, configDir: dir },
+    )
+    assert.equal(byPath.ok, true)
+    if (!byPath.ok) throw new Error("unreachable")
+    assert.deepEqual(byPath.identification.handbooks, ["simon-ide", "harness", "umbrella-site"])
+    assert.deepEqual(byPath.identification.competitors ?? [], [])
+
+    // A tie of words between nested handbooks never takes the handbook of the repository away
+    // when no model is available...
+    const wordTieNoModel = await identifyWork(
+      {
+        workText: "update opencode rizzstructions and umbrella arcade",
+        repo: "sample-app",
+      },
+      { registry: overlapping, configDir: dir },
+    )
+    assert.equal(wordTieNoModel.ok, true)
+    if (!wordTieNoModel.ok) throw new Error("unreachable")
+    assert.deepEqual(wordTieNoModel.identification.handbooks, ["simon-ide"])
+
+    // ...and still asks the model when a model is available, joining its choice with the repository.
+    let modelCalls = 0
+    const wordTieWithModel = await identifyWork(
+      {
+        workText: "update opencode rizzstructions and umbrella arcade",
+        repo: "sample-app",
+      },
+      {
+        registry: overlapping,
+        configDir: dir,
+        model: {
+          ask: async () => {
+            modelCalls += 1
+            return {
+              ok: true as const,
+              content: JSON.stringify({ target: "umbrella-site", confidence: 0.92, phrase: "umbrella site" }),
+            }
+          },
+        },
+      },
+    )
+    assert.equal(modelCalls, 1)
+    assert.equal(wordTieWithModel.ok, true)
+    if (!wordTieWithModel.ok) throw new Error("unreachable")
+    assert.deepEqual(wordTieWithModel.identification.handbooks, ["umbrella-site", "simon-ide"])
+
+    // A tie of hosts between nested handbooks also keeps the repository handbook and asks the model.
+    const hostTieNoModel = await identifyWork(
+      { workText: "inspect shared-edge.example", repo: "sample-app" },
+      { registry: overlapping, configDir: dir },
+    )
+    assert.equal(hostTieNoModel.ok, true)
+    if (!hostTieNoModel.ok) throw new Error("unreachable")
+    assert.deepEqual(hostTieNoModel.identification.handbooks, ["simon-ide"])
+
+    let hostModelCalls = 0
+    const hostTieWithModel = await identifyWork(
+      { workText: "inspect shared-edge.example", repo: "sample-app" },
+      {
+        registry: overlapping,
+        configDir: dir,
+        model: {
+          ask: async () => {
+            hostModelCalls += 1
+            return {
+              ok: true as const,
+              content: JSON.stringify({ target: "harness", confidence: 0.9, phrase: "harness host" }),
+            }
+          },
+        },
+      },
+    )
+    assert.equal(hostModelCalls, 1)
+    assert.equal(hostTieWithModel.ok, true)
+    if (!hostTieWithModel.ok) throw new Error("unreachable")
+    assert.deepEqual(hostTieWithModel.identification.handbooks, ["harness", "simon-ide"])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

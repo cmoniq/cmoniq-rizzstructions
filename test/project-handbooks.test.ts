@@ -163,11 +163,11 @@ test("the skills of the session are pushed into the context, never advertised", 
 
       // The skill of the project handbook is pushed into the context of the agent: the full
       // form of the skill, at the start of the skill.
-      assert.match(firstText, /holds the rizzstructions\.skill of skill:board-craft within your context/)
+      assert.match(firstText, /section rizzstructions\.skill skill:board-craft/)
       assert.match(firstText, /Body/)
       // The full form stays in the transcript of the session, so that the agent keeps the
       // instructions of the skill.
-      assert.match(said(h.transcript), /holds the rizzstructions\.skill of skill:board-craft within your context/)
+      assert.match(said(h.transcript), /section rizzstructions\.skill skill:board-craft/)
 
       // Nothing asks the agent to load a skill: the skills are pushed, never pulled. The
       // host above has no skill catalogue at all - the plugin does not need one.

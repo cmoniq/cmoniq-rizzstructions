@@ -102,7 +102,7 @@ test("chainReport loads asynchronously without blocking /healthz or cold /event 
   })
   writeFileSync(
     join(reqcoonDir, "cli.js"),
-    `setTimeout(() => { process.stdout.write(${JSON.stringify(fakeReport)}); }, 450)\n`,
+    `setTimeout(() => { process.stdout.write(${JSON.stringify(fakeReport)}); }, 200)\n`,
   )
   writeFileSync(
     join(configDir, "targets.json"),
@@ -120,7 +120,7 @@ test("chainReport loads asynchronously without blocking /healthz or cold /event 
     const health = await fetch(`${service.url}/healthz`)
     const healthMs = Date.now() - healthStart
     assert.equal(health.status, 200)
-    assert.ok(healthMs < 250, `/healthz must not block behind reqcoon report (took ${healthMs}ms)`)
+    assert.ok(healthMs < 150, `/healthz must not block behind reqcoon report (took ${healthMs}ms)`)
 
     // Cold call returns undefined immediately rather than blocking synchronously.
     const coldStart = Date.now()
@@ -131,7 +131,7 @@ test("chainReport loads asynchronously without blocking /healthz or cold /event 
     // Wait for background async load to finish, then verify cached report is populated and revision flips.
     const deadline = Date.now() + 5000
     while (chainReportRevision(configDir) !== "ready" && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 30))
+      await new Promise((r) => setTimeout(r, 15))
     }
     assert.equal(chainReportRevision(configDir), "ready")
     assert.equal(chainReport(configDir), fakeReport)

@@ -127,9 +127,9 @@ test("the read-only tabs show what selects a usage manual", () => {
 
 test("the forms of a prompt fold away", () => {
   const tabs = readOnlyTabs()
-  assert.match(tabs.general, /<details class="prompt-forms"><summary>Forms<\/summary>/)
+  assert.match(tabs.general, /<details class="lc-disclosure prompt-forms"><summary>Forms<\/summary>/)
   // The text of the form sits inside the summary that folds it away.
-  const details = /<details class="prompt-forms">([\s\S]*?)<\/details>/.exec(tabs.general)
+  const details = /<details class="lc-disclosure prompt-forms">([\s\S]*?)<\/details>/.exec(tabs.general)
   assert.ok(details, "the general tab holds no folded forms")
   assert.match(details[1], /Long precise rule\./)
   assert.match(details[1], /Short precise\./)

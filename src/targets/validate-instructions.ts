@@ -3,7 +3,7 @@
  *
  * Extracted from `registry-validation.ts` to keep each registry validator small and focused.
  */
-import { PROMPT_CONDITIONS, refusalOfWindow } from "../core/prompt-conditions.js"
+import { PROMPT_CONDITIONS, refusalOfFollowUpCheck, refusalOfWindow } from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import type { TargetSpec } from "./types.js"
 
@@ -123,6 +123,8 @@ export function validateInstructions(
     }
     const windowError = refusalOfWindow(instruction, `the conditional instruction "${ownerLabel}"`)
     if (windowError) return windowError
+    const followUpError = refusalOfFollowUpCheck(instruction.followUpCheck, `the conditional instruction "${ownerLabel}"`)
+    if (followUpError) return followUpError
     if (instruction.enabled !== false) {
       const missing = validatePromptForms(instruction.forms)
       if (missing.length > 0) {

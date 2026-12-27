@@ -16,7 +16,10 @@ import type { ServiceDelivery, ServiceEventRequest, StatePublication } from "./p
  * payload of the engine carries them, so that a rule that waits for an edit speaks in the
  * service as it spoke in the host that evaluated it on its own.
  */
-export function instructionPayload(facts: ServiceEventRequest["overrides"]): Record<string, unknown> {
+export function instructionPayload(
+  facts: ServiceEventRequest["overrides"],
+  changedPaths: readonly string[] = [],
+): Record<string, unknown> {
   const input: Record<string, unknown> = {}
   if (facts?.path) {
     input.filePath = facts.path
@@ -26,6 +29,7 @@ export function instructionPayload(facts: ServiceEventRequest["overrides"]): Rec
   return {
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { path: facts.path } : {}),
+    ...(changedPaths.length > 0 ? { changedPaths } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
     ...(facts?.output !== undefined ? { output: facts.output } : {}),
     ...(facts?.prompt ? { text: facts.prompt } : {}),

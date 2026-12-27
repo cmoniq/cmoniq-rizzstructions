@@ -92,7 +92,7 @@ test("the tab of the mix carries the live view, the list and one detail panel", 
   assert.match(markup, /id="swimlaneCanvas"/, "the timeline stands in the tab")
   assert.doesNotMatch(markup, /id="sessionCanvas"/, "the old circle packing is gone")
   assert.doesNotMatch(markup, /id="swimlaneDetail"/, "the timeline shares the one detail panel")
-  assert.equal((markup.match(/class="mix-detail"/g) ?? []).length, 1, "there is one detail panel")
+  assert.equal((markup.match(/id="mixDetail"/g) ?? []).length, 1, "there is one detail panel")
 })
 
 test("the list names every prompt with its scope, weight, share and steps", () => {
@@ -189,7 +189,7 @@ test("the timeline and the live view select in the same detail panel", () => {
   panel.run("swimlaneOpenMarker({ id: 'precise', promptId: 'precise', seq: 1, form: 'full', reason: 'trigger', tokens: 42 })")
 
   const detail = panel.element("mixDetail")
-  const heading = detail.children.find((child) => child.className === "mix-detail-heading")
+  const heading = detail.children.find((child) => child.className.split(" ").includes("mix-detail-heading"))
   assert.ok(heading)
   assert.match(heading.textContent, /^precise/, "the marker of the timeline selects in the shared panel")
 })

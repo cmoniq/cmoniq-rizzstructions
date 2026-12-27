@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { evaluateCliInstructions, type CliInstructionEvent, type TargetRegistry } from "../../src/index.js"
+import { runCliInProcess, type CliRunResult } from "../in-process-cli.js"
 
 /**
  * The fixture of the tests of the CLI of rizzstructions.
@@ -112,10 +112,9 @@ export function evaluate(event: CliInstructionEvent, facts: Partial<Record<"tool
 export function runInstruction(
   args: string[],
   options: { input?: string; stateDir?: string } = {},
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, "hook", ...args], {
-    encoding: "utf8",
-    input: options.input ?? "",
+): Promise<CliRunResult> {
+  return runCliInProcess(["hook", ...args], {
+    ...(options.input !== undefined ? { stdin: options.input } : {}),
     env: {
       ...process.env,
       // The tests of the CLI exercise the local evaluation: no service of the machine answers
@@ -126,5 +125,4 @@ export function runInstruction(
       ...(options.stateDir ? { RIZZSTRUCTIONS_STATE_DIR: options.stateDir } : {}),
     },
   })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }

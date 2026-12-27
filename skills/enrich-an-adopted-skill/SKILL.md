@@ -29,28 +29,18 @@ skill is, and only the body tells it: the import copies the body, it does not re
 
 ## 2. Write the four forms
 
-The import writes what the file carries. The four forms below are the work of the agent - the
-file of a third party rarely answers them.
+The import writes what the file carries. The four fields below follow the canonical prompt-form
+definition in `rizzstructions/docs/reference.md` ("Canonical prompt forms"):
 
-| Form | The question it answers | The flag |
+| Form | What it must hold | The flag |
 | :--- | :--- | :--- |
-| `brief` | What is this skill for? | `--brief` |
-| `nudge` | What does the agent do now? | `--nudge` |
-| `priority` | How early does it come when a message has no room for every text? | `--priority` |
-| `triggers` | Under which work is it needed? | `--trigger` |
+| `brief` | Enough for the normal case alone: action, exact command(s) from `full`, and the rule broken most often | `--brief` |
+| `nudge` | One short reminder (~10 words) of an action already read — never new rules | `--nudge` |
+| `priority` | Delivery precedence when a message has no room for every text (`critical`, `high`, `normal`, `low`) | `--priority` |
+| `triggers` | Narrow work conditions (`tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) | `--trigger` |
 
-- The **brief** is one sentence about the work, not about the file: "write the release notes of
-  a service from its changelog", not "the skill notes-release".
-- The **nudge** is the imperative of the brief: "write the release notes of the service from its
-  changelog". Without a nudge the brief is the nudge, and a brief that reads like a title
-  becomes a title in every session.
-- The **priority** is `critical`, `high`, `normal` or `low`. A skill that every session needs is
-  `high`; a skill of one kind of work is `normal`; a skill that only matters when the work is
-  nearly done is `low`.
-- The **triggers** are a JSON object, or a list of JSON objects, with the fields
-  `tools`, `pathContains`, `commandMatches` and `promptMatches`. A trigger that is too wide
-  wakes the skill in every session, and a skill that is never woken is a skill that is never
-  read.
+- Run `rizzstructions validate --check-briefs` after adopting to catch any `brief` that omits a command named in `full`.
+- Without `--nudge` the `brief` becomes the nudge, so always pass a short imperative nudge.
 
 ## 3. Adopt
 

@@ -36,8 +36,9 @@ document.getElementById("closeBtn")?.addEventListener("click", async () => {
   showToast("Studio server stopped. You can close this tab.", "ok");
 });
 
-// The deep link of reqcoon: "#target=<id>" opens the editor of that project handbook,
-// "#domain=<id>" opens the editor of that domain.
+// The deep links of sibling cockpits: "#target=<id>" opens the editor of that project handbook,
+// "#domain=<id>" opens the editor of that domain, and "#session=<id>" opens Live Context Mix
+// focused on that session (optionally "#session=<program>|<id>").
 function setHashTarget(id) {
   if (!id) return;
   try {
@@ -58,6 +59,18 @@ function setHashDomain(id) {
 
 function applyDeepLink() {
   const hash = window.location.hash || "";
+
+  const sessionMatch = /^#session=([^&]+)$/.exec(hash);
+  if (sessionMatch) {
+    const raw = decodeURIComponent(sessionMatch[1]).trim();
+    if (!raw) return;
+    activeTab = "sessions";
+    if (window.STUDIO_SESSIONS && typeof window.STUDIO_SESSIONS.request === "function") {
+      window.STUDIO_SESSIONS.request(raw);
+    }
+    render();
+    return;
+  }
 
   const domainMatch = /^#domain=([^&]+)$/.exec(hash);
   if (domainMatch) {

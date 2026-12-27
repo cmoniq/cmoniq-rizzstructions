@@ -42,6 +42,7 @@ export function renderRequestReading(
     '- `self-disclosure` (optional, human only): ONLY what the wording reveals about the speaker (values, standards, priorities, mental model) — NEVER re-list requested features as "User wants X".',
     '- `mood` (optional, human only): `[{"target","sentiment"}]` with a short attitude/feeling label (`"frustrated"`, `"emphatic"`, `"appreciative"`, `"skeptical"`) — NEVER `"neutral"` filler and NEVER action desires like `"wants X"` (refused).',
     '- `requests[]`: one entry per deliverable (never merge tasks) with `title` (<= 65 chars), concrete `requested-action` (what to do), distinct verifiable `expected-result` (proof when done), optional `higher-goal` (broader WHY beyond `expected-result`), and optional `ambiguity` (`{"text","verdict":"blocking"|"unimportant"}`, including factual misconceptions).',
+    '- `focus` (optional): when editing, pass `focus` atomically on `read_request` (e.g. `abilities`, `profile`, or `none: true` for trivial edits) — otherwise call `focus_work` before the first write.',
     '- Omit optional fields when not genuinely observed (never write filler like `"None."` or `"neutral"`). For pure read-only turns with no task, use `chat` (e.g. `"no task - read-only"`).',
     "- When the message continues earlier work, set `continues` to the id of the earlier request.",
     "- After a blocking question, wait for the answer. Before the reply, validate every request against its expected result with observed evidence.",
@@ -86,9 +87,9 @@ export function createRequestReadingInstruction(opts?: {
         forms: {
           full: text,
           brief:
-            `Record a four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) with ZERO cross-field copying: \`facts\` = objective state/decisions/constraints only (NEVER "user asks to...", omit on bare commands); \`self-disclosure\` = speaker values/priorities only (never a restated task list); \`mood\` = real attitude label (never "neutral"/"wants X"); \`requests[]\` = concrete \`requested-action\` + distinct verifiable \`expected-result\` + optional broader \`higher-goal\` / \`ambiguity\`; or \`chat\` for read-only turns. Wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
+            `Record a four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change with ZERO cross-field copying: \`facts\` = objective state/decisions/constraints only (NEVER "user asks to...", omit on bare commands); \`self-disclosure\` = speaker values/priorities only (never a restated task list); \`mood\` = real attitude label (never "neutral"/"wants X"); \`requests[]\` = one request per task (concrete \`requested-action\` + distinct verifiable \`expected-result\` + optional broader \`higher-goal\` / \`ambiguity\`); or \`chat\` for read-only turns. Pass \`focus\` on \`read_request\` (or call \`focus_work\`) before editing. Wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
           nudge:
-            `Record a non-overlapping four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change, with one request per task; wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
+            `Record a non-overlapping four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change, with one request per task (pass \`focus\` or call \`focus_work\` before editing); wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
         },
         detail: "reading",
         summary: "Four-ears request reading cue (phase=reading).",

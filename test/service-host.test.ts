@@ -158,10 +158,10 @@ test("the tool of Claude Code takes the deliveries of the service", async () => 
     )
 
     const context = output?.hookSpecificOutput?.additionalContext ?? ""
-    assert.match(context, /holds the rizzstructions.instruction of response-opening within your context/)
+    assert.match(context, /section rizzstructions\.instruction response-opening/)
     assert.match(context, /the service of the machine/)
     // The deterministic instruction of the registry comes from the service as well.
-    assert.match(context, /holds the rizzstructions.instruction of harness:validate-after-edit within your context/)
+    assert.match(context, /section rizzstructions\.instruction harness:validate-after-edit/)
     // The service answered: nothing is missing.
     assert.doesNotMatch(context, /missing=/)
   } finally {
@@ -184,7 +184,7 @@ test("the tool falls back when the service cannot be reached and tells the agent
     // The agent is told what is missing.
     assert.match(context, /<rizzstructions missing="service-unreachable"/)
     // The deterministic instructions are still spoken.
-    assert.match(context, /holds the rizzstructions.instruction of validate-after-edit within your context/)
+    assert.match(context, /section rizzstructions\.instruction validate-after-edit/)
   } finally {
     fixture.cleanup()
   }

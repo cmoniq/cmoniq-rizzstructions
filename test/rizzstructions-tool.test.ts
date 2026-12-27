@@ -146,7 +146,7 @@ test("the conditional instruction of a prompt speaks as additional context and n
     assert.equal(output?.hookSpecificOutput?.hookEventName, "UserPromptSubmit")
     assert.match(
       output?.hookSpecificOutput?.additionalContext ?? "",
-      /holds the rizzstructions.instruction of validate-after-edit within your context/,
+      /section rizzstructions\.instruction validate-after-edit/,
     )
     assert.match(output?.hookSpecificOutput?.additionalContext ?? "", /Harness reminder: run the validator\./)
     assert.equal(output?.hookSpecificOutput?.permissionDecision, undefined)
@@ -375,7 +375,7 @@ test("gates context-section marks on squirrelevant being enabled and logs the to
     const noSqRes = await runHook({
       adapter: createClaudeCodeAdapter(),
       tools: [createRizzstructionsTool({ configDir: fixture.configDir, env: envNoSq, logDir: logNoSq })],
-      payload: prompt("please edit the opencode rizzstructions plugin", "p-nosq"),
+      payload: { ...prompt("please edit the opencode rizzstructions plugin", "p-nosq"), session_id: "s-nosq" },
     })
     const noSqCtx = (JSON.parse(noSqRes.stdout.trim()) as HookOutput).hookSpecificOutput?.additionalContext ?? ""
     assert.match(noSqCtx, /Harness reminder: run the validator\./)
@@ -391,10 +391,10 @@ test("gates context-section marks on squirrelevant being enabled and logs the to
     const withSqRes = await runHook({
       adapter: createClaudeCodeAdapter(),
       tools: [createRizzstructionsTool({ configDir: fixture.configDir, env: envWithSq, logDir: logWithSq })],
-      payload: prompt("please edit the opencode rizzstructions plugin", "p-withsq"),
+      payload: { ...prompt("please edit the opencode rizzstructions plugin", "p-withsq"), session_id: "s-withsq" },
     })
     const withSqCtx = (JSON.parse(withSqRes.stdout.trim()) as HookOutput).hookSpecificOutput?.additionalContext ?? ""
-    assert.match(withSqCtx, /holds the rizzstructions\.instruction of validate-after-edit within your context/)
+    assert.match(withSqCtx, /section rizzstructions\.instruction validate-after-edit/)
     assert.ok(noSqCtx.length < withSqCtx.length, "stripped output must be smaller than marked output")
 
     // 3. Both ask logs record `tokens=<n>` of the message and stripped tokens < marked tokens

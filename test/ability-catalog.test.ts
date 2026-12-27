@@ -60,7 +60,14 @@ test("rizzstructions publishes the abilities of the registry", () => {
   const registry = {
     domains: { "general-development": { skills: ["skill-in-domain"] } },
     targets: { portal: { rules: "targets/portal/AGENTS.md" } },
-    general: { alwaysSkills: ["skill-always"], skills: ["skill-general"], reminders: [{ id: "reminder-one" }] },
+    general: {
+      alwaysSkills: ["skill-always"],
+      skills: ["skill-general"],
+      reminders: [
+        { id: "reminder-always" },
+        { id: "reminder-one", situation: "you start to work on a request", triggers: [{ contractPhases: ["working"] }] },
+      ],
+    },
     skills: { "skill-flat": {} },
   } as unknown as TargetRegistry
 
@@ -74,6 +81,7 @@ test("rizzstructions publishes the abilities of the registry", () => {
   assert.ok(abilities?.includes("skill:skill-general"))
   assert.ok(abilities?.includes("skill:skill-flat"))
   assert.ok(abilities?.includes("reminder:reminder-one"))
+  assert.equal(abilities?.includes("reminder:reminder-always"), false, "a reminder without a situation waits for no focus")
   assert.ok(abilities?.includes("target:portal"))
   assert.equal(abilities?.includes("use:portal"), false, "the portal has no usage manual")
 })
@@ -151,6 +159,8 @@ test("rizzstructions publishes compiled rizzplay skills and valid focusProfiles 
         {
           id: "simplicity-first",
           title: "SIMPLICITY",
+          situation: "you start to work on a request",
+          triggers: [{ contractPhases: ["working"] }],
           forms: { full: "f", brief: "b", nudge: "n" },
         },
       ],
@@ -189,6 +199,8 @@ test("validateRegistryForSave accepts valid focusProfiles referencing registry a
         {
           id: "simplicity-first",
           title: "SIMPLICITY",
+          situation: "you start to work on a request",
+          triggers: [{ contractPhases: ["working"] }],
           forms: { full: "f", brief: "b", nudge: "n" },
         },
       ],
@@ -202,6 +214,23 @@ test("validateRegistryForSave accepts valid focusProfiles referencing registry a
 
   const checked = validateRegistryForSave(registry, { env })
   assert.equal(checked.ok, true)
+
+  const alwaysOnInProfile = validateRegistryForSave(
+    {
+      general: {
+        reminders: [
+          {
+            id: "always-on",
+            title: "ALWAYS ON",
+            forms: { full: "f", brief: "b", nudge: "n" },
+          },
+        ],
+      },
+      focusProfiles: { focus: ["reminder:always-on"] },
+    },
+    { env },
+  )
+  assert.equal(alwaysOnInProfile.ok, false, "a situation-less general reminder waits for no focus")
 })
 
 test("validateRegistryForSave refuses empty focusProfiles and unknown abilities", () => {

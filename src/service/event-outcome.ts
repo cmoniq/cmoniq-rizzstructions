@@ -1,3 +1,4 @@
+import type { FocusState } from "../core/focus.js"
 import { estimateTokens } from "../core/prompt.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { TargetIdentificationResult } from "../targets/types.js"
@@ -34,6 +35,9 @@ export interface EventOutcomes {
   end(input: EventOutcomeEnd): void
 }
 
+/** How the service identified the work of an event (`SRQ-RIZ-064`). */
+export type EventIdentifiedBy = "paths" | "focus" | null
+
 /** What the writer needs to write the outcome lines of the moments of a request. */
 interface EventOutcomeEnd {
   /** The engine that holds the state of the session. */
@@ -46,6 +50,10 @@ interface EventOutcomeEnd {
   readonly extra: readonly ServiceDelivery[]
   /** The identification of the work of the session, when the service found one. */
   readonly identified: TargetIdentificationResult | undefined
+  /** The active focus of the session, when one governs the session. */
+  readonly focus?: FocusState
+  /** Whether changed paths on this event matched a project handbook. */
+  readonly pathMatched?: boolean
 }
 
 /** Opens the outcome line of every moment of a request. */
@@ -58,6 +66,11 @@ export function openEventOutcomes(request: ServiceEventRequest): EventOutcomes {
   return {
     end(input: EventOutcomeEnd): void {
       const step = stepOf(input.engine, input.key)
+      const identifiedBy = resolveIdentifiedBy({
+        identified: input.identified,
+        focus: input.focus,
+        pathMatched: input.pathMatched,
+      })
       for (const [index, entry] of lines.entries()) {
         // The skills of the session and the notifications of the publishers belong to the
         // last moment of the request: the agent hears them with it.
@@ -70,7 +83,7 @@ export function openEventOutcomes(request: ServiceEventRequest): EventOutcomes {
           step,
           moment: entry.moment,
           seq: index + 1,
-          identified_by: identifiedBy(input.identified),
+          identified_by: identifiedBy,
           deliveries: deliveries.length,
           tokens: tokensOf(deliveries),
         })
@@ -81,16 +94,20 @@ export function openEventOutcomes(request: ServiceEventRequest): EventOutcomes {
 }
 
 /**
- * The layer of the identification, as the log names it.
- *
- * The signals of the machine decide without a model, the model decides the work itself, and
- * the fallback is what the service says when neither of them could decide.
+ * Whether the work of the event was identified by changed paths or by the session focus
+ * (`SRQ-RIZ-064`).
  */
-function identifiedBy(identification: TargetIdentificationResult | undefined): string | null {
-  if (!identification) return null
-  if (identification.layer === "deterministic") return "signals"
-  if (identification.layer === "llm") return "model"
-  return "fallback"
+export function resolveIdentifiedBy(input: {
+  readonly identified: TargetIdentificationResult | undefined
+  readonly focus?: FocusState
+  readonly pathMatched?: boolean
+}): EventIdentifiedBy {
+  const matched = input.identified !== undefined && input.identified.unmatched !== true
+  if (input.focus !== undefined) {
+    return matched && input.pathMatched === true ? "paths" : "focus"
+  }
+  if (matched) return "paths"
+  return null
 }
 
 /** The tokens the deliveries of a moment carry. */

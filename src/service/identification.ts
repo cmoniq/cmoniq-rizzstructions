@@ -115,10 +115,10 @@ export async function identifyWork(
     signals,
   )
   const winner = deterministic.winner
-  // A signal decides — unless the caller says that a keyword alone is only a hint.
+  // A signal decides — unless a non-path tie needs the model, or the caller says a keyword is only a hint.
   const winnerReasons = deterministic.scores.find((score) => score.id === winner?.target)?.reasons ?? []
   const strongWinner = winner !== undefined && winnerReasons.some((reason) => !reason.startsWith("kw:"))
-  if (winner && (!input.preferModel || strongWinner)) {
+  if (winner && !deterministic.conflicted && (!input.preferModel || strongWinner)) {
     return { ok: true, identification: winner }
   }
 

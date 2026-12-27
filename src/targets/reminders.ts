@@ -1,5 +1,4 @@
-import { focusAllowsScope } from "../core/focus.js"
-import { PROMPT_CONDITIONS, refusalOfTriggers } from "../core/prompt-conditions.js"
+import { PROMPT_CONDITIONS, refusalOfFollowUpCheck, refusalOfTriggers } from "../core/prompt-conditions.js"
 import { formsOrRefusal, resolvePromptForms, type PromptPriority } from "../core/prompt.js"
 import { refusalOfSituation, waitForTriggers } from "../core/situation.js"
 import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
@@ -30,7 +29,11 @@ export function refusalOfReminderSituation(reminder: GeneralReminderSpec): strin
   if (reminder.situation === undefined && reminder.triggers !== undefined) {
     return `The entry of ${owner} names triggers and no situation, so it would come with the first message. Add the situation, or remove the triggers.`
   }
-  return refusalOfTriggers(reminder.triggers, owner, PROMPT_CONDITIONS) ?? refusalOfSituation(reminder, owner)
+  return (
+    refusalOfTriggers(reminder.triggers, owner, PROMPT_CONDITIONS) ??
+    refusalOfSituation(reminder, owner) ??
+    refusalOfFollowUpCheck(reminder.followUpCheck, owner)
+  )
 }
 
 /**
@@ -44,8 +47,9 @@ export function formatReminder(title: string, text: string): string {
 /**
  * The prompts of the general reminders.
  *
- * Every reminder is a prompt of its own, with its three forms and its priority. A reminder with a
- * situation waits for it, whatever the focus names; the focus decides over the other ones.
+ * Every reminder is a prompt of its own, with its three forms and its priority. A reminder without
+ * a situation holds in every session, whatever the focus names; a reminder with a situation waits
+ * for its triggers or for a focus that names it, and stays once its situation begins.
  */
 export function compileGeneralReminderPrompts(
   registry: TargetRegistry,
@@ -61,7 +65,6 @@ export function compileGeneralReminderPrompts(
       ? {
           purpose: "An instruction that holds in every session.",
           on: SESSION_EVENTS,
-          when: (ctx) => focusAllowsScope(ctx, `reminder:${reminder.id}`),
         }
       : {
           purpose: `An instruction that is needed when ${reminder.situation}.`,

@@ -8,6 +8,7 @@ import { createRequestReadingInstruction } from "../conditional-instructions/req
 import { createRequirementIdentificationInstruction } from "../conditional-instructions/requirement-identification.js"
 import { createResponseOpeningInstruction } from "../conditional-instructions/response-opening.js"
 import { createQuotaAdviceInstruction } from "../conditional-instructions/quota-advice.js"
+import { createDeferredWakeupInstruction } from "../conditional-instructions/deferred-wakeup.js"
 import { createStaleMcpServerInstruction } from "../conditional-instructions/stale-mcp-server.js"
 import type { ConditionalInstruction } from "../core/types.js"
 import { refreshRizzplays } from "../rizzplays/refresh.js"
@@ -89,8 +90,13 @@ export async function compileServiceRules(
     const config = readToolConfig("rattorney", env)
     const features = configObject(config["features"])
     const requestsOn = features["requests"] !== false
+    const tasksOn = features["tasks"] !== false
     const reqcoonLookupOn = features["reqcoonLookup"] !== false
     const offlineCacheOn = configObject(config["store"])["offline_cache"] === true
+
+    if (tasksOn) {
+      add("rattorney", [createDeferredWakeupInstruction({ owner: "rattorney" })])
+    }
 
     add("request-contract", [
       ...(requestsOn ? [createRequestReadingInstruction(), createResponseOpeningInstruction()] : []),

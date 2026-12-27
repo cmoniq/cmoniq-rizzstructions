@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { readTargetRegistry } from "../targets/registry.js"
+import { readContributionGuides, type ContributionGuide } from "./contribution-guides.js"
 
 const IGNORED_DIRS = new Set([
   ".git",
@@ -46,7 +47,6 @@ const KNOWN_MANIFESTS = [
 
 const KNOWN_DOCS = [
   "README.md",
-  "CONTRIBUTING.md",
   "AGENTS.md",
   "CLAUDE.md",
   ".editorconfig",
@@ -55,7 +55,9 @@ const KNOWN_DOCS = [
 
 const SOURCE_DIR_NAMES = new Set(["src", "lib", "packages", "apps", "pkg", "cmd", "internal", "components", "core"])
 const TEST_DIR_NAMES = new Set(["test", "tests", "__tests__", "spec", "specs", "e2e"])
-const GENERIC_NAMES = new Set(["workspace", "project", "repo", "repository", "app", "src", "main", "root", "tmp", "temp"])
+const GENERIC_NAMES = new Set([
+  "workspace", "project", "repo", "repository", "app", "src", "main", "root", "tmp", "temp", "monorepo",
+])
 
 /** Git context discovered by walking upward from the target project directory. */
 export interface OnboardGitInfo {
@@ -71,6 +73,7 @@ export interface OnboardGitInfo {
 export interface OnboardProjectSignals {
   readonly manifests: readonly string[]
   readonly docs: readonly string[]
+  readonly contributionGuides: readonly ContributionGuide[]
   readonly languages: readonly string[]
   readonly packageName: string | null
   readonly description: string | null
@@ -244,6 +247,30 @@ function detectLanguages(manifests: readonly string[], sampleFilePath: string | 
   return [...langs]
 }
 
+function inferMonorepoName(projectDir: string): string | null {
+  const pkgRoot = join(projectDir, "packages")
+  if (!existsSync(pkgRoot)) return null
+  const counts = new Map<string, number>()
+  try {
+    for (const entry of readdirSync(pkgRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 40)) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue
+      const name = readPackageJson(join(pkgRoot, entry.name)).name
+      if (!name) continue
+      const raw = name.startsWith("@") && name.includes("/") ? name.slice(1, name.indexOf("/")) : name.includes("-") ? name.slice(0, name.indexOf("-")) : name
+      const slug = toSlug(raw)
+      if (slug.length >= 3 && !GENERIC_NAMES.has(slug)) counts.set(slug, (counts.get(slug) ?? 0) + 1)
+    }
+  } catch { return null }
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  return ranked[0] && ranked[0][1] >= 2 ? ranked[0][0] : null
+}
+
+function resolveProjectId(explicitId: string | undefined, packageName: string | null, git: OnboardGitInfo, dirName: string, projectDir: string): string {
+  if (explicitId) return explicitId
+  const candidates = [packageName ? toSlug(packageName) : null, git.isRepoRoot && git.repoName ? toSlug(git.repoName) : null, toSlug(dirName), inferMonorepoName(projectDir)]
+  return candidates.find((slug): slug is string => Boolean(slug && !GENERIC_NAMES.has(slug))) ?? toSlug(packageName ?? dirName)
+}
+
 function detectTestCommands(manifests: readonly string[], scripts: Readonly<Record<string, string>>): string[] {
   const commands: string[] = []
   if (scripts.test) commands.push(`npm test (${scripts.test})`)
@@ -266,7 +293,11 @@ export function inspectProjectDirectory(
   const dirName = basename(absDir) || "project"
   const git = detectGitInfo(absDir)
   const manifests = KNOWN_MANIFESTS.filter((item) => existsSync(join(absDir, item)))
-  const docs = KNOWN_DOCS.filter((item) => existsSync(join(absDir, item)))
+  const contributionGuides = readContributionGuides(absDir, git.repoRoot)
+  const docs = [
+    ...KNOWN_DOCS.filter((item) => existsSync(join(absDir, item))),
+    ...contributionGuides.map((guide) => guide.path),
+  ]
 
   const pkg = readPackageJson(absDir)
   const packageName =
@@ -291,7 +322,7 @@ export function inspectProjectDirectory(
   const sampleFilePath = findSampleFile(absDir, [...sourceDirs, ...testDirs])
   const languages = detectLanguages(manifests, sampleFilePath)
   const testCommands = detectTestCommands(manifests, pkg.scripts)
-  const projectId = options.id ?? toSlug(packageName ?? dirName)
+  const projectId = resolveProjectId(options.id, packageName, git, dirName, absDir)
 
   const suggestedPaths =
     git.isNestedProject && git.relativePathFromRepoRoot ? [git.relativePathFromRepoRoot] : [absDir]
@@ -318,6 +349,7 @@ export function inspectProjectDirectory(
     signals: {
       manifests,
       docs,
+      contributionGuides,
       languages,
       packageName,
       description: pkg.description,

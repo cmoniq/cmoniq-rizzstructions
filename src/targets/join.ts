@@ -60,6 +60,8 @@ export interface ChosenHandbook {
 export interface HandbookJoin {
   readonly handbooks: readonly JoinedHandbook[]
   readonly competitors: readonly CompetingHandbook[]
+  /** True when competing candidates tied by non-path signals and the model should decide. */
+  readonly conflicted?: boolean
 }
 
 /**
@@ -109,10 +111,11 @@ function compete(
   group: readonly HandbookCandidate[],
   chosen: HandbookCandidate | undefined,
   why: string,
-): { winner?: HandbookCandidate; losers: CompetingHandbook[]; conflicted: boolean } {
+  allowPathTie: boolean,
+): { winners: HandbookCandidate[]; losers: CompetingHandbook[]; conflicted: boolean } {
   if (chosen) {
     return {
-      winner: chosen,
+      winners: [chosen],
       losers: group
         .filter((candidate) => candidate.id !== chosen.id)
         .map((candidate) => loser(candidate, "the language model named another handbook")),
@@ -122,26 +125,28 @@ function compete(
 
   const sorted = [...group].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
   const top = sorted[0]
-  if (!top) return { winner: undefined, losers: [], conflicted: false }
+  if (!top) return { winners: [], losers: [], conflicted: false }
   const runnerUp = sorted[1]
-  if (!runnerUp) return { winner: top, losers: [], conflicted: false }
+  if (!runnerUp) return { winners: [top], losers: [], conflicted: false }
 
   if (top.score - runnerUp.score >= HANDOOK_MIN_MARGIN) {
     return {
-      winner: top,
+      winners: [top],
       losers: sorted.slice(1).map((candidate) => loser(candidate, `${why} — mutually exclusive`)),
       conflicted: false,
     }
   }
 
-  const topSpecificity = specificityOf(top.reasons)
-  const runnerUpSpecificity = specificityOf(runnerUp.reasons)
-  if (topSpecificity !== runnerUpSpecificity) {
-    const winner = runnerUpSpecificity > topSpecificity ? runnerUp : top
+  const close = sorted.filter((candidate) => top.score - candidate.score < HANDOOK_MIN_MARGIN)
+  const bestSpecificity = Math.max(...close.map((candidate) => specificityOf(candidate.reasons)))
+  const best = close.filter((candidate) => specificityOf(candidate.reasons) === bestSpecificity)
+  const bestIds = new Set(best.map((candidate) => candidate.id))
+
+  if (best.length === 1 || (allowPathTie && bestSpecificity === SPECIFICITY.path)) {
     return {
-      winner,
+      winners: best,
       losers: sorted
-        .filter((candidate) => candidate.id !== winner.id)
+        .filter((candidate) => !bestIds.has(candidate.id))
         .map((candidate) => loser(candidate, `${why} — the more specific match wins`)),
       conflicted: false,
     }
@@ -150,7 +155,7 @@ function compete(
   // The matches are of the same kind and too close to each other: the signals do not decide
   // which one fits, and a decision taken here would move the session back and forth.
   return {
-    winner: undefined,
+    winners: [],
     losers: sorted.map((candidate) => loser(candidate, `${why} — the language model decides`)),
     conflicted: true,
   }
@@ -159,9 +164,11 @@ function compete(
 /**
  * The handbooks of a session.
  *
- * The handbook of the repository that is worked on joins with the handbook of one project
- * nested in that repository; the two never take the place of each other. The language model
- * names one handbook and keeps its place in the group it belongs to.
+ * The handbook of the repository that is worked on joins with the handbooks of projects nested
+ * in that repository; the two sides never take the place of each other. Two nested handbooks
+ * whose paths hold the same changed path are both selected alongside the repository handbook.
+ * A tie of words or hosts between nested handbooks keeps the repository handbook and leaves the
+ * nested tie for the language model to decide.
  */
 export function joinHandbooks(
   candidates: readonly HandbookCandidate[],
@@ -181,25 +188,30 @@ export function joinHandbooks(
     fitting.filter((candidate) => candidate.declaresRepos),
     chosen?.declaresRepos ? chosen : undefined,
     "both declare repos",
+    false,
   )
   const nestedSide = compete(
     fitting.filter((candidate) => !candidate.declaresRepos),
     chosen && !chosen.declaresRepos ? chosen : undefined,
     "both match a project nested in the repository",
+    true,
   )
 
-  // Two handbooks of the same kind that fit equally well: the signals do not decide, and the
-  // language model is asked which one fits.
-  if (!chosen && (repoSide.conflicted || nestedSide.conflicted)) {
-    return { handbooks: [], competitors: [...repoSide.losers, ...nestedSide.losers] }
+  // Two repo handbooks that fit equally well: the signals do not decide which repository is
+  // worked on, and the language model is asked which one fits.
+  if (!chosen && repoSide.conflicted) {
+    return { handbooks: [], competitors: [...repoSide.losers, ...nestedSide.losers], conflicted: true }
   }
 
   // The handbook the model named comes first: it is the one the session works on, and the
   // handbook of the repository joins beside it.
   const winners: HandbookCandidate[] = []
-  if (chosen) winners.push(chosen)
-  if (repoSide.winner && repoSide.winner.id !== chosen?.id) winners.push(repoSide.winner)
-  if (nestedSide.winner && nestedSide.winner.id !== chosen?.id) winners.push(nestedSide.winner)
+  const addWinner = (candidate: HandbookCandidate): void => {
+    if (!winners.some((existing) => existing.id === candidate.id)) winners.push(candidate)
+  }
+  if (chosen) addWinner(chosen)
+  for (const winner of repoSide.winners) addWinner(winner)
+  for (const winner of nestedSide.winners) addWinner(winner)
 
   const handbooks: JoinedHandbook[] = winners.map((winner) => ({
     id: winner.id,
@@ -208,7 +220,11 @@ export function joinHandbooks(
     reasons: winner.reasons,
   }))
 
-  return { handbooks, competitors: [...repoSide.losers, ...nestedSide.losers] }
+  return {
+    handbooks,
+    competitors: [...repoSide.losers, ...nestedSide.losers],
+    conflicted: !chosen && nestedSide.conflicted,
+  }
 }
 
 /**

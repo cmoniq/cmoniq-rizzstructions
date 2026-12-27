@@ -1,15 +1,12 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
 import { pluginAreaDir, pluginSlotRoot } from "@cmoniq/cmoniq-ide-adapter"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 /** Tests for rizzstructions uninstall slot cleanup and default --purge behavior (SRQ-RIZ-068/069). */
-
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
 
 interface Sandbox {
   readonly home: string
@@ -31,12 +28,11 @@ function createSandbox(): Sandbox {
   return { home, env, cleanup: () => rmSync(home, { recursive: true, force: true }) }
 }
 
-function run(box: Sandbox, args: readonly string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", env: box.env })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+function run(box: Sandbox, args: readonly string[]): Promise<CliRunResult> {
+  return runCliInProcess(args, { env: box.env })
 }
 
-test("rizzstructions uninstall removes installed IDE plugin slots and leaves editor settings untouched", () => {
+test("rizzstructions uninstall removes installed IDE plugin slots and leaves editor settings untouched", async () => {
   const box = createSandbox()
   try {
     const opencodeDir = join(box.env.XDG_CONFIG_HOME as string, "opencode")
@@ -45,12 +41,12 @@ test("rizzstructions uninstall removes installed IDE plugin slots and leaves edi
     const beforeSettings = '{\n  "model": "keep-me"\n}\n'
     writeFileSync(opencodeSettings, beforeSettings, "utf8")
 
-    const init = run(box, ["init", "--yes", "--ide", "opencode", "--json"])
+    const init = await run(box, ["init", "--yes", "--ide", "opencode", "--json"])
     assert.equal(init.status, 0, init.stderr)
     const slot = pluginSlotRoot("opencode", box.env)
     assert.equal(existsSync(slot), true)
 
-    const uninstall = run(box, ["uninstall", "--json"])
+    const uninstall = await run(box, ["uninstall", "--json"])
     assert.equal(uninstall.status, 0, uninstall.stderr)
     const payload = JSON.parse(uninstall.stdout) as {
       ok: boolean
@@ -77,12 +73,12 @@ test("rizzstructions uninstall removes installed IDE plugin slots and leaves edi
   }
 })
 
-test("rizzstructions uninstall preserves shared IDE plugin slots when another hooked tool remains registered", () => {
+test("rizzstructions uninstall preserves shared IDE plugin slots when another hooked tool remains registered", async () => {
   const box = createSandbox()
   try {
     const opencodeDir = join(box.env.XDG_CONFIG_HOME as string, "opencode")
     mkdirSync(join(opencodeDir, "plugins"), { recursive: true })
-    assert.equal(run(box, ["init", "--yes", "--ide", "opencode"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "opencode"])).status, 0)
 
     const registryPath = box.env.CMONIQ_TOOLS_FILE as string
     const registry = JSON.parse(readFileSync(registryPath, "utf8")) as { tools: Record<string, unknown> }
@@ -92,7 +88,7 @@ test("rizzstructions uninstall preserves shared IDE plugin slots when another ho
     }
     writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`, "utf8")
 
-    const uninstall = run(box, ["uninstall", "--json"])
+    const uninstall = await run(box, ["uninstall", "--json"])
     assert.equal(uninstall.status, 0, uninstall.stderr)
     const payload = JSON.parse(uninstall.stdout) as {
       slotsRemoved: string[]
@@ -106,14 +102,14 @@ test("rizzstructions uninstall preserves shared IDE plugin slots when another ho
   }
 })
 
-test("rizzstructions uninstall --purge deletes the default playbook directory without --config", () => {
+test("rizzstructions uninstall --purge deletes the default playbook directory without --config", async () => {
   const box = createSandbox()
   try {
     const defaultPlaybook = join(box.env.XDG_CONFIG_HOME as string, "rizzstructions")
-    assert.equal(run(box, ["init", "--yes", "--ide", "none"]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none"])).status, 0)
     assert.equal(existsSync(join(defaultPlaybook, "targets.json")), true)
 
-    const uninstall = run(box, ["uninstall", "--purge", "--json"])
+    const uninstall = await run(box, ["uninstall", "--purge", "--json"])
     assert.equal(uninstall.status, 0, uninstall.stderr)
     const payload = JSON.parse(uninstall.stdout) as { configDir: string; configRemoved: boolean }
     assert.equal(payload.configDir, defaultPlaybook)
@@ -124,7 +120,7 @@ test("rizzstructions uninstall --purge deletes the default playbook directory wi
   }
 })
 
-test("rizzstructions uninstall --purge removes the playbook the registry names and never the folder of the IDEs", () => {
+test("rizzstructions uninstall --purge removes the playbook the registry names and never the folder of the IDEs", async () => {
   const box = createSandbox()
   try {
     const playbook = join(box.home, "playbook")
@@ -134,10 +130,10 @@ test("rizzstructions uninstall --purge removes the playbook the registry names a
     const ownSettings = '{\n  "model": "keep-me"\n}\n'
     writeFileSync(settings, ownSettings, "utf8")
 
-    assert.equal(run(box, ["init", "--yes", "--ide", "none", "--dir", playbook]).status, 0)
+    assert.equal((await run(box, ["init", "--yes", "--ide", "none", "--dir", playbook])).status, 0)
     assert.equal(existsSync(join(playbook, "targets.json")), true)
 
-    const uninstall = run(box, ["uninstall", "--purge", "--json"])
+    const uninstall = await run(box, ["uninstall", "--purge", "--json"])
     assert.equal(uninstall.status, 0, uninstall.stderr)
     const payload = JSON.parse(uninstall.stdout) as { configDir: string; configRemoved: boolean }
     assert.equal(payload.configDir, playbook)

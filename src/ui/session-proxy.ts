@@ -2,9 +2,9 @@ import { request as httpRequest } from "node:http"
 import { join } from "node:path"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { readServiceAddress, serviceStateDir } from "../service/address.js"
-import { streamSteps } from "../service/history-routes.js"
+import { corsHeaders } from "../service/history-routes.js"
 import { HistoryStore } from "../service/history-store.js"
-import type { InjectionStepRecord, SessionSummary } from "../service/history-protocol.js"
+import { historyKey, type InjectionStepRecord, type SessionSummary } from "../service/history-protocol.js"
 
 /**
  * The source of the telemetry for the studio: the service of the machine, or its files.
@@ -94,17 +94,16 @@ export function proxyToService(
 /**
  * The stores of the history, one per directory.
  *
- * A store holds the summaries of the files it read and the sequence numbers of the sessions it
- * knows, so a second reader of the same history pays for the reading of the first one. Without
- * this, every request of the studio would parse the whole history of the machine again.
+ * A store is opened read-only so the studio never archives or writes files of the service,
+ * while still caching file summaries and identities across requests.
  */
 const STORES = new Map<string, HistoryStore>()
 
-/** The store of a directory of history — the same store for every reader of it. */
+/** The read-only store of a directory of history — the same store for every reader of it. */
 function storeOf(dir: string): HistoryStore {
   const known = STORES.get(dir)
   if (known) return known
-  const store = new HistoryStore({ dir })
+  const store = new HistoryStore({ dir, readOnly: true })
   STORES.set(dir, store)
   return store
 }
@@ -135,19 +134,43 @@ export function offlineSteps(query: StepQuery, options: TelemetrySourceOptions =
  */
 export function offlineFollow(query: StepQuery, response: ServerResponse, options: TelemetrySourceOptions = {}): void {
   const store = storeOf(historyDirOf(options))
-  streamSteps(
-    response,
-    {
-      ...(query.program ? { program: query.program } : {}),
-      ...(query.session ? { session: query.session } : {}),
-      after: query.after ?? 0,
-    },
-    query.includeText === true,
-    store,
-  )
-  // The store of the studio only reads the history, so nothing tells it that a record
-  // appeared: the studio looks for the records that arrived on the disk itself.
-  const timer = setInterval(() => store.poll(), DISK_POLL_MS)
+  const baseAfter = query.after ?? 0
+  const includeText = query.includeText === true
+  const filter = {
+    ...(query.program ? { program: query.program } : {}),
+    ...(query.session ? { session: query.session } : {}),
+    includeText,
+  }
+  response.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+    ...corsHeaders(),
+  })
+  // The headers leave at once: a browser that waits for the first record does not know that
+  // the stream is open, and a stream it does not know about is a stream it cannot trust.
+  response.flushHeaders()
+  const sent = new Map<string, number>()
+  const singleKey = query.program && query.session ? historyKey(query.program, query.session) : undefined
+  const flush = (): void => {
+    if (response.destroyed || response.writableEnded) return
+    const after = singleKey ? (sent.get(singleKey) ?? baseAfter) : baseAfter
+    for (const record of store.read({ ...filter, after })) {
+      const key = historyKey(record.program, record.session)
+      if (record.seq <= (sent.get(key) ?? baseAfter)) continue
+      sent.set(key, record.seq)
+      response.write(`id: ${record.seq}\ndata: ${JSON.stringify(record)}\n\n`)
+    }
+  }
+  flush()
+  // The store of the studio is read-only, so nothing pushes records to it: the studio polls
+  // the disk for records past the last sequence number it sent.
+  const timer = setInterval(flush, DISK_POLL_MS)
   timer.unref()
-  response.on("close", () => clearInterval(timer))
+  const stop = (): void => {
+    clearInterval(timer)
+    response.end()
+  }
+  response.on("close", stop)
+  response.on("error", stop)
 }

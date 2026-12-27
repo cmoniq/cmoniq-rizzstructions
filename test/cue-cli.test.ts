@@ -115,10 +115,10 @@ test("the conditional instruction of a prompt speaks when the prompt says it", (
   }
 })
 
-test("the cli prints the conditional instruction of the moment and nothing else", () => {
+test("the cli prints the conditional instruction of the moment and nothing else", async () => {
   const fixture = writeFixture()
   try {
-    const spoken = runInstruction([
+    const spoken = await runInstruction([
       "hook",
       "--event",
       "post-tool",
@@ -133,7 +133,7 @@ test("the cli prints the conditional instruction of the moment and nothing else"
     assert.equal(spoken.status, 0)
     assert.ok(spoken.stdout.includes("Docusaurus docs edited — run the fast link check."))
 
-    const silent = runInstruction([
+    const silent = await runInstruction([
       "hook",
       "--event",
       "post-tool",
@@ -152,7 +152,7 @@ test("the cli prints the conditional instruction of the moment and nothing else"
   }
 })
 
-test("the cli reads the payload of a hook from stdin", () => {
+test("the cli reads the payload of a hook from stdin", async () => {
   const fixture = writeFixture()
   try {
     const payload = JSON.stringify({
@@ -165,7 +165,7 @@ test("the cli reads the payload of a hook from stdin", () => {
       stepIdx: 3,
     })
 
-    const result = runInstruction(["hook", "--event", "post-tool", "--stdin", "--config", fixture.configDir], {
+    const result = await runInstruction(["hook", "--event", "post-tool", "--stdin", "--config", fixture.configDir], {
       input: payload,
     })
 
@@ -176,10 +176,10 @@ test("the cli reads the payload of a hook from stdin", () => {
   }
 })
 
-test("a payload that is not JSON never blocks a tool call", () => {
+test("a payload that is not JSON never blocks a tool call", async () => {
   const fixture = writeFixture()
   try {
-    const result = runInstruction(["hook", "--event", "post-tool", "--stdin", "--config", fixture.configDir], {
+    const result = await runInstruction(["hook", "--event", "post-tool", "--stdin", "--config", fixture.configDir], {
       input: "{not json at all",
     })
 
@@ -191,17 +191,17 @@ test("a payload that is not JSON never blocks a tool call", () => {
   }
 })
 
-test("a config that is not there never blocks a tool call", () => {
-  const result = runInstruction(["hook", "--event", "post-tool", "--path", DOCS_PATH, "--config", "/tmp/does-not-exist"])
+test("a config that is not there never blocks a tool call", async () => {
+  const result = await runInstruction(["hook", "--event", "post-tool", "--path", DOCS_PATH, "--config", "/tmp/does-not-exist"])
 
   assert.equal(result.status, 0)
   assert.equal(result.stdout, "")
 })
 
-test("the json of the cli is sorted by priority and free of duplicates", () => {
+test("the json of the cli is sorted by priority and free of duplicates", async () => {
   const fixture = writeFixture()
   try {
-    const result = runInstruction([
+    const result = await runInstruction([
       "hook",
       "--event",
       "post-tool",

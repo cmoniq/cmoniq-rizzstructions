@@ -45,7 +45,7 @@ function escapeHtml(value: unknown): string {
 function textRow(label: string, value: string | undefined): string {
   if (!value) return ""
   return (
-    '<div class="ro-row"><span class="ro-label">' +
+    '<div class="ro-row"><span class="lc-field-label">' +
     escapeHtml(label) +
     '</span><span class="ro-value">' +
     escapeHtml(value) +
@@ -73,15 +73,15 @@ function formsBlock(forms: PromptForms | undefined): string {
     const text = forms[kind]
     if (!text) continue
     parts.push(
-      '<div class="ro-form"><span class="ro-label">' +
+      '<div class="ro-form"><span class="lc-field-label">' +
         kind +
-        '</span><pre class="ro-pre">' +
+        '</span><pre class="lc-text-well is-wrapped ro-pre">' +
         escapeHtml(text) +
         "</pre></div>",
     )
   }
   if (!parts.length) return ""
-  return '<details class="prompt-forms"><summary>Forms</summary>' + parts.join("") + "</details>"
+  return '<details class="lc-disclosure prompt-forms"><summary>Forms</summary><div class="lc-disclosure-body">' + parts.join("") + "</div></details>"
 }
 
 /** The condition of a window of a prompt, in words. */
@@ -151,10 +151,10 @@ function cardHead(title: string, id: string, marks: readonly string[]): string {
   return (
     '<div class="ro-head"><strong>' +
     escapeHtml(title) +
-    '</strong><span class="muted">' +
+    '</strong><span class="lc-small-print">' +
     escapeHtml(id) +
     "</span>" +
-    marks.map((mark) => '<span class="ro-badge">' + escapeHtml(mark) + "</span>").join("") +
+    marks.map((mark) => '<span class="lc-kind-badge is-quiet">' + escapeHtml(mark) + "</span>").join("") +
     "</div>"
   )
 }
@@ -164,7 +164,7 @@ function instructionCard(spec: TargetInstructionSpec): string {
   const on = Array.isArray(spec.on) ? spec.on : [spec.on]
   const marks = spec.enabled === false ? ["disabled"] : []
   return (
-    '<div class="card ro-card">' +
+    '<div class="lc-card ro-card">' +
     cardHead(spec.label || spec.id, spec.id, marks) +
     textRow("Purpose", spec.purpose) +
     listRow("Speaks on", on) +
@@ -192,7 +192,7 @@ function instructionList(instructions: readonly TargetInstructionSpec[] | undefi
 function reminderCard(reminder: GeneralReminderSpec): string {
   const marks = reminder.enabled === false ? ["disabled"] : []
   return (
-    '<div class="card ro-card">' +
+    '<div class="lc-card ro-card">' +
     cardHead(reminder.title, reminder.id, marks) +
     textRow("Needed when", reminder.situation) +
     textRow("Priority", reminder.priority) +
@@ -230,13 +230,13 @@ function generalTab(registry: TargetRegistry): string {
   html += '<div class="ro-section"><h3>Reminder sections</h3>'
   html += reminders.length
     ? reminders.map(reminderCard).join("")
-    : '<div class="card muted">No reminder is registered.</div>'
+    : '<div class="lc-card lc-small-print">No reminder is registered.</div>'
   html += "</div>"
   html += '<div class="ro-section"><h3>Conditional instructions</h3>'
   const instructions = general.conditionalInstructions ?? []
   html += instructions.length
     ? instructions.map(instructionCard).join("")
-    : '<div class="card muted">No conditional instruction is registered.</div>'
+    : '<div class="lc-card lc-small-print">No conditional instruction is registered.</div>'
   html += "</div>"
   return html
 }
@@ -245,13 +245,13 @@ function generalTab(registry: TargetRegistry): string {
 function targetTab(registry: TargetRegistry): string {
   const targets = registry.targets ?? {}
   const ids = Object.keys(targets)
-  if (!ids.length) return '<div class="card muted">No project handbook is registered.</div>'
+  if (!ids.length) return '<div class="lc-card lc-small-print">No project handbook is registered.</div>'
   let html = ""
   for (const id of ids) {
     const target = targets[id]
     if (!target) continue
     html +=
-      '<div class="card ro-card">' +
+      '<div class="lc-card ro-card">' +
       cardHead(id, id, target.colour ? [target.colour] : []) +
       textRow("Description", target.description) +
       listRow("Environments", target.env) +
@@ -271,13 +271,13 @@ function targetTab(registry: TargetRegistry): string {
 function domainTab(registry: TargetRegistry): string {
   const domains = registry.domains ?? {}
   const ids = Object.keys(domains)
-  if (!ids.length) return '<div class="card muted">No craft domain is registered.</div>'
+  if (!ids.length) return '<div class="lc-card lc-small-print">No craft domain is registered.</div>'
   let html = ""
   for (const id of ids) {
     const domain: DomainSpec | undefined = domains[id]
     if (!domain) continue
     html +=
-      '<div class="card ro-card">' +
+      '<div class="lc-card ro-card">' +
       cardHead(id, id, []) +
       textRow("Description", domain.description) +
       listRow("Environments", domain.env) +
@@ -292,7 +292,7 @@ function domainTab(registry: TargetRegistry): string {
 
 /** The skills of the registry, as plain text. */
 function skillsTab(skills: readonly StudioSkill[]): string {
-  if (!skills.length) return '<div class="card muted">No skill is registered.</div>'
+  if (!skills.length) return '<div class="lc-card lc-small-print">No skill is registered.</div>'
   let html = ""
   for (const skill of skills) {
     const marks = [scopeText(skill.scope)]
@@ -303,7 +303,7 @@ function skillsTab(skills: readonly StudioSkill[]): string {
       nudge: skill.forms.nudge?.text ?? "",
     }
     html +=
-      '<div class="card ro-card">' +
+      '<div class="lc-card ro-card">' +
       cardHead(skill.id, skill.path, marks) +
       textRow("Description", skill.description) +
       textRow("Priority", skill.priority) +

@@ -19,12 +19,31 @@ export function corsHeaders(): Record<string, string> {
   }
 }
 
+/** Claimed task reference exposed on `/api/sessions` for direct rattorney UI links. */
+export interface SessionClaimedTaskRef {
+  readonly id: string
+  readonly project?: string
+}
+
+/** Extract a session's claimed task reference from its published `contract` state snapshot. */
+export function claimedTaskFromContractState(contractState: unknown): SessionClaimedTaskRef | undefined {
+  const ct = (contractState as { requirements?: { claimedTask?: { id?: unknown; project?: unknown } } } | undefined)
+    ?.requirements?.claimedTask
+  if (!ct || typeof ct.id !== "string" || !ct.id.trim()) return undefined
+  return {
+    id: ct.id.trim(),
+    ...(typeof ct.project === "string" && ct.project.trim() ? { project: ct.project.trim() } : {}),
+  }
+}
+
 /** What the routes of the history need. */
 export interface HistoryRouteOptions {
   /** The history of the service. */
   readonly history: HistoryStore
   /** Whether a session is live in the service. */
   readonly live: (program: string, session: string) => boolean
+  /** Optional lookup for the session's currently claimed rattorney task. */
+  readonly claimedTaskOf?: (program: string, session: string) => SessionClaimedTaskRef | undefined
 }
 
 /** The filter a reader of the steps names. */
@@ -52,7 +71,10 @@ export function handleHistoryRoute(
 
   const query = new URL(url, "http://localhost").searchParams
   if (path === "/api/sessions") {
-    const summaries = options.history.summaries(options.live)
+    const summaries = options.history.summaries(options.live).map((summary) => {
+      const claimedTask = options.claimedTaskOf?.(summary.program, summary.session)
+      return claimedTask ? { ...summary, claimedTask } : summary
+    })
     send(response, 200, summaries)
     return true
   }

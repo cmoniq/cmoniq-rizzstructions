@@ -320,7 +320,12 @@ function startSession() {
   const publish = (change: Partial<ContractOpeningSnapshot>) => engine.setState("s1", "contract", { ...contract, ...change })
   const say = async (event: "prompt" | "tool.after") => {
     if (event === "prompt") engine.noteUserPrompt("s1")
-    return (await engine.evaluate("s1", event, {}, { pushTranscript: () => {} })).map(({ ruleId, text }) => ({ ruleId, text }))
+    return (await engine.evaluate("s1", event, {}, { pushTranscript: () => {} })).map(({ ruleId, form, text, brief }) => ({
+      ruleId,
+      form,
+      text,
+      brief,
+    }))
   }
   return { publish, say }
 }
@@ -386,15 +391,28 @@ test("the list marks the current request in every form, and nothing when none is
     { meaning: "Translate the page", phase: "working", current: true as const },
   ]
   publish({ activeRequests: requests })
-  const full = (await say("prompt"))[0]?.text ?? ""
+  const first = (await say("prompt"))[0]
+  assert.equal(first?.form, "full")
+  const full = first?.text ?? ""
+  const brief = first?.brief ?? ""
   assert.match(full, /- \[working\] Repair the invoice/)
   assert.match(full, /- \[working\] \*\*← current\*\* Translate the page/)
-  const short = (await say("prompt"))[0]?.text ?? ""
-  assert.ok(short.length < full.length, short)
-  assert.match(short, /: Repair the invoice \| ← current Translate the page/)
+  assert.match(brief, /- \[working\] Repair the invoice \| - \[working\] \*\*← current\*\* Translate the page/)
+
+  const second = (await say("prompt"))[0]
+  assert.equal(second?.form, "nudge")
+  const nudge = second?.text ?? ""
+  assert.ok(nudge.length < full.length, nudge)
+  assert.match(nudge, /: Repair the invoice \| ← current Translate the page/)
 
   publish({ activeRequests: requests.map(({ meaning, phase }) => ({ meaning, phase })) })
-  assert.doesNotMatch((await say("prompt"))[0]?.text ?? "", /current/)
+  const noneCurrent = (await say("prompt"))[0]
+  assert.equal(noneCurrent?.form, "full")
+  assert.doesNotMatch(noneCurrent?.text ?? "", /current/)
+  assert.doesNotMatch(noneCurrent?.brief ?? "", /current/)
+  const noneCurrentNudge = (await say("prompt"))[0]
+  assert.equal(noneCurrentNudge?.form, "nudge")
+  assert.doesNotMatch(noneCurrentNudge?.text ?? "", /current/)
 })
 
 test("the check after an edit names every new file, also when one step changes more than a few", async () => {

@@ -14,46 +14,48 @@ function renderGeneral() {
   // wonders why he cannot change them.
   let html = renderGovernedPrompts();
   html += \`
-    <div class="card">
-      <label>Always-loaded skills (comma-separated)</label>
-      <input type="text" id="alwaysSkills" value="\${esc(listToCsv(g.alwaysSkills))}" />
+    <div class="lc-card studio-card">
+      <div class="lc-field">
+        <label class="lc-field-label">Always-loaded skills (comma-separated)</label>
+        <input type="text" class="lc-input" id="alwaysSkills" value="\${esc(listToCsv(g.alwaysSkills))}" />
+      </div>
     </div>
-    <div class="row" style="margin-bottom:10px;">
+    <div class="row row-gap">
       <strong>Reminder Sections (\${reminders.length})</strong>
-      <span class="muted">Every reminder is a prompt: it speaks in three forms, and the brief form is the long one.</span>
+      <span class="lc-small-print">Every reminder is a prompt: it speaks in three forms, and the brief form is the long one.</span>
       <span class="spacer"></span>
-      <button id="addReminderBtn" class="small">+ Add Reminder</button>
+      <button id="addReminderBtn" class="lc-button lc-button-small">+ Add Reminder</button>
     </div>
   \`;
   reminders.forEach((r, idx) => {
-    const dis = r.enabled === false ? "disabled-card" : "";
+    const dis = r.enabled === false ? "is-dimmed" : "";
     const forms = r.forms || {};
     html += \`
-      <div class="card \${dis}" data-ridx="\${idx}">
-        <div class="row" style="margin-bottom:8px;">
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);">
+      <div class="lc-card studio-card \${dis}" data-ridx="\${idx}">
+        <div class="row row-gap">
+          <label class="lc-check-row">
             <input type="checkbox" class="r-enabled" \${r.enabled !== false ? "checked" : ""} />
             Enabled
           </label>
-          <input type="text" class="r-title" value="\${esc(r.title)}" placeholder="SECTION TITLE" style="max-width:260px;font-weight:600;" />
-          <input type="text" class="r-id" value="\${esc(r.id)}" placeholder="id-slug" style="max-width:180px;font-family:monospace;" />
+          <input type="text" class="lc-input field-narrow r-title" value="\${esc(r.title)}" placeholder="SECTION TITLE" />
+          <input type="text" class="lc-input lc-mono field-id r-id" value="\${esc(r.id)}" placeholder="id-slug" />
           <span class="spacer"></span>
-          <button class="small r-up" \${idx === 0 ? "disabled" : ""}>↑</button>
-          <button class="small r-down" \${idx === reminders.length - 1 ? "disabled" : ""}>↓</button>
-          <button class="small danger r-del">Remove</button>
+          <button class="lc-button lc-button-small r-up" \${idx === 0 ? "disabled" : ""}>↑</button>
+          <button class="lc-button lc-button-small r-down" \${idx === reminders.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="lc-button lc-button-small lc-button-danger r-del">Remove</button>
         </div>
         <div class="grid-2">
-          <div>
-            <label>Full form</label>
-            <textarea class="r-full">\${esc(forms.full ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Full form</label>
+            <textarea class="lc-input r-full">\${esc(forms.full ?? "")}</textarea>
           </div>
-          <div>
-            <label>Brief form</label>
-            <textarea class="r-brief">\${esc(forms.brief ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Brief form</label>
+            <textarea class="lc-input r-brief">\${esc(forms.brief ?? "")}</textarea>
           </div>
-          <div>
-            <label>Nudge form</label>
-            <textarea class="r-nudge">\${esc(forms.nudge ?? "")}</textarea>
+          <div class="lc-field">
+            <label class="lc-field-label">Nudge form</label>
+            <textarea class="lc-input r-nudge">\${esc(forms.nudge ?? "")}</textarea>
           </div>
         </div>
       </div>

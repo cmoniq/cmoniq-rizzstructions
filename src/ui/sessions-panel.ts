@@ -19,6 +19,7 @@ ${SWIMLANE_PANEL_VIEW}
 const SESSIONS_PANEL = {
   summaries: [],
   selected: null,
+  requested: null,
   source: null,
   records: [],
   lastSeq: 0,
@@ -26,15 +27,78 @@ const SESSIONS_PANEL = {
   flushScheduled: false,
 };
 
+function parseSessionRequest(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  const sep = text.indexOf("|");
+  if (sep > 0 && sep < text.length - 1) {
+    return { program: text.slice(0, sep), session: text.slice(sep + 1) };
+  }
+  return { program: "", session: text };
+}
+
+function findMatchingSession(summaries, target) {
+  if (!target || !target.session) return null;
+  const matches = (summaries || []).filter((summary) =>
+    target.program
+      ? summary.program === target.program && summary.session === target.session
+      : summary.session === target.session,
+  );
+  if (matches.length === 0) return null;
+  return matches.find((summary) => summary.live) || matches[0];
+}
+
+function setHashSession(session) {
+  if (!session) return;
+  try {
+    history.replaceState(null, "", "#session=" + encodeURIComponent(session));
+  } catch {
+    // Hash mirroring is optional.
+  }
+}
+
+function syncRattorneySessionLink() {
+  const link = document.getElementById("sessionRattorneyLink");
+  const taskLink = document.getElementById("sessionClaimedTaskLink");
+  const base = typeof COCKPITS === "object" && COCKPITS && typeof COCKPITS.rattorney === "string"
+    ? COCKPITS.rattorney.replace(/\\/+$/, "")
+    : "";
+  const selected = SESSIONS_PANEL.selected;
+  const sessionId = selected?.session || SESSIONS_PANEL.requested?.session || "";
+  if (link) {
+    if (!base || !sessionId) {
+      link.hidden = true;
+      if (typeof link.removeAttribute === "function") link.removeAttribute("href");
+      else link.href = "";
+    } else {
+      link.href = base + "/?q=" + encodeURIComponent(sessionId);
+      link.hidden = false;
+    }
+  }
+  if (taskLink) {
+    const claimedId = selected?.claimedTask && typeof selected.claimedTask.id === "string" ? selected.claimedTask.id : "";
+    if (!base || !claimedId) {
+      taskLink.hidden = true;
+      if (typeof taskLink.removeAttribute === "function") taskLink.removeAttribute("href");
+      else taskLink.href = "";
+    } else {
+      taskLink.href = base + "/?task=" + encodeURIComponent(claimedId);
+      taskLink.hidden = false;
+    }
+  }
+}
+
 /** The tab of the live context mix, as the browser sees it. */
 function renderSessionsTab() {
   return [
     '<div class="sessions-panel">',
     '  <div class="row sessions-row">',
-    '    <label for="sessionSelect">Session</label>',
-    '    <select id="sessionSelect"></select>',
-    '    <button id="sessionRefresh" type="button">Refresh</button>',
-    '    <span id="sessionStatus" class="muted"></span>',
+    '    <label class="lc-field-label" for="sessionSelect">Session</label>',
+    '    <select class="lc-input" id="sessionSelect"></select>',
+    '    <button class="lc-button lc-button-small" id="sessionRefresh" type="button">Refresh</button>',
+    '    <a id="sessionClaimedTaskLink" class="lc-docs-link" target="_blank" rel="noopener noreferrer" hidden>Claimed task</a>',
+    '    <a id="sessionRattorneyLink" class="lc-docs-link" target="_blank" rel="noopener noreferrer" hidden>Tasks in rattorney</a>',
+    '    <span id="sessionStatus" class="lc-small-print"></span>',
     '  </div>',
     renderMixPanel(),
     renderSwimlanePanel(),
@@ -44,7 +108,9 @@ function renderSessionsTab() {
 
 /** The sessions of the machine, read from the studio. */
 async function loadSessions(force) {
-  if (SESSIONS_PANEL.summaries.length && !force) {
+  if (SESSIONS_PANEL.summaries.length && !force && !SESSIONS_PANEL.requested) {
+    renderSessionOptions();
+    syncRattorneySessionLink();
     followSelectedSession();
     return;
   }
@@ -54,11 +120,31 @@ async function loadSessions(force) {
     const summaries = await response.json();
     SESSIONS_PANEL.summaries = Array.isArray(summaries) ? summaries : [];
     renderSessionOptions();
+    if (SESSIONS_PANEL.requested) {
+      const requested = SESSIONS_PANEL.requested;
+      const match = findMatchingSession(SESSIONS_PANEL.summaries, requested);
+      if (match) {
+        SESSIONS_PANEL.requested = null;
+        selectSession(match.program, match.session);
+        return;
+      }
+      closeSessionStream();
+      SESSIONS_PANEL.selected = null;
+      SESSIONS_PANEL.records = [];
+      SESSIONS_PANEL.lastSeq = 0;
+      syncRattorneySessionLink();
+      if (status) {
+        status.textContent =
+          'Session "' + requested.session + '" was not found in local rizzstructions history.';
+      }
+      return;
+    }
     if (!SESSIONS_PANEL.selected && SESSIONS_PANEL.summaries.length) {
       const live = SESSIONS_PANEL.summaries.find((summary) => summary.live) || SESSIONS_PANEL.summaries[0];
       selectSession(live.program, live.session);
       return;
     }
+    syncRattorneySessionLink();
     followSelectedSession();
   } catch (error) {
     if (status) status.textContent = "the sessions are not readable: " + error;
@@ -110,6 +196,10 @@ function sessionLastSeq(records) {
 /** Show one session: its records, and then the steps that come. */
 async function selectSession(program, session) {
   SESSIONS_PANEL.selected = { program, session };
+  SESSIONS_PANEL.requested = null;
+  renderSessionOptions();
+  syncRattorneySessionLink();
+  setHashSession(session);
   const status = document.getElementById("sessionStatus");
   if (status) status.textContent = "loading…";
   try {
@@ -249,5 +339,8 @@ function bindSessionsEvents() {
  */
 window.STUDIO_SESSIONS = {
   close: closeSessionStream,
+  request: (raw) => {
+    SESSIONS_PANEL.requested = parseSessionRequest(raw);
+  },
 };
 `

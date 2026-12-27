@@ -123,3 +123,32 @@ test("fallback without offlineSince tracks first-seen time on the engine clock",
   assert.ok(pushed[0]!.includes(firstSeen))
   assert.ok(pushed[0]!.includes(BOARD_HEALTH_CHECK_COMMAND))
 })
+
+test("session.deleted clears per-session offline state without emitting text", async () => {
+  let now = Date.parse("2026-12-22T12:20:00.000Z")
+  const outageStart = new Date(now).toISOString()
+  const sharedRule = createOfflineModeInstruction()
+  const engine = new RizzstructionsEngine({ now: () => now })
+  engine.replaceOwnerRules("request-contract", [sharedRule])
+  const pushed: string[] = []
+  const sink: DeliverySink = { pushTranscript: (text) => void pushed.push(text) }
+
+  now += DEFAULT_MIN_OUTAGE_MS + 1_000
+  engine.setState("ses-drop", "contract", { phase: "working", offline: true, offlineSince: outageStart })
+  engine.noteUserPrompt("ses-drop")
+  await engine.evaluate("ses-drop", "prompt", {}, sink)
+  assert.equal(pushed.length, 1)
+
+  // Deleting the session emits nothing and forgets its prior outage state in the shared rule closure.
+  pushed.length = 0
+  await engine.evaluate("ses-drop", "session.deleted", {}, sink)
+  assert.equal(pushed.length, 0)
+
+  // A fresh session with the same id while online must not receive a stale recovery notice.
+  const freshEngine = new RizzstructionsEngine({ now: () => now })
+  freshEngine.replaceOwnerRules("request-contract", [sharedRule])
+  freshEngine.setState("ses-drop", "contract", { phase: "working", offline: false })
+  freshEngine.noteUserPrompt("ses-drop")
+  await freshEngine.evaluate("ses-drop", "prompt", {}, sink)
+  assert.equal(pushed.length, 0, "deleted session state must not leak a stale recovery notice into a new session")
+})

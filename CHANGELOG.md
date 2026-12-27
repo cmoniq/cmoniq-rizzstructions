@@ -2,6 +2,33 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.12.0 - 2026-12-26
+
+### Added
+
+- Add the tab "Rizzdecks" to the studio. It shows for every message of a compiled rizzdeck its trigger, its settings and how often it was delivered, and for every tool its verified pairings with other tools.
+- Let a reminder of the general layer or of a rizzplay wait for its `situation`: it comes when one of its `triggers` matches and stays until the session ends. A situation that no trigger can bring is refused.
+- Mark the current request in the list of active requests.
+- Print the binding rules of a project's contribution guides in `rizzstructions onboard`, with the rules about AI first.
+
+### Changed
+
+- **Breaking:** deliver every text in full once, and again after a compaction. While the context holds it, only a conditional instruction whose trigger matches again speaks, as one line and at most once per message. The attention budget and the cadences are gone: `tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes`, `toolBytes` and `heartbeatInterval` of `attention`, and the `cadence` of an instruction, change nothing any more. `rizzstructions doctor` names the ones your playbook still holds.
+- Ask about a changed file only once, only when it belongs to a repository, and no longer send a checkpoint after every 12 tool calls.
+- Keep archived histories for 30 days and up to 2 GB, instead of 14 days and 200 MB.
+
+### Fixed
+
+- Remember over a restart of the service which texts a session already holds, so that a restart does not bring them again.
+- Keep every text while the IDE still prepares a compaction, instead of sending all of them twice.
+- Name every new file in the check after an edit, instead of only counting those after the sixth.
+- Show the requirements of a file once, however its path is written.
+- Give the starter reminders a situation, so that `focus_work` no longer withdraws them.
+
+### Documentation
+
+- Describe when an instruction speaks, how a reminder waits for its situation, and what a session keeps over a restart.
+
 ## 0.11.0 - 2026-12-26
 
 ### Added

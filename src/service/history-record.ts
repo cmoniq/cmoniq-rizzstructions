@@ -1,13 +1,15 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
-import { estimateTokens } from "../core/prompt.js"
+import { estimateTokens, type PromptUntil } from "../core/prompt.js"
 import type { SessionScopeIds } from "../targets/session-scopes.js"
 import {
   type InjectionActivePrompt,
   type InjectionDelivery,
+  type InjectionFailure,
   type InjectionForm,
   type InjectionReason,
   type InjectionScopes,
   type InjectionTransition,
+  type InjectionTransitionReason,
 } from "./history-protocol.js"
 import type { ServiceDelivery, ServiceMoment } from "./protocol.js"
 
@@ -53,14 +55,16 @@ export function activePromptsOf(engine: RizzstructionsEngine, key: string): Inje
  * The prompts that came into the session or left it in a step.
  *
  * A prompt that came in belongs to its scope, unless it waits for a trigger — then the
- * trigger is the reason. A prompt that left waited for its window until the window closed; a
- * session that was deleted takes every prompt with it.
+ * trigger is the reason. A prompt that left records the engine's withdrawal reason when the
+ * trace names one (`when-false` or `focus`), or its window end (`step-end`, `turn-end`, `until`);
+ * a session that was deleted takes every prompt with it.
  */
 export function transitionsOf(
   engine: RizzstructionsEngine,
   before: ReadonlySet<string>,
   after: ReadonlySet<string>,
   moment: ServiceMoment,
+  withdrawalReasons?: ReadonlyMap<string, string>,
 ): InjectionTransition[] {
   const transitions: InjectionTransition[] = []
   for (const id of after) {
@@ -76,14 +80,7 @@ export function transitionsOf(
   const left = moment === "session-deleted" ? before : [...before].filter((id) => !after.has(id))
   for (const id of left) {
     const rule = engine.listRules().find((entry) => entry.id === id)
-    const reason =
-      moment === "session-deleted"
-        ? "session-deleted"
-        : rule?.until === "step-end"
-          ? "step-end"
-          : rule?.until === "turn-end"
-            ? "turn-end"
-            : "until"
+    const reason = deactivationReasonOf(moment, rule?.until, withdrawalReasons?.get(id))
     transitions.push({ id, kind: "deactivated", reason })
   }
   return transitions
@@ -122,6 +119,54 @@ export function reasonsOf(trace: readonly { readonly action: string; readonly ru
     if (reason) reasons.set(entry.ruleId, reason)
   }
   return reasons
+}
+
+/** The reasons the engine gave for the withdrawals of a step. */
+export function withdrawalReasonsOf(
+  trace: readonly { readonly action: string; readonly ruleId: string; readonly reason?: string }[],
+): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const entry of trace) {
+    if (entry.action !== "withdrawn" || !entry.reason) continue
+    reasons.set(entry.ruleId, entry.reason)
+  }
+  return reasons
+}
+
+/** Why a prompt left the session in a step, using the engine withdrawal trace when available. */
+function deactivationReasonOf(
+  moment: ServiceMoment,
+  until: PromptUntil | undefined,
+  withdrawalReason: string | undefined,
+): InjectionTransitionReason {
+  if (moment === "session-deleted") return "session-deleted"
+  if (withdrawalReason?.startsWith("when=false")) return "when-false"
+  if (withdrawalReason?.startsWith("focus")) return "focus"
+  if (until === "step-end") return "step-end"
+  if (until === "turn-end") return "turn-end"
+  return "until"
+}
+
+/** The key that identifies one failure of one prompt inside a session. */
+export function failureKey(id: string, reason: string): string {
+  return JSON.stringify([id, reason])
+}
+
+/** The prompt failures recorded in the engine trace of a step, deduplicated in order. */
+export function failuresOf(
+  trace: readonly { readonly action: string; readonly ruleId: string; readonly reason?: string }[],
+): InjectionFailure[] {
+  const failures: InjectionFailure[] = []
+  const seen = new Set<string>()
+  for (const entry of trace) {
+    if (entry.action !== "error") continue
+    const reason = entry.reason ?? ""
+    const key = failureKey(entry.ruleId, reason)
+    if (seen.has(key)) continue
+    seen.add(key)
+    failures.push({ id: entry.ruleId, reason })
+  }
+  return failures
 }
 
 /** The form of a delivery, as the history tells it. */

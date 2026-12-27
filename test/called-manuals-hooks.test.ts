@@ -178,3 +178,76 @@ test("a call with many long arguments sends the service a short list of addresse
   assert.equal(addresses.length, 20)
   assert.ok(addresses.every((address) => address.length === 300 && address.startsWith("https://billing.example/")))
 })
+
+test("SRQ-RIZ-003: Claude Code emits the handbook status line only when it says something new across hook processes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "rizz-claude-status-"))
+  mkdirSync(join(root, "targets", "board"), { recursive: true })
+  mkdirSync(join(root, "targets", "billing"), { recursive: true })
+  writeFileSync(join(root, "targets", "board", "AGENTS.md"), "# Board rules")
+  writeFileSync(join(root, "targets", "billing", "USE.md"), "How to use billing.")
+  const registry: TargetRegistry = {
+    targets: {
+      board: {
+        description: "The board host.",
+        scopes: {
+          develop: {
+            rules: "targets/board/AGENTS.md",
+            rulesBrief: "Board brief.",
+            rulesNudge: "Board nudge.",
+            match: { hosts: ["192.0.2.10"] },
+          },
+        },
+      },
+      billing: REGISTRY.targets!.billing,
+    },
+  }
+  writeFileSync(join(root, "targets.json"), JSON.stringify(registry))
+  const machine = {
+    ...process.env,
+    ...isolatedIdeEnv(root),
+    CMONIQ_TOOLS_FILE: join(root, "cmoniq-tools.json"),
+    RIZZSTRUCTIONS_STATE_DIR: join(root, "state"),
+    RIZZSTRUCTIONS_CONFIG_DIR: root,
+    RIZZSTRUCTIONS_SERVICE_AUTOSTART: "0",
+  }
+  const service = await startRizzstructionsService({ configDir: root, port: 0, announce: false, env: machine })
+  const env = { ...machine, RIZZSTRUCTIONS_SERVICE_URL: service.url }
+  const runClaudeHook = async (event: string, fields: Record<string, unknown>): Promise<string> => {
+    const { stdout } = await runHook({
+      adapter: createClaudeCodeAdapter(),
+      tools: [
+        createProjectHandbooksTool({ configDir: root, env }),
+        createRizzstructionsTool({ configDir: root, env }),
+      ],
+      payload: { session_id: "s-claude", cwd: root, hook_event_name: event, ...fields },
+    })
+    if (!stdout.trim()) return ""
+    const output = JSON.parse(stdout) as { hookSpecificOutput?: { additionalContext?: string } }
+    return output.hookSpecificOutput?.additionalContext ?? ""
+  }
+
+  try {
+    // Prompt 1: selects board and announces it once.
+    const first = await runClaudeHook("UserPromptSubmit", { prompt_id: "p1", prompt: "check 192.0.2.10" })
+    assert.match(first, /Project handbook loaded: board\./)
+
+    // Prompt 2 in a fresh hook process: same status line must not repeat.
+    const second = await runClaudeHook("UserPromptSubmit", { prompt_id: "p2", prompt: "continue the work" })
+    assert.doesNotMatch(second, /Project handbook loaded:/)
+
+    // Prompt 3 in another fresh hook process: still silent when nothing changed.
+    const third = await runClaudeHook("UserPromptSubmit", { prompt_id: "p3", prompt: "anything else?" })
+    assert.doesNotMatch(third, /Project handbook loaded:/)
+
+    // Prompt 4 adds the billing usage manual: status line says something new, so it speaks once.
+    const fourth = await runClaudeHook("UserPromptSubmit", { prompt_id: "p4", prompt: "check billing too" })
+    assert.match(fourth, /Project handbook loaded: board\. Usage manuals: billing\./)
+
+    // Prompt 5 with the same handbook and usage manual: silent again.
+    const fifth = await runClaudeHook("UserPromptSubmit", { prompt_id: "p5", prompt: "check billing again" })
+    assert.doesNotMatch(fifth, /Project handbook loaded:/)
+  } finally {
+    await service.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

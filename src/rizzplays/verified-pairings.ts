@@ -23,4 +23,7 @@ export const VERIFIED_PAIRINGS: readonly VerifiedPairing[] = [
   { from: "tracehound", to: "rattorney", gain: "Correlate request contracts, readings, and validations alongside log archives in one read-only session query." },
   { from: "tracehound", to: "rizzstructions", gain: "Deliver tracehound's agent skill automatically as a compiled rizzplay without standalone skill duplication." },
   { from: "tracehound", to: "squirrelevant", gain: "Inspect proxy health, cache hits, and pruning telemetry alongside every agent session." },
+  { from: "wotter", to: "rattorney", gain: "Install, update, toggle, and verify rattorney alongside its pack companions through one auditable plan-and-apply flow." },
+  { from: "wotter", to: "reqcoon", gain: "Inspect recorded reqcoon system version IDs and checkout alignment directly in wotter status --versions." },
+  { from: "wotter", to: "rizzstructions", gain: "Adopt installed Cmoniq tools under rizzstructions automatically and serve the use-wotter skill as a compiled rizzplay." },
 ]

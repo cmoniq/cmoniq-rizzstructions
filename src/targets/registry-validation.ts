@@ -6,7 +6,7 @@
  * meant. The rules of the shape live here, apart from the traffic of the studio, and
  * they are the same rules whether the studio writes the file or only shows it.
  */
-import { refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
+import { refusalOfFollowUpCheck, refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import { refusalOfSituation } from "../core/situation.js"
 import { rizzplayReminderIds, rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
@@ -46,6 +46,8 @@ export function validateRegistryForSave(
     for (const r of reg.general.reminders) {
       if (!r || typeof r !== "object") return { ok: false, error: "Each general reminder must be an object." }
       if (!r.title?.trim()) return { ok: false, error: `General reminder "${r.id ?? "(unnamed)"}" is missing a title.` }
+      const followUpError = refusalOfFollowUpCheck(r.followUpCheck, `the reminder "${r.title}"`)
+      if (followUpError) return { ok: false, error: followUpError }
       if (r.enabled !== false) {
         const missing = validatePromptForms(r.forms)
         if (missing.length > 0) {
@@ -202,7 +204,10 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     }
     const nudgePathError = validateNoPlaybookPaths(entry.nudge, `nudge of skill "${id}"`)
     if (nudgePathError) return nudgePathError
-    const waitingError = refusalOfTriggers(entry.triggers, `the skill "${id}"`, SKILL_CONDITIONS) ?? refusalOfSituation(entry, `the skill "${id}"`)
+    const waitingError =
+      refusalOfTriggers(entry.triggers, `the skill "${id}"`, SKILL_CONDITIONS) ??
+      refusalOfSituation(entry, `the skill "${id}"`) ??
+      refusalOfFollowUpCheck(entry.followUpCheck, `the skill "${id}"`)
     if (waitingError) return waitingError
   }
   return undefined

@@ -33,7 +33,7 @@ const STUDIO_TABS: readonly StudioTab[] = [
 /** The buttons of the tabs, as the browser sees them. */
 export const STUDIO_TABS_HTML = STUDIO_TABS.map(
   (tab) =>
-    `  <button id="${tab.id}"${tab.key === "general" ? ' class="active"' : ""}>${tab.label.replace(/&/g, "&amp;")}</button>`,
+    `  <button id="${tab.id}" class="lc-win-tab${tab.key === "general" ? " active" : ""}" aria-selected="${tab.key === "general" ? "true" : "false"}">${tab.label.replace(/&/g, "&amp;")}</button>`,
 ).join("\n")
 
 /**
@@ -63,7 +63,11 @@ function studioTabContent() {
 function applyTabState() {
   for (const tab of STUDIO_TABS) {
     const button = document.getElementById(tab.id);
-    if (button) button.classList.toggle("active", activeTab === tab.key);
+    if (button) {
+      const open = activeTab === tab.key;
+      button.classList.toggle("active", open);
+      button.setAttribute("aria-selected", open ? "true" : "false");
+    }
   }
 }
 

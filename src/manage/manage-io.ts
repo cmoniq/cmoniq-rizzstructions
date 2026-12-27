@@ -11,6 +11,7 @@ import { readFlag } from "../cli-levels.js"
 import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import { readTargetRegistry } from "../targets/registry.js"
+import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { saveTargetRegistry } from "../targets/save-registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 
@@ -88,6 +89,25 @@ export function printJson(document: unknown): void {
   printResult(JSON.stringify(document, null, 2))
 }
 
+/** Report why a registry change was refused. */
+function reportRegistryRefusal(error: string): void {
+  reportRefusal(
+    `REFUSED: the registry was not written: ${error}\n` +
+      "  The way out: fix the registry that the error above names, and write it again.",
+    CLI_REFUSED,
+  )
+}
+
+/** Validate a candidate registry before writing any companion files to disk. */
+export function checkRegistry(registry: TargetRegistry): boolean {
+  const checked = validateRegistryForSave(registry)
+  if (!checked.ok) {
+    reportRegistryRefusal(checked.error)
+    return false
+  }
+  return true
+}
+
 /**
  * Write the registry and report the refusal when it does not go through.
  *
@@ -97,11 +117,7 @@ export function printJson(document: unknown): void {
 export function saveRegistry(configDir: string, registry: TargetRegistry): { ok: boolean; path?: string } {
   const saved = saveTargetRegistry(configDir, registry)
   if (!saved.ok) {
-    reportRefusal(
-      `REFUSED: the registry was not written: ${saved.error}\n` +
-        "  The way out: fix the registry that the error above names, and write it again.",
-      CLI_REFUSED,
-    )
+    reportRegistryRefusal(saved.error)
     return { ok: false }
   }
   return { ok: true, path: saved.path }

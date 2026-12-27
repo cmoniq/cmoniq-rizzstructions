@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -307,10 +307,15 @@ test("the studio exits while a browser holds a stream of the steps open", async 
     await reader.read()
 
     // The studio is asked to stop while the browser holds the stream open.
+    let closeTimer: ReturnType<typeof setTimeout> | undefined
     const ended = await Promise.race([
       ui.close().then(() => "closed"),
-      new Promise((resolve) => setTimeout(() => resolve("still running"), 2000)),
-    ])
+      new Promise((resolve) => {
+        closeTimer = setTimeout(() => resolve("still running"), 2000)
+      }),
+    ]).finally(() => {
+      if (closeTimer) clearTimeout(closeTimer)
+    })
     assert.equal(ended, "closed", "the studio exits even while a stream is open")
     await reader.read().catch(() => undefined)
   } finally {
@@ -346,6 +351,98 @@ test("the view-only studio shows the telemetry and changes nothing", async () =>
       body: JSON.stringify({ registry: REGISTRY }),
     })
     assert.equal(saveRes.status, 403, "the view-only studio changes nothing")
+  } finally {
+    await ui.close()
+    rmSync(configDir, { recursive: true, force: true })
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+})
+
+/** Every file and directory under `dir` with exact bytes, sorted by relative path. */
+function snapshotFolder(dir: string, prefix = ""): Array<[string, string | Buffer]> {
+  const entries: Array<[string, string | Buffer]> = []
+  for (const dirent of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = prefix ? `${prefix}/${dirent.name}` : dirent.name
+    const full = join(dir, dirent.name)
+    if (dirent.isDirectory()) {
+      entries.push([rel, "dir"])
+      entries.push(...snapshotFolder(full, rel))
+    } else {
+      entries.push([rel, readFileSync(full)])
+    }
+  }
+  return entries
+}
+
+test("the offline and view-only studio never archives idle histories or writes files", async () => {
+  const configDir = makeConfigDir()
+  const stateDir = makeStateDir()
+  const historyDir = join(stateDir, "history")
+  const day = 24 * 60 * 60 * 1000
+  mkdirSync(join(historyDir, "archive"), { recursive: true })
+  writeFileSync(
+    join(historyDir, "opencode__idle.jsonl"),
+    `${JSON.stringify({ ...recordOf("idle", 1), at: Date.now() - 3 * day })}\n`,
+    "utf8",
+  )
+  writeFileSync(
+    join(historyDir, "archive", "opencode__ancient.jsonl"),
+    `${JSON.stringify({ ...recordOf("ancient", 1), at: Date.now() - 40 * day })}\n`,
+    "utf8",
+  )
+  const before = snapshotFolder(historyDir)
+
+  const ui = await startRizzstructionsUiServer({
+    configDir,
+    port: 0,
+    viewOnly: true,
+    env: machineEnv(stateDir),
+  })
+  const controller = new AbortController()
+  try {
+    const sessionsRes = await fetch(`${ui.url}/api/sessions`)
+    assert.equal(sessionsRes.status, 200)
+    const summaries = (await sessionsRes.json()) as SessionSummary[]
+    assert.deepEqual(summaries.map((summary) => summary.session), ["idle"])
+
+    const stepsRes = await fetch(`${ui.url}/api/steps?program=opencode&session=idle`)
+    assert.equal(stepsRes.status, 200)
+    const steps = (await stepsRes.json()) as InjectionStepRecord[]
+    assert.equal(steps.length, 1)
+
+    const followRes = await fetch(`${ui.url}/api/steps?program=opencode&session=idle&follow=true`, {
+      signal: controller.signal,
+    })
+    assert.equal(followRes.status, 200)
+    const reader = followRes.body?.getReader()
+    assert.ok(reader)
+    const decoder = new TextDecoder()
+    let streamText = ""
+    while (!streamText.includes('"session":"idle"')) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      streamText += decoder.decode(chunk.value, { stream: true })
+    }
+    assert.match(streamText, /"session":"idle"/)
+    assert.deepEqual(snapshotFolder(historyDir), before, "the history folder stays byte for byte identical")
+  } finally {
+    controller.abort()
+    await ui.close()
+    rmSync(configDir, { recursive: true, force: true })
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+})
+
+test("the offline studio does not create a missing history directory", async () => {
+  const configDir = makeConfigDir()
+  const stateDir = makeStateDir()
+  const historyDir = join(stateDir, "history")
+
+  const ui = await startRizzstructionsUiServer({ configDir, port: 0, env: machineEnv(stateDir) })
+  try {
+    assert.deepEqual(await (await fetch(`${ui.url}/api/sessions`)).json(), [])
+    assert.deepEqual(await (await fetch(`${ui.url}/api/steps`)).json(), [])
+    assert.equal(existsSync(historyDir), false, "reading telemetry creates no history directory")
   } finally {
     await ui.close()
     rmSync(configDir, { recursive: true, force: true })

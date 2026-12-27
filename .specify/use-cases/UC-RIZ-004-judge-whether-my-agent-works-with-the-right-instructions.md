@@ -7,11 +7,11 @@ ai_reason: "Updated during Wave B3 requirements review (2026-12-10): focused on 
 
 # UC-RIZ-004 — Judge whether my agent works with the right instructions
 
-> **Status:** Mostly built. Only grouping project-handbook timeline lanes by handbook (`SRQ-RIZ-058`) remains open.
+> **Status:** Built. Live Context Mix (including project-handbook timeline lanes grouped by handbook, `SRQ-RIZ-058`), playhead replay, offline history reads, and deterministic `rizzstructions adherence` evaluation (`SRQ-RIZ-086`) are implemented and verified.
 >
 > **Required by:** [PRQ-RIZ-001](../intent/PRQ-RIZ-001-instructions-and-abilities-fit-the-context.md), [PRQ-RIZ-002](../intent/PRQ-RIZ-002-important-instructions-stay-present.md)
 >
-> **Realised by:** `src/ui/sessions-panel.ts`, `src/ui/session-proxy.ts`, `src/ui/mix-model.ts`, `src/ui/mix-live-view.ts`, `src/ui/mix-panel.ts`, `src/ui/swimlane-model.ts`, `src/ui/swimlane-view.ts`, `src/ui/swimlane-panel.ts`, `src/ui/telemetry-palette.ts`
+> **Realised by:** `src/ui/sessions-panel.ts`, `src/ui/session-proxy.ts`, `src/ui/mix-model.ts`, `src/ui/mix-live-view.ts`, `src/ui/mix-panel.ts`, `src/ui/swimlane-model.ts`, `src/ui/swimlane-view.ts`, `src/ui/swimlane-panel.ts`, `src/ui/telemetry-palette.ts`, `src/adherence/catalog.ts`, `src/adherence/evaluate.ts`, `src/adherence/cli.ts`
 >
 > **Needs before it can be realised:** nothing
 

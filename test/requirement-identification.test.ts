@@ -100,6 +100,8 @@ test("a claimed task without a requirement context scopes the search prompt to t
     writeOntology(dir, [LANDING, PR_READY])
     const text = await delivered(dir, snapshot(undefined, { id: "task:t-1", project: "rizzstructions" }))
     assert.match(text, /reqcoon search --project rizzstructions/, "the search targets the claimed task's project")
+    assert.match(text, /Record the governing IDs in `requests\[\]\.requirements`/, "instructs citing governing requirement IDs")
+    assert.match(text, /Cite only what governs the work/, "instructs citing only governing requirements")
     assert.doesNotMatch(text, /rattorney/, "other workspace projects are omitted")
     assert.doesNotMatch(text, /SRQ-RIZ-075/, "no requirement is named")
     assert.doesNotMatch(text, /Branch landing/, "no concept is named")

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { handleRizzstructionsMcpRequest } from "../src/mcp/focus-mcp-server.js"
+import { runCliInProcess } from "./in-process-cli.js"
 
 /**
  * The command line of rizzstructions — the levels of the tool.
@@ -58,15 +59,14 @@ const LEVELS: readonly (readonly string[])[] = [
   ["help"],
 ]
 
-function run(args: readonly string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" })
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+function captureCli(args: readonly string[]) {
+  return runCliInProcess(args)
 }
 
-test("TST-HRN-093: every level of the command line prints its own usage and does nothing else", () => {
+test("TST-HRN-093: every level of the command line prints its own usage and does nothing else", async () => {
   for (const level of LEVELS) {
     for (const option of ["--help", "-h"]) {
-      const answer = run([...level, option])
+      const answer = await captureCli([...level, option])
 
       assert.equal(answer.status, 0, `\`${[...level, option].join(" ")}\` fails`)
       assert.equal(answer.stderr, "", `\`${[...level, option].join(" ")}\` writes a note`)
@@ -78,8 +78,8 @@ test("TST-HRN-093: every level of the command line prints its own usage and does
   }
 })
 
-test("TST-HRN-094: a word the level does not know is refused by its name", () => {
-  const unknownCommand = run(["bogus"])
+test("TST-HRN-094: a word the level does not know is refused by its name", async () => {
+  const unknownCommand = await captureCli(["bogus"])
 
   assert.equal(unknownCommand.status, 2)
   assert.equal(unknownCommand.stdout, "")
@@ -89,14 +89,14 @@ test("TST-HRN-094: a word the level does not know is refused by its name", () =>
     assert.ok(unknownCommand.stderr.includes(command), `the refusal does not name ${command}`)
   }
 
-  const unknownSubcommand = run(["targets", "bogus"])
+  const unknownSubcommand = await captureCli(["targets", "bogus"])
 
   assert.equal(unknownSubcommand.status, 2)
   assert.ok(unknownSubcommand.stderr.includes('the command "bogus" was not run'))
   assert.ok(unknownSubcommand.stderr.includes("at the level: rizzstructions targets"))
   assert.ok(unknownSubcommand.stderr.includes("commands of this level: list, test, describe, set, remove"))
 
-  const unknownFlag = run(["hook", "--bogus"])
+  const unknownFlag = await captureCli(["hook", "--bogus"])
 
   assert.equal(unknownFlag.status, 2)
   assert.equal(unknownFlag.stdout, "")
@@ -106,14 +106,14 @@ test("TST-HRN-094: a word the level does not know is refused by its name", () =>
   assert.ok(unknownFlag.stderr.includes("--event"))
 })
 
-test("CLI version, help, and MCP initialize report the version from package.json", () => {
+test("CLI version, help, and MCP initialize report the version from package.json", async () => {
   const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
 
-  const versionResult = run(["version"])
+  const versionResult = await captureCli(["version"])
   assert.equal(versionResult.status, 0)
   assert.equal(versionResult.stdout.trim(), pkg.version)
 
-  const helpResult = run(["help"])
+  const helpResult = await captureCli(["help"])
   assert.equal(helpResult.status, 0)
   assert.ok(helpResult.stdout.startsWith(`rizzstructions ${pkg.version} `))
 

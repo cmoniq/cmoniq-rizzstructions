@@ -151,7 +151,7 @@ function scoreTargetSignals(
 export function scoreDeterministicTargets(
   input: DeterministicMatchInput,
   signalsByTarget: Map<string, ExtractedTargetSignals>,
-): { winner?: TargetIdentificationResult; scores: TargetScoreBreakdown[] } {
+): { winner?: TargetIdentificationResult; scores: TargetScoreBreakdown[]; conflicted?: boolean } {
   const prepared = prepareMatchInput(input)
 
   const scores: TargetScoreBreakdown[] = []
@@ -184,10 +184,11 @@ export function scoreDeterministicTargets(
         competitors: join.competitors,
       },
       scores,
+      ...(join.conflicted ? { conflicted: true } : {}),
     }
   }
 
-  return { scores }
+  return { scores, ...(join.conflicted ? { conflicted: true } : {}) }
 }
 
 /**

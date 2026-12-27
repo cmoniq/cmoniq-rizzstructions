@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process"
-import { existsSync, readFileSync, realpathSync } from "node:fs"
-import { homedir } from "node:os"
+import { realpathSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { scoreDeterministicTargets } from "./classifier/identify.js"
@@ -19,7 +17,6 @@ import {
 import { LEVELS, VALUE_FLAGS } from "./cli-commands.js"
 import { HELP_TEXT, VERSION } from "./cli-help.js"
 import { runInstructionCommand } from "./cli-hook.js"
-import type { TraceEntry } from "./core/types.js"
 import { defaultConfigDir } from "./config-dir.js"
 import { CLI_FAILED, CLI_REFUSED } from "./logging/events.js"
 import { closeLogger } from "./logging/logger.js"
@@ -31,6 +28,8 @@ import {
 } from "./targets/registry.js"
 import { resolveScopes } from "./targets/scopes.js"
 import { governorWithTools, governedTools } from "./rizzplays/governed-prompts.js"
+import { serviceStateDir } from "./service/address.js"
+import { readHistoryTrace, type HistoryTraceEntry } from "./service/history-trace.js"
 
 /**
  * One entry of the trace, with the tool that governs the prompt when there is one.
@@ -38,28 +37,10 @@ import { governorWithTools, governedTools } from "./rizzplays/governed-prompts.j
  * A prompt of a rizzplay belongs to the tool that governs it: the trace names the tool, so
  * that the user sees whose words he is reading.
  */
-type GovernedTraceEntry = TraceEntry & { readonly governedBy?: string }
+type GovernedTraceEntry = HistoryTraceEntry & { readonly governedBy?: string }
 
-function tryOpenBrowser(url: string): void {
-  const candidates: Array<[string, string[]]> =
-    process.platform === "darwin"
-      ? [["open", [url]]]
-      : process.platform === "win32"
-        ? [["cmd.exe", ["/c", "start", "", url]]]
-        : [
-            ["wslview", [url]],
-            ["cmd.exe", ["/c", "start", "", url]],
-            ["xdg-open", [url]],
-          ]
-  const tryNext = (idx: number) => {
-    if (idx >= candidates.length) return
-    const [bin, args] = candidates[idx]
-    const child = spawn(bin, args, { stdio: "ignore", detached: true })
-    child.on("error", () => tryNext(idx + 1))
-    child.unref()
-  }
-  tryNext(0)
-}
+/** How many entries the trace shows when the run names no number. */
+const DEFAULT_TRACE_TAIL = 30
 
 export async function runCli(argv: string[]): Promise<number> {
   if (argv[0] === "ide" && argv[1] !== "--help" && argv[1] !== "-h") {
@@ -107,23 +88,69 @@ export async function runCli(argv: string[]): Promise<number> {
   if (cmd === "ui") {
     // The studio is loaded when it is asked for: the server pulls in `node:http`, and a
     // hook that runs on every tool call of a session must not pay for it.
+    const {
+      findRunningToolUi,
+      openBrowserUrl,
+      registerRunningToolUi,
+    } = await import("@cmoniq/cmoniq-config")
+    const {
+      DEFAULT_RIZZSTRUCTIONS_UI_PORT,
+      RIZZSTRUCTIONS_TOOL_KEY,
+      RIZZSTRUCTIONS_UI_HEALTH_PATH,
+      RIZZSTRUCTIONS_UI_LABEL,
+    } = await import("./ui/cockpit-links.js")
     const { startRizzstructionsUiServer } = await import("./ui/server.js")
     const configDir = readFlag(rest, "--config") ?? defaultConfigDir()
     const portFlag = readFlag(rest, "--port")
-    const port = portFlag !== undefined ? Number(portFlag) : 0
+    const explicitPort = portFlag !== undefined
+    let port = 0
+    if (explicitPort) {
+      const trimmed = portFlag.trim()
+      const parsedPort = Number(trimmed)
+      if (!/^\d+$/.test(trimmed) || !Number.isInteger(parsedPort) || parsedPort < 0 || parsedPort > 65535) {
+        reportRefusal(
+          `REFUSED: --port must be an integer between 0 and 65535 (got "${portFlag}").\nRun: rizzstructions ui --port 4174`,
+          CLI_REFUSED,
+        )
+        return 2
+      }
+      port = parsedPort
+    }
     const host = readFlag(rest, "--host") ?? "127.0.0.1"
     const noOpen = rest.includes("--no-open")
-    // The view-only mode is switched on explicitly: without the flag the studio
-    // edits the registry as it always did. In the view-only mode the server
-    // refuses every request that changes something and the page offers nothing
-    // to change - a studio that shows the rules of the agent without ever
-    // touching them.
     const viewOnly = rest.includes("--view-only")
+
+    if (!noOpen && !viewOnly && !readFlag(rest, "--config")) {
+      const running = await findRunningToolUi({
+        tool: RIZZSTRUCTIONS_TOOL_KEY,
+        expectedService: "rizzstructions",
+        host,
+        port: Number.isFinite(port) ? port : 0,
+        explicitPort,
+        defaultPort: DEFAULT_RIZZSTRUCTIONS_UI_PORT,
+        healthPath: RIZZSTRUCTIONS_UI_HEALTH_PATH,
+      })
+      if (running.running) {
+        printResult(`rizzstructions studio already running at ${running.url}`)
+        openBrowserUrl(running.url)
+        return 0
+      }
+    }
+
     const ui = await startRizzstructionsUiServer({
       configDir,
       host,
       port: Number.isFinite(port) ? port : 0,
       viewOnly,
+    })
+    const registration = await registerRunningToolUi({
+      tool: RIZZSTRUCTIONS_TOOL_KEY,
+      url: ui.url,
+      label: RIZZSTRUCTIONS_UI_LABEL,
+      healthPath: RIZZSTRUCTIONS_UI_HEALTH_PATH,
+      expectedService: "rizzstructions",
+      package: "@cmoniq/cmoniq-rizzstructions",
+      ephemeral: ui.port !== DEFAULT_RIZZSTRUCTIONS_UI_PORT,
     })
     printResult(`rizzstructions studio running at ${ui.url}`)
     printResult(`Config: ${join(configDir, "targets.json")}`)
@@ -132,13 +159,19 @@ export async function runCli(argv: string[]): Promise<number> {
     } else {
       printResult(`Press Ctrl+C or click "Close Studio" in the browser to exit.`)
     }
-    if (!noOpen) tryOpenBrowser(ui.url)
+    if (!noOpen) openBrowserUrl(ui.url)
     const onSignal = () => {
       void ui.close()
     }
     process.once("SIGINT", onSignal)
     process.once("SIGTERM", onSignal)
-    await ui.closed
+    try {
+      await ui.closed
+    } finally {
+      process.removeListener("SIGINT", onSignal)
+      process.removeListener("SIGTERM", onSignal)
+      registration.cleanup()
+    }
     return 0
   }
   if (cmd === "focus") {
@@ -147,7 +180,10 @@ export async function runCli(argv: string[]): Promise<number> {
     const { setFocusOfSession } = await import("./tools/focus-command.js")
     const session = readFlag(rest, "--session") ?? process.env.OPENCODE_SESSION_ID
     if (!session) {
-      reportRefusal("The command needs the session it names the work for: --session <id>.", CLI_REFUSED)
+      reportRefusal(
+        "REFUSED: rizzstructions focus requires --session <id>.\nRun: rizzstructions focus --session <id> [--abilities <kind:id>...] [--requests <id>...]",
+        CLI_REFUSED,
+      )
       return 2
     }
     const answer = setFocusOfSession({
@@ -182,11 +218,24 @@ export async function runCli(argv: string[]): Promise<number> {
     const { serviceAddressPath } = await import("./service/address.js")
     const configDir = readFlag(rest, "--config") ?? defaultConfigDir()
     const portFlag = readFlag(rest, "--port")
+    let port = 0
+    if (portFlag !== undefined) {
+      const trimmed = portFlag.trim()
+      const parsedPort = Number(trimmed)
+      if (!/^\d+$/.test(trimmed) || !Number.isInteger(parsedPort) || parsedPort < 0 || parsedPort > 65535) {
+        reportRefusal(
+          `REFUSED: --port must be an integer between 0 and 65535 (got "${portFlag}").\nRun: rizzstructions serve --port 4174`,
+          CLI_REFUSED,
+        )
+        return 2
+      }
+      port = parsedPort
+    }
     const host = readFlag(rest, "--host") ?? "127.0.0.1"
     const service = await startRizzstructionsService({
       configDir,
       host,
-      port: portFlag !== undefined ? Number(portFlag) : 0,
+      port,
     })
     printResult(`rizzstructions service running at ${service.url}`)
     printResult(`Address: ${serviceAddressPath(process.env)}`)
@@ -201,30 +250,19 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0
   }
   if (cmd === "trace") {
-    const logPath = readFlag(rest, "--log") ?? join(homedir(), ".opencode", "logs", "rizzstructions.log")
+    const historyDir = readFlag(rest, "--history") ?? join(serviceStateDir(), "history")
     const session = readFlag(rest, "--session")
-    const tail = Number(readFlag(rest, "--tail") ?? "30")
-    if (!existsSync(logPath)) {
-      printResult(`No trace log found at ${logPath}.`)
-      return 0
+    const tailText = readFlag(rest, "--tail") ?? String(DEFAULT_TRACE_TAIL)
+    const tail = Number(tailText)
+    if (!Number.isInteger(tail) || tail < 1) {
+      reportRefusal(`REFUSED: --tail is "${tailText}", and it must be a whole number from 1. Run: rizzstructions trace --tail ${DEFAULT_TRACE_TAIL}`, CLI_REFUSED)
+      return 2
     }
-    const entries: TraceEntry[] = []
-    for (const line of readFileSync(logPath, "utf8").split("\n")) {
-      const trimmed = line.trim()
-      if (!trimmed) continue
-      try {
-        const parsed = JSON.parse(trimmed) as TraceEntry
-        if (session && parsed.sessionID !== session) continue
-        entries.push(parsed)
-      } catch {
-        // Ignore malformed lines.
-      }
-    }
-    const shown = entries.slice(-Math.max(1, Number.isFinite(tail) ? tail : 30))
+    const entries = readHistoryTrace(historyDir, { session, tail })
     // A prompt of a rizzplay belongs to the tool that governs it: the trace names the tool, so
     // that the user sees whose words he is reading.
     const tools = governedTools()
-    const governed: GovernedTraceEntry[] = shown.map((entry) => {
+    const governed: GovernedTraceEntry[] = (entries ?? []).map((entry) => {
       const governedBy = governorWithTools(entry.ruleId, tools)
       return governedBy ? { ...entry, governedBy } : entry
     })
@@ -232,20 +270,28 @@ export async function runCli(argv: string[]): Promise<number> {
       printResult(JSON.stringify({ command: "trace", entries: governed }, null, 2))
       return 0
     }
+    if (!entries) {
+      printResult(`No history of a session found in ${historyDir}.`)
+      return 0
+    }
     for (const e of governed) {
-      const ts = new Date(e.at).toISOString()
       const extra = [
-        e.detail ? `detail=${e.detail}` : "",
+        e.form ? `form=${e.form}` : "",
         e.reason ? `reason=${e.reason}` : "",
         e.governedBy ? `governedBy=${e.governedBy}` : "",
       ]
         .filter(Boolean)
         .join(" ")
       printResult(
-        `${ts} [${e.action}] ${e.owner}/${e.ruleId} on=${e.event} ses=${e.sessionID}${extra ? ` ${extra}` : ""}`,
+        `${new Date(e.at).toISOString()} [${e.action}] ${e.ruleId} on=${e.event} ses=${e.program}/${e.sessionID}${extra ? ` ${extra}` : ""}`,
       )
     }
     return 0
+  }
+
+  if (cmd === "adherence") {
+    const { runAdherenceCommand } = await import("./adherence/cli.js")
+    return runAdherenceCommand(rest)
   }
 
   if (cmd === "hook") {

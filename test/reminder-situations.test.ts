@@ -79,26 +79,29 @@ test("without a request contract, a reminder that waits for its reading comes wi
     assert.deepEqual(broughtIn(await message(session)), ["reminder:precise-changes", "reminder:stay-calm"])
   }))
 
-test("a focus that does not name a reminder does not keep its situation from bringing it", () =>
+test("a focus that does not name a reminder does not withdraw a situation-less reminder or block a waiting one", () =>
   inSession(async (session) => {
     await session.focusOn("domain:naming")
     await session.publishContract({ phase: "working" })
     const first = broughtIn(await message(session))
     assert.ok(first.includes("reminder:precise-changes"), "its situation has begun")
-    assert.ok(!first.includes("reminder:stay-calm"), "a reminder without a situation comes only when the focus names it")
+    assert.ok(first.includes("reminder:stay-calm"), "a reminder without a situation holds in every session, whatever the focus names")
     assert.deepEqual(broughtIn(await commit(session)), ["reminder:sync-docs"])
+
+    await session.focusOn()
+    assert.deepEqual(takenOut(await session.unmatchedCall()), ["rule:domain:naming"], "unloading focus keeps both situation-less and triggered reminders")
   }))
 
-test("a focus that names a reminder brings it before its situation, and takes it out again", () =>
+test("a focus that names a waiting reminder brings it before its situation, and takes it out again", () =>
   inSession(async (session) => {
     await session.publishContract({ phase: "reading" })
     await session.focusOn("reminder:sync-docs")
-    assert.deepEqual(broughtIn(await message(session)), ["reminder:sync-docs"])
+    assert.deepEqual(broughtIn(await message(session)), ["reminder:stay-calm", "reminder:sync-docs"])
 
     await session.focusOn("domain:naming")
     assert.deepEqual(takenOut(await session.unmatchedCall()), ["reminder:sync-docs"])
     assert.deepEqual(broughtIn(await commit(session)), ["reminder:sync-docs"], "now its situation begins")
-    await session.focusOn("domain:naming", "reminder:stay-calm")
+    await session.focusOn("domain:naming")
     assert.deepEqual(takenOut(await session.unmatchedCall()), [], "a reminder whose situation has begun stays")
   }))
 

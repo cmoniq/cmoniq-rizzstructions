@@ -1,29 +1,16 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { compileTargetInstructions, RizzstructionsEngine } from "../src/index.js"
+import { sessionSkillScopes } from "../src/skills/session.js"
 import type { TargetRegistry } from "../src/targets/types.js"
+import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
-const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url))
-
-interface RunResult {
-  readonly status: number | null
-  readonly stdout: string
-  readonly stderr: string
-}
-
-function run(args: readonly string[], options: { readonly cwd?: string; readonly stdin?: string } = {}): RunResult {
-  const result = spawnSync(process.execPath, [CLI, ...args], {
-    encoding: "utf8",
-    cwd: options.cwd,
-    input: options.stdin ?? "",
-  })
-  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
+function run(args: readonly string[], options: { readonly cwd?: string; readonly stdin?: string } = {}): Promise<CliRunResult> {
+  return runCliInProcess(args, options)
 }
 
 function snapshotTree(root: string): Record<string, string> {
@@ -48,7 +35,7 @@ function makeTempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }
 
-test("onboard inspects a git repository root, stays strictly read-only, and prints runnable playbook commands", () => {
+test("onboard inspects a git repository root, stays strictly read-only, and prints runnable playbook commands", async () => {
   const work = makeTempDir("rizz-onboard-repo-")
   try {
     const repo = join(work, "acme-widget")
@@ -76,7 +63,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     const beforeCfg = snapshotTree(cfg)
 
     // Human-readable Markdown guide
-    const textRes = run(["onboard", repo, "--config", cfg])
+    const textRes = await run(["onboard", repo, "--config", cfg])
     assert.equal(textRes.status, 0, textRes.stderr)
     assert.ok(textRes.stdout.includes("rizzstructions targets set"))
     assert.ok(textRes.stdout.includes("rizzstructions skill set"))
@@ -94,7 +81,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(textRes.stdout.includes("node --test"))
 
     // JSON output on stdout, diagnostics on stderr
-    const jsonRes = run(["onboard", repo, "--config", cfg, "--json"])
+    const jsonRes = await run(["onboard", repo, "--config", cfg, "--json"])
     assert.equal(jsonRes.status, 0, jsonRes.stderr)
     const report = JSON.parse(jsonRes.stdout) as {
       command: string
@@ -137,6 +124,41 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.equal(firstInstruction?.on, "tool.after", "onboard template must emit canonical tool.after event")
     assert.equal(typeof firstInstruction?.trigger?.when, "object", "onboard template must nest conditions under trigger.when")
     assert.equal(firstInstruction?.trigger?.tools, undefined, "onboard template must not put tools directly on trigger")
+    const whenTools = (firstInstruction?.trigger?.when?.tools as string[] | undefined) ?? []
+    for (const expectedTool of ["edit", "write", "multiedit", "apply_patch", "edit_file", "write_file", "replace_file_content", "write_to_file"]) {
+      assert.ok(
+        whenTools.some((entry) => entry.toLowerCase() === expectedTool),
+        `onboard template trigger.when.tools must cover cross-IDE tool "${expectedTool}", got: ${JSON.stringify(whenTools)}`,
+      )
+    }
+    assert.equal(
+      typeof report.templates.skillDocument.situation,
+      "string",
+      "onboard skill template with triggers must declare a situation so it waits for its trigger",
+    )
+    assert.ok(String(report.templates.skillDocument.situation).trim().length > 0)
+
+    // Verify waiting-skill semantics: without a matching path the skill waits; touching src/ brings it in.
+    const savedRegistry = {
+      targets: { [report.projectId]: report.templates.targetDocument },
+      skills: { [report.templates.skillId]: report.templates.skillDocument },
+    } as unknown as TargetRegistry
+    const beforeTrigger = sessionSkillScopes(savedRegistry, { handbooks: [report.projectId], useTargets: [], domains: [] })
+    assert.equal(
+      beforeTrigger.some((entry) => entry.id === report.templates.skillId),
+      false,
+      "onboarded workflow skill should wait until its triggerPath is worked on",
+    )
+    const afterTrigger = sessionSkillScopes(
+      savedRegistry,
+      { handbooks: [report.projectId], useTargets: [], domains: [] },
+      { work: { changedPaths: ["src/index.ts"] } },
+    )
+    assert.equal(
+      afterTrigger.some((entry) => entry.id === report.templates.skillId),
+      true,
+      "onboarded workflow skill should arrive once a file under its triggerPath changes",
+    )
 
     // Read-only invariant holds across both human and JSON runs
     assert.deepEqual(snapshotTree(repo), beforeRepo)
@@ -147,25 +169,25 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     mkdirSync(join(cfg, "targets", report.projectId), { recursive: true })
     writeFileSync(rulesFile, report.templates.rulesMarkdown, "utf8")
 
-    const skillRes = run(
+    const skillRes = await run(
       ["skill", "set", report.templates.skillId, "--stdin", "--config", cfg],
       { stdin: JSON.stringify(report.templates.skillDocument) },
     )
     assert.equal(skillRes.status, 0, skillRes.stderr)
 
-    const targetRes = run(
+    const targetRes = await run(
       ["targets", "set", report.projectId, "--stdin", "--config", cfg],
       { stdin: JSON.stringify(report.templates.targetDocument) },
     )
     assert.equal(targetRes.status, 0, targetRes.stderr)
 
-    const validateRes = run(["validate", "--config", cfg, "--json"])
+    const validateRes = await run(["validate", "--config", cfg, "--json"])
     assert.equal(validateRes.status, 0, validateRes.stderr)
     const validated = JSON.parse(validateRes.stdout) as { ok: boolean }
     assert.equal(validated.ok, true)
 
     const testPath = report.signals.sampleFilePath ?? join(repo, "src", "index.ts")
-    const routeRes = run(["targets", "test", "--path", testPath, "--config", cfg, "--json"])
+    const routeRes = await run(["targets", "test", "--path", testPath, "--config", cfg, "--json"])
     assert.equal(routeRes.status, 0, routeRes.stderr)
     const routed = JSON.parse(routeRes.stdout) as { develop: string[] }
     assert.ok(
@@ -177,7 +199,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
   }
 })
 
-test("onboard supports a nested monorepo project subdirectory without its own .git", () => {
+test("onboard supports a nested monorepo project subdirectory without its own .git", async () => {
   const work = makeTempDir("rizz-onboard-nested-")
   try {
     const monorepo = join(work, "mega-mono")
@@ -187,7 +209,7 @@ test("onboard supports a nested monorepo project subdirectory without its own .g
     writeFileSync(join(nested, "pyproject.toml"), '[project]\nname = "billing-api"\n', "utf8")
     writeFileSync(join(nested, "src", "main.py"), "def run():\n    return 1\n", "utf8")
 
-    const res = run(["onboard", nested, "--json"])
+    const res = await run(["onboard", nested, "--json"])
     assert.equal(res.status, 0, res.stderr)
     const report = JSON.parse(res.stdout) as {
       projectId: string
@@ -209,14 +231,14 @@ test("onboard supports a nested monorepo project subdirectory without its own .g
   }
 })
 
-test("onboard works on a plain non-git folder, empty directory boundary, and default cwd", () => {
+test("onboard works on a plain non-git folder, empty directory boundary, and default cwd", async () => {
   const work = makeTempDir("rizz-onboard-plain-")
   try {
     const emptyPlain = join(work, "plain-sandbox")
     mkdirSync(emptyPlain, { recursive: true })
 
     // Default cwd with no positional path argument
-    const res = run(["onboard", "--json"], { cwd: emptyPlain })
+    const res = await run(["onboard", "--json"], { cwd: emptyPlain })
     assert.equal(res.status, 0, res.stderr)
     const report = JSON.parse(res.stdout) as {
       projectId: string
@@ -235,11 +257,11 @@ test("onboard works on a plain non-git folder, empty directory boundary, and def
   }
 })
 
-test("onboard refuses missing path, non-directory path, invalid --id, and extra positional args with exit code 2", () => {
+test("onboard refuses missing path, non-directory path, invalid --id, and extra positional args with exit code 2", async () => {
   const work = makeTempDir("rizz-onboard-invalid-")
   try {
     const missing = join(work, "does-not-exist")
-    const missingRes = run(["onboard", missing])
+    const missingRes = await run(["onboard", missing])
     assert.equal(missingRes.status, 2)
     assert.equal(missingRes.stdout, "")
     assert.ok(missingRes.stderr.includes(missing))
@@ -247,30 +269,30 @@ test("onboard refuses missing path, non-directory path, invalid --id, and extra 
 
     const filePath = join(work, "not-a-dir.txt")
     writeFileSync(filePath, "hello\n", "utf8")
-    const fileRes = run(["onboard", filePath, "--json"])
+    const fileRes = await run(["onboard", filePath, "--json"])
     assert.equal(fileRes.status, 2)
     assert.equal(fileRes.stdout, "")
     assert.ok(fileRes.stderr.includes(filePath))
     assert.ok(fileRes.stderr.includes("rizzstructions onboard"))
 
-    const badIdRes = run(["onboard", work, "--id", "bad id!"])
+    const badIdRes = await run(["onboard", work, "--id", "bad id!"])
     assert.equal(badIdRes.status, 2)
     assert.equal(badIdRes.stdout, "")
     assert.ok(badIdRes.stderr.includes("bad id!"))
 
-    const missingIdValRes = run(["onboard", work, "--id"])
+    const missingIdValRes = await run(["onboard", work, "--id"])
     assert.equal(missingIdValRes.status, 2)
     assert.equal(missingIdValRes.stdout, "")
 
-    const missingCfgValRes = run(["onboard", work, "--config", "--json"])
+    const missingCfgValRes = await run(["onboard", work, "--config", "--json"])
     assert.equal(missingCfgValRes.status, 2)
     assert.equal(missingCfgValRes.stdout, "")
 
-    const extraArgRes = run(["onboard", work, work])
+    const extraArgRes = await run(["onboard", work, work])
     assert.equal(extraArgRes.status, 2)
     assert.equal(extraArgRes.stdout, "")
 
-    const helpRes = run(["onboard", "--help"])
+    const helpRes = await run(["onboard", "--help"])
     assert.equal(helpRes.status, 0)
     assert.ok(helpRes.stdout.includes("rizzstructions onboard"))
   } finally {
@@ -291,12 +313,12 @@ test("onboard scaffolds paced post-edit conditional instructions and warns again
     )
     writeFileSync(join(repo, "packages", "core", "src", "index.ts"), "export const v = 1\n", "utf8")
 
-    const guideRes = run(["onboard", repo])
+    const guideRes = await run(["onboard", repo])
     assert.equal(guideRes.status, 0, guideRes.stderr)
     assert.match(guideRes.stdout, /at most once per message/i, "onboard guide should say how often a tool.after rule speaks")
     assert.match(guideRes.stdout, /whole-monorepo|full repo|single-file/i, "onboard guide should warn against whole-monorepo verification loops")
 
-    const jsonRes = run(["onboard", repo, "--json"])
+    const jsonRes = await run(["onboard", repo, "--json"])
     assert.equal(jsonRes.status, 0, jsonRes.stderr)
     const report = JSON.parse(jsonRes.stdout) as {
       projectId: string
@@ -342,6 +364,187 @@ test("onboard scaffolds paced post-edit conditional instructions and warns again
       await engine.evaluate(sid, "tool.after", { tool: "Read", path: `packages/core/src/file${i}.ts` }, sink)
     }
     assert.equal(fires, 1, `expected paced onboard post-edit-verify to fire once across 15 tool calls, fired ${fires} times`)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+interface GuideReport {
+  readonly signals: {
+    readonly docs: readonly string[]
+    readonly contributionGuides: ReadonlyArray<{
+      readonly path: string
+      readonly bindingRules: readonly string[]
+      readonly omittedRules: number
+    }>
+  }
+  readonly templates: { readonly rulesMarkdown: string }
+}
+
+async function onboardJson(dir: string, cfg: string): Promise<GuideReport> {
+  const result = await run(["onboard", dir, "--config", cfg, "--json"])
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout) as GuideReport
+}
+
+const LLM_GUIDE = [
+  "# Contributing",
+  "",
+  "The spec is complicated.",
+  "",
+  "```sh",
+  "npm install # npm v7 or later is required",
+  "```",
+  "",
+  "If you are not a maintainer, your PRs MUST use the PR template,",
+  "and they MUST reference a pre-existing issue.",
+  "",
+  "- Do not rebase a PR while it's being reviewed.",
+  "",
+  "## Use of LLMs",
+  "",
+  "If you would like to use an LLM to contribute code,",
+  "please request and discuss this in an issue first.",
+].join("\n")
+
+test("onboard reads the contribution guide in docs/ and prints its binding rules before everything else, AI rules first", async () => {
+  const work = makeTempDir("rizz-onboard-guide-")
+  try {
+    const repo = join(work, "acme-widget")
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, "docs"))
+    writeFileSync(join(repo, "docs", "CONTRIBUTING.md"), LLM_GUIDE, "utf8")
+    const before = snapshotTree(repo)
+
+    const report = await onboardJson(repo, work)
+    assert.deepEqual(report.signals.docs, ["docs/CONTRIBUTING.md"])
+    assert.deepEqual(report.signals.contributionGuides, [
+      {
+        path: "docs/CONTRIBUTING.md",
+        bindingRules: [
+          "If you would like to use an LLM to contribute code, please request and discuss this in an issue first.",
+          "If you are not a maintainer, your PRs MUST use the PR template, and they MUST reference a pre-existing issue.",
+          "Do not rebase a PR while it's being reviewed.",
+        ],
+        omittedRules: 0,
+      },
+    ])
+    const handbook = report.templates.rulesMarkdown
+    assert.ok(handbook.indexOf("use an LLM") > 0 && handbook.indexOf("use an LLM") < handbook.indexOf("## Structure"))
+
+    const guide = (await run(["onboard", repo, "--config", work])).stdout
+    assert.ok(guide.indexOf("use an LLM") > 0 && guide.indexOf("use an LLM") < guide.indexOf("## 1. Detected Project Signals"))
+    assert.ok(guide.includes("Read `docs/CONTRIBUTING.md` in full"))
+    assert.deepEqual(snapshotTree(repo), before)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard finds guides in the root, .github/ and the repository above a nested project, whatever their case and ending", async () => {
+  const work = makeTempDir("rizz-onboard-guides-")
+  try {
+    const repo = join(work, "acme-mono")
+    const nested = join(repo, "packages", "core")
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, ".github"))
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(join(repo, "contributing.rst"), "Commits must be signed.\r\n", "utf8")
+    writeFileSync(join(repo, ".github", "CONTRIBUTING.md"), "Be kind.\n", "utf8")
+    writeFileSync(join(nested, "CONTRIBUTING"), "Never edit generated files.\n", "utf8")
+
+    assert.deepEqual((await onboardJson(repo, work)).signals.contributionGuides, [
+      { path: "contributing.rst", bindingRules: ["Commits must be signed."], omittedRules: 0 },
+      { path: ".github/CONTRIBUTING.md", bindingRules: [], omittedRules: 0 },
+    ])
+    assert.deepEqual(
+      (await onboardJson(nested, work)).signals.contributionGuides.map((guide) => guide.path),
+      ["CONTRIBUTING", "../../contributing.rst", "../../.github/CONTRIBUTING.md"],
+    )
+    assert.ok((await run(["onboard", repo, "--config", work])).stdout.includes("no binding rule recognised"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard names how many binding rules it left out of a long guide, and stays silent without a guide", async () => {
+  const work = makeTempDir("rizz-onboard-long-guide-")
+  try {
+    const rules = (count: number): string =>
+      Array.from({ length: count }, (_, i) => `- You must follow rule ${i + 1}.`).join("\n")
+    const counts = async (count: number): Promise<readonly [number, number]> => {
+      const repo = join(work, `guide-${count}`)
+      mkdirSync(repo)
+      writeFileSync(join(repo, "CONTRIBUTING.md"), rules(count), "utf8")
+      const guide = (await onboardJson(repo, work)).signals.contributionGuides[0]!
+      return [guide.bindingRules.length, guide.omittedRules]
+    }
+    assert.deepEqual(await counts(12), [12, 0])
+    assert.deepEqual(await counts(13), [12, 1])
+    assert.ok((await run(["onboard", join(work, "guide-13"), "--config", work])).stdout.includes("1 more"))
+
+    const bare = join(work, "bare")
+    mkdirSync(bare)
+    assert.deepEqual((await onboardJson(bare, work)).signals.contributionGuides, [])
+    assert.ok(!(await run(["onboard", bare, "--config", work])).stdout.includes("Rules of the project"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard infers monorepo projectId from workspace packages when root package name is generic ('root')", async () => {
+  const work = makeTempDir("rizz-onboard-mono-root-")
+  try {
+    const repo = join(work, "workspace")
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, "packages", "core"), { recursive: true })
+    mkdirSync(join(repo, "packages", "utils"), { recursive: true })
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "root", private: true }), "utf8")
+    writeFileSync(join(repo, "packages", "core", "package.json"), JSON.stringify({ name: "@acme-docs/core" }), "utf8")
+    writeFileSync(join(repo, "packages", "utils", "package.json"), JSON.stringify({ name: "@acme-docs/utils" }), "utf8")
+
+    const res = await run(["onboard", repo, "--config", work, "--json"])
+    assert.equal(res.status, 0, res.stderr)
+    const report = JSON.parse(res.stdout) as { projectId: string; suggestedMatch: { keywords: string[] } }
+    assert.equal(report.projectId, "acme-docs")
+    assert.ok(report.suggestedMatch.keywords.includes("acme-docs"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard filters non-binding conversational negations from CONTRIBUTING.md and includes build-before-test guidance", async () => {
+  const work = makeTempDir("rizz-onboard-contrib-noise-")
+  try {
+    const repo = join(work, "noisy-contrib")
+    mkdirSync(repo, { recursive: true })
+    writeFileSync(
+      join(repo, "CONTRIBUTING.md"),
+      [
+        "# Contributing",
+        "",
+        "Many ways to contribute do not involve writing code.",
+        "Don't take this personally if your issue is closed.",
+        "Don't worry too much about styles in general.",
+        "Tests run in CI so you don't always need to run local tests.",
+        "Do not edit auto-generated files under versioned_docs/.",
+        "Every new file must start with the MIT license header.",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const report = await onboardJson(repo, work)
+    assert.deepEqual(report.signals.contributionGuides[0]?.bindingRules, [
+      "Do not edit auto-generated files under versioned_docs/.",
+      "Every new file must start with the MIT license header.",
+    ])
+    assert.match(report.templates.rulesMarkdown, /compiled build output/i)
+    const guideText = (await run(["onboard", repo, "--config", work])).stdout
+    assert.match(guideText, /distill only concrete code, test, AI-policy, and PR rules/i)
+    assert.match(guideText, /raw source or compiled output/i)
+    assert.match(guideText, /read the actual contents/i)
+    assert.match(guideText, /Code Idioms/i)
+    assert.doesNotMatch(guideText, /\bmangle\.json\b/, "onboard guide must not leak repo-specific example filenames")
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

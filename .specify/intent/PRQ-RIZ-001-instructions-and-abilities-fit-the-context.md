@@ -32,6 +32,8 @@ for the goals of `rattorney` and reqcoon.
 **Not in scope:** those goals themselves; the facts about a project; the content of the rules, which
 the developer decides; enforcing them (gates and guards do that).
 
+**Deferred:** proving project-handbook test commands via isolated syntax-fault injection (draft `06_agents_working_directory/process-review/drafts/handbook-test-proof-requirements-v1.md`; tracked in deferred task `t-5e5a75`, re-evaluate after follow-up benchmark study runs).
+
 ## Success evidence
 
 Agents work by the right rules without the developer naming anything.

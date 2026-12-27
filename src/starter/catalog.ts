@@ -39,6 +39,8 @@ export const OPT_IN_REMINDERS: Readonly<Record<string, GeneralReminderSpec>> = {
     title: "SIMPLICITY FIRST (KISS & YAGNI)",
     enabled: true,
     priority: "high",
+    situation: "you start to work on a request",
+    triggers: [{ contractPhases: ["working"] }],
     forms: {
       full: "Default to the simplest mechanism that solves today's actual problem. Never add a second mode, flag, fallback, or abstraction layer without a concrete failure of the first; wait for three real uses before extracting helpers; prefer deleting dead complexity over adding logic around it.",
       brief: "Use the simplest mechanism that holds today (KISS/YAGNI). Avoid speculative flags or abstractions; prefer deletion over adding layers.",
@@ -50,6 +52,8 @@ export const OPT_IN_REMINDERS: Readonly<Record<string, GeneralReminderSpec>> = {
     title: "DELETE SUPERSEDED CODE",
     enabled: true,
     priority: "normal",
+    situation: "you start to work on a request",
+    triggers: [{ contractPhases: ["working"] }],
     forms: {
       full: "Whenever you replace or retire a method, flag, fallback path, test, or doc section, delete the superseded artifact in the same change — never leave dead compatibility shims or dormant fallback branches behind.",
       brief: "Delete superseded code, fallback branches, tests, and docs in the same change — leave no dead shims behind.",

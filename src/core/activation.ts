@@ -41,9 +41,13 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
   const payload = ctx.payload as Record<string, unknown>
   const contract = ctx.state<{ phase?: string }>("contract")
   const scope = ctx.state<{ lastPrompt?: string }>("target")
+  const changedPaths = Array.isArray(payload.changedPaths)
+    ? payload.changedPaths.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+    : undefined
   return {
     tool: typeof payload.tool === "string" ? payload.tool : undefined,
     path: typeof payload.path === "string" ? payload.path : undefined,
+    ...(changedPaths && changedPaths.length > 0 ? { changedPaths } : {}),
     command: typeof payload.command === "string" ? payload.command : undefined,
     output: typeof payload.output === "string" ? payload.output : undefined,
     prompt: typeof payload.text === "string" ? payload.text : scope?.lastPrompt,

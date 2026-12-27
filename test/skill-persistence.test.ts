@@ -39,7 +39,7 @@ test("ServiceSessions delivers skills via context only and persists skillStates 
     const fullDeliveries = first.deliveries.filter((d) => d.id === "skill:demo-skill:full")
     assert.equal(fullDeliveries.length, 1, "first step delivers the full skill")
     assert.equal(fullDeliveries[0].form, "full")
-    assert.ok(fullDeliveries[0].text.includes("holds the rizzstructions.skill of skill:demo-skill within your context"))
+    assert.ok(fullDeliveries[0].text.includes("section rizzstructions.skill skill:demo-skill "))
 
     // Simulate a service restart with the same memory.
     const hub2 = new ServiceSessions({ configDir, memoryDir })

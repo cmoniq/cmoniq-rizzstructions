@@ -1,4 +1,5 @@
 import type {
+  FollowUpCheck,
   PromptCondition,
   PromptForms,
   PromptPriority,
@@ -55,6 +56,8 @@ export interface TargetInstructionSpec {
   readonly trigger?: TargetInstructionTrigger
   /** The end of the activation window of the prompt. */
   readonly until?: PromptUntil
+  /** Optional history-observable condition proving the follow-up action was carried out. */
+  readonly followUpCheck?: FollowUpCheck
   /** The environments the prompt belongs to (for example `wsl`). */
   readonly env?: readonly string[]
   /** The three required forms of the prompt (full, brief, and nudge). */
@@ -186,6 +189,8 @@ export interface GeneralReminderSpec {
   readonly situation?: string
   /** The conditions that show that the situation begins; one that matches is enough. */
   readonly triggers?: readonly PromptCondition[]
+  /** Optional history-observable condition proving the follow-up action was carried out. */
+  readonly followUpCheck?: FollowUpCheck
   /** The three required forms of the reminder (full, brief, and nudge). */
   readonly forms: PromptForms
 }

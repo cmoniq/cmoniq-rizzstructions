@@ -21,10 +21,10 @@ import { lastRecordOf } from "./history-lines.js"
 export const ARCHIVE_AFTER_DAYS = 2
 
 /** How many days an archived history is kept before it is deleted (0 disables). */
-export const DEFAULT_ARCHIVE_KEEP_DAYS = 14
+export const DEFAULT_ARCHIVE_KEEP_DAYS = 30
 
 /** Maximum total bytes kept inside `archive/` (0 disables). */
-export const DEFAULT_MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
+export const DEFAULT_MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 
 /** Milliseconds in one day. */
 export const MS_PER_DAY = 24 * 60 * 60 * 1000

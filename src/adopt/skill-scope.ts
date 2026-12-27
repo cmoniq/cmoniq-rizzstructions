@@ -163,7 +163,11 @@ export function registryWithSkill(
     const target = develop
       ? {
           ...spec,
-          scopes: { ...spec?.scopes, develop: { ...develop, skills: [...(develop.skills ?? []), id] } },
+          scopes: {
+            ...spec?.scopes,
+            // When develop has no list of its own, seed it from the older flat list so those skills keep counting.
+            develop: { ...develop, skills: [...(develop.skills ?? spec?.skills ?? []), id] },
+          },
         }
       : { ...spec, skills: [...(spec?.skills ?? []), id] }
     return { ...registry, skills, targets: { ...registry.targets, [owner]: target } }
