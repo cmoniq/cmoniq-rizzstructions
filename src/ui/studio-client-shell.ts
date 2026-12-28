@@ -1,8 +1,43 @@
 /**
- * The shell of the studio: the drawing of the page, the two buttons of the header and the deep
- * link that opens the editor of a project handbook or a craft domain.
+ * The shell of the studio: the drawing of the page, the theme toggle, the save button,
+ * and the deep link that opens the editor of a project handbook or a craft domain.
  */
-export const STUDIO_CLIENT_SHELL = `function render() {
+export const STUDIO_CLIENT_SHELL = `const THEME_STORAGE_KEY = "rizzstructions-studio-theme";
+
+function applyStudioTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  const toggle = document.getElementById("themeToggleBtn");
+  if (toggle) {
+    const isDark = next === "dark";
+    toggle.setAttribute("aria-checked", isDark ? "true" : "false");
+    toggle.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+  }
+  window.dispatchEvent(new CustomEvent("rizz-theme-change", { detail: { theme: next } }));
+}
+
+(function initStudioTheme() {
+  let saved = "dark";
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "light" || stored === "dark") saved = stored;
+  } catch {
+    /* ignore storage failures */
+  }
+  applyStudioTheme(saved);
+  document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const next = current === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      /* ignore storage failures */
+    }
+    applyStudioTheme(next);
+  });
+})();
+
+function render() {
   applyTabState();
   document.getElementById("app").innerHTML = studioTabContent();
   bindEvents();
@@ -12,6 +47,10 @@ bindTabs();
 
 document.getElementById("saveBtn")?.addEventListener("click", async () => {
   try {
+    if (window.STUDIO_RIZZDECKS) {
+      const deckOut = await window.STUDIO_RIZZDECKS.persist();
+      if (!deckOut || !deckOut.ok) return;
+    }
     const res = await fetch("/api/save", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
@@ -29,11 +68,6 @@ document.getElementById("saveBtn")?.addEventListener("click", async () => {
   } catch (err) {
     showToast(String(err), "err");
   }
-});
-
-document.getElementById("closeBtn")?.addEventListener("click", async () => {
-  await fetch("/api/shutdown", { method: "POST", headers: { "X-CSRF-Token": CSRF } }).catch(() => {});
-  showToast("Studio server stopped. You can close this tab.", "ok");
 });
 
 // The deep links of sibling cockpits: "#target=<id>" opens the editor of that project handbook,

@@ -84,12 +84,12 @@ export function renderStaleMcpServerInstruction(
   const tools = staleToolsOf(snapshot)
   if (tools.length === 0) return undefined
   const briefLines = tools.map(
-    (tool) => `Your ${tool} MCP server runs an outdated build - use the \`${tool}\` CLI, and ask Simon to reconnect it via \`/mcp\`.`,
+    (tool) => `Your ${tool} MCP server runs an outdated build - use the \`${tool}\` CLI, and ask the user to reconnect it via \`/mcp\`.`,
   )
   const full = `${briefLines.join("\n")}\nUntil reconnected, prefer the CLI so calls run on the current build.`
   const brief = briefLines.join(" ")
   const nudge = tools
-    .map((tool) => `${tool} MCP server outdated: use \`${tool}\` CLI and ask Simon for \`/mcp\` reconnect.`)
+    .map((tool) => `${tool} MCP server outdated: use \`${tool}\` CLI and ask the user for \`/mcp\` reconnect.`)
     .join(" ")
   return { full, brief, nudge, tools }
 }
@@ -111,13 +111,13 @@ export function createStaleMcpServerInstruction(opts?: {
     owner,
     label: "stale MCP server",
     purpose:
-      "Tells a session when its IDE process runs an outdated MCP server so the agent uses the tool CLI instead and asks Simon to reconnect it via /mcp until current.",
+      "Tells a session when its IDE process runs an outdated MCP server so the agent uses the tool CLI instead and asks the user to reconnect it via /mcp until current.",
     surface: "contract",
     on: ["prompt", "tool.before", "compaction"],
     priority: opts?.priority ?? "high",
     trigger: {
       when: {},
-      followUpAction: "Use the tool CLI instead of the stale MCP server and ask Simon to reconnect it via /mcp.",
+      followUpAction: "Use the tool CLI instead of the stale MCP server and ask the user to reconnect it via /mcp.",
     },
     until: "turn-end",
     when: (ctx) => staleToolsOf(ctx.state<McpServersStateSnapshot>(namespace)).length > 0,

@@ -38,14 +38,14 @@ function renderGovernedPrompts() {
       + '<input type="text" class="lc-input lc-mono field-id-wide g-id" value="' + esc(prompt.id || "") + '" disabled />'
       + '<span class="lc-small-print">' + esc(prompt.kind || "") + "</span>"
       + governedBadge(prompt.tool)
-      + '<span class="spacer"></span>'
-      + '<button class="lc-button lc-button-small lc-button-danger g-del" disabled>Remove</button>'
+      + '<div class="card-actions"><button type="button" class="lc-button lc-button-small lc-button-danger g-del" disabled>Remove</button></div>'
       + "</div>"
+      + '<details class="lc-disclosure prompt-forms"><summary>Forms (Full / Brief / Nudge)</summary><div class="lc-disclosure-body">'
       + '<div class="grid-2">'
       + '<div class="lc-field"><label class="lc-field-label">Full form</label><textarea class="lc-input g-full" disabled>' + esc(forms.full || "") + "</textarea></div>"
       + '<div class="lc-field"><label class="lc-field-label">Brief form</label><textarea class="lc-input g-brief" disabled>' + esc(forms.brief || "") + "</textarea></div>"
       + '<div class="lc-field"><label class="lc-field-label">Nudge form</label><textarea class="lc-input g-nudge" disabled>' + esc(forms.nudge || "") + "</textarea></div>"
-      + "</div>"
+      + "</div></div></details>"
       + "</div>";
   }
   return html;

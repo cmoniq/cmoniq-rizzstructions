@@ -11,7 +11,7 @@
  */
 export const SKILLS_VIEW = `
 // The tab of the skills: what the registry says about them and what they contain.
-let skillsState = { skills: [], loaded: false, changed: new Set(), preview: null, example: "" };
+let skillsState = { skills: [], loaded: false, selectedId: null, changed: new Set(), preview: null, example: "" };
 
 function skillScopeKey(scope) {
   return scope.kind + ":" + (scope.owner || "") + ":" + (scope.role || "");
@@ -36,7 +36,7 @@ function skillScopeOptions(current) {
     const spec = state.registry.targets[id];
     if (spec.scopes && spec.scopes.use) add("target:" + id + ":use", "project handbook " + id + " (usage manual)");
   }
-  for (const id of Object.keys(state.registry.domains || {})) add("domain:" + id + "::", "domain " + id);
+  for (const id of Object.keys(state.registry.domains || {})) add("domain:" + id + ":", "domain " + id);
   return out.join("");
 }
 
@@ -107,10 +107,10 @@ function addSkillToScope(id, scope) {
 }
 
 function skillTriggerRow(trigger, index) {
-  return '<div class="lc-card studio-card" data-trigger-index="' + index + '">' +
+  return '<div class="lc-row skill-trigger-row" data-trigger-index="' + index + '">' +
     '<div class="row row-gap">' +
-    "<strong>Trigger " + (index + 1) + "</strong><span class=\\"spacer\\"></span>" +
-    '<button class="lc-button lc-button-small lc-button-danger sk-del-trigger">Remove</button></div>' +
+    "<strong>Trigger " + (index + 1) + "</strong>" +
+    '<div class="card-actions"><button type="button" class="lc-button lc-button-small lc-button-danger sk-del-trigger">Remove</button></div></div>' +
     '<div class="grid-2">' +
     '<div class="lc-field"><label class="lc-field-label">Tools (comma-separated)</label><input type="text" class="lc-input t-tools" value="' + esc(listToCsv(trigger.tools || [])) + '" /></div>' +
     '<div class="lc-field"><label class="lc-field-label">Path contains (comma-separated)</label><input type="text" class="lc-input t-paths" value="' + esc(listToCsv(trigger.pathContains || [])) + '" /></div>' +
@@ -126,6 +126,18 @@ function skillFormNote(form, fallback) {
   return fallback;
 }
 
+function skillListItem(skill, index, selected) {
+  const entry = (state.registry.skills || {})[skill.id] || {};
+  const priority = entry.priority || skill.priority || "normal";
+  const triggerCount = (entry.triggers || []).length;
+  const meta = skillScopeLabel(skill.scope) + " · " + priority + " · " + triggerCount + " trigger" + (triggerCount === 1 ? "" : "s") + " · " + skill.forms.full.tokens + " tok";
+  return '<button type="button" class="lc-row skill-list-item" role="option" data-skill-select="' + index + '" aria-selected="' + (selected ? "true" : "false") + '" aria-current="' + (selected ? "true" : "false") + '">' +
+    '<span class="lc-row-main">' +
+    '<span class="lc-row-name">' + esc(skill.id) + "</span>" +
+    '<span class="lc-row-detail">' + esc(meta) + "</span>" +
+    "</span></button>";
+}
+
 function skillCard(skill, index) {
   const entry = (state.registry.skills || {})[skill.id] || {};
   const triggers = entry.triggers || [];
@@ -133,34 +145,38 @@ function skillCard(skill, index) {
   const also = skill.alsoIn && skill.alsoIn.length
     ? '<span class="lc-small-print">also: ' + esc(skill.alsoIn.map(skillScopeLabel).join(", ")) + "</span>"
     : "";
-  return '<div class="lc-card studio-card" data-skill-index="' + index + '">' +
+  const triggersHtml = triggers.length
+    ? '<div class="lc-row-list skill-triggers-list">' + triggers.map(skillTriggerRow).join("") + "</div>"
+    : '<p class="lc-small-print">No triggers configured.</p>';
+  return '<div class="lc-card studio-card skills-detail-card" data-skill-index="' + index + '">' +
     '<div class="row row-gap">' +
     "<strong>" + esc(skill.id) + "</strong>" +
     '<span class="lc-kind-badge is-quiet">' + esc(skillScopeLabel(skill.scope)) + "</span>" +
     (skill.orphan ? '<span class="lc-small-print">no scope names it</span>' : "") + also +
-    '<span class="spacer"></span>' +
+    '<div class="card-actions">' +
     '<label class="lc-field-label">Priority</label>' +
     '<select class="lc-input field-short sk-priority">' +
     ["critical", "high", "normal", "low"].map((p) =>
       '<option value="' + p + '"' + ((entry.priority || "normal") === p ? " selected" : "") + ">" + p + "</option>").join("") +
-    "</select></div>" +
+    "</select></div></div>" +
     '<div class="grid-2 row-gap">' +
     '<div class="lc-field"><label class="lc-field-label">Where the skill belongs</label><select class="lc-input sk-scope">' + skillScopeOptions(scopeKey) + "</select></div>" +
     '<div class="lc-field"><label class="lc-field-label">Description (the nudge falls back to it)</label><input type="text" class="lc-input sk-description" value="' + esc(skill.description) + '" /></div>' +
     '<div class="lc-field"><label class="lc-field-label">Needed when ... (empty: it comes with its scope)</label><input type="text" class="lc-input sk-situation" value="' + esc(entry.situation || "") + '" placeholder="e.g. you fix a bug" /></div>' +
     "</div>" +
     '<div class="row row-gap"><strong>Triggers (' + triggers.length + ")</strong>" +
-    '<span class="lc-small-print">the work under which the full skill is needed now</span><span class="spacer"></span>' +
-    '<button class="lc-button lc-button-small sk-add-trigger">+ Add Trigger</button></div>' +
-    triggers.map(skillTriggerRow).join("") +
-    '<div class="grid-2 row-top">' +
-    '<div class="lc-field"><label class="lc-field-label">Full skill (the body of the file)</label><textarea class="lc-input sk-full">' + esc(skill.forms.full.text) + "</textarea>" +
+    '<span class="lc-small-print">the work under which the full skill is needed now</span>' +
+    '<div class="card-actions"><button type="button" class="lc-button lc-button-small sk-add-trigger">+ Add Trigger</button></div></div>' +
+    triggersHtml +
+    '<div class="lc-field row-top"><label class="lc-field-label">Full skill (the body of the file)</label><textarea class="lc-input sk-full">' + esc(skill.forms.full.text) + "</textarea>" +
     '<span class="lc-small-print">' + esc(skill.path || "no file") + " · " + skill.forms.full.tokens + " tokens</span></div>" +
+    '<details class="lc-disclosure prompt-forms"><summary>Brief &amp; Nudge forms (' + skill.forms.brief.tokens + " / " + skill.forms.nudge.tokens + ' tokens)</summary>' +
+    '<div class="lc-disclosure-body"><div class="grid-2">' +
     '<div class="lc-field"><label class="lc-field-label">Skill brief</label><textarea class="lc-input sk-brief">' + esc(skill.forms.brief.text) + "</textarea>" +
     '<span class="lc-small-print">' + esc(skillFormNote(skill.forms.brief, "falls back to the full skill")) + " · " + skill.forms.brief.tokens + " tokens</span></div>" +
-    "</div>" +
-    '<div class="lc-field row-top"><label class="lc-field-label">Skill nudge</label><textarea class="lc-input sk-nudge">' + esc(skill.forms.nudge.text) + "</textarea>" +
+    '<div class="lc-field"><label class="lc-field-label">Skill nudge</label><textarea class="lc-input sk-nudge">' + esc(skill.forms.nudge.text) + "</textarea>" +
     '<span class="lc-small-print">' + esc(skillFormNote(skill.forms.nudge, "falls back to the description")) + " · " + skill.forms.nudge.tokens + " tokens</span></div>" +
+    "</div></div></details>" +
     "</div>";
 }
 
@@ -168,15 +184,26 @@ function renderSkillsTab() {
   if (!skillsState.loaded) return '<div class="lc-card studio-card lc-small-print">Loading the skills...</div>';
   const preview = skillsState.preview ? skillsStatePreviewText(skillsState.preview) : "";
   let html = '<div class="lc-card studio-card">' +
-    '<div class="test-bar">' +
+    '<div class="test-bar-single">' +
     '<div class="lc-field"><label class="lc-field-label">Preview — an example of the work: which skills would load and how often each form would be injected</label>' +
     '<input type="text" class="lc-input" id="skillExample" placeholder="Enter sample prompt..." value="' + esc(skillsState.example) + '" /></div>' +
-    '<button class="lc-button" id="skillPreviewBtn">Preview</button></div>' +
+    '<button type="button" class="lc-button" id="skillPreviewBtn">Preview</button></div>' +
     '<pre id="skillPreviewOut" class="lc-text-well is-wrapped out"' + (preview ? "" : ' style="display:none;"') + ">" + esc(preview) + "</pre></div>";
   if (!skillsState.skills.length) {
     return html + '<div class="lc-card studio-card lc-small-print">No skill yet.</div>';
   }
-  return html + skillsState.skills.map(skillCard).join("");
+  let selectedIndex = skillsState.skills.findIndex((s) => s.id === skillsState.selectedId);
+  if (selectedIndex < 0) {
+    selectedIndex = 0;
+    skillsState.selectedId = skillsState.skills[0].id;
+  }
+  const master = '<section class="lc-panel skills-master">' +
+    '<div class="lc-panel-head"><strong>Skills (' + skillsState.skills.length + ')</strong></div>' +
+    '<div class="lc-row-list skills-list" role="listbox" aria-label="Skills">' +
+    skillsState.skills.map((skill, idx) => skillListItem(skill, idx, idx === selectedIndex)).join("") +
+    "</div></section>";
+  const detail = '<div class="skills-detail">' + skillCard(skillsState.skills[selectedIndex], selectedIndex) + "</div>";
+  return html + '<div class="skills-workbench">' + master + detail + "</div>";
 }
 
 function skillsStatePreviewText(preview) {
@@ -229,6 +256,16 @@ function moveSkill(skill, scope) {
 }
 
 function bindSkillsEvents() {
+  document.querySelectorAll("[data-skill-select]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.skillSelect);
+      const skill = skillsState.skills[idx];
+      if (!skill) return;
+      skillsState.selectedId = skill.id;
+      render();
+    });
+  });
+
   document.querySelectorAll("[data-skill-index]").forEach((card) => {
     const index = Number(card.dataset.skillIndex);
     const skill = skillsState.skills[index];

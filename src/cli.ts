@@ -157,7 +157,7 @@ export async function runCli(argv: string[]): Promise<number> {
     if (viewOnly) {
       printResult(`View-only: the studio shows the rules and changes nothing.`)
     } else {
-      printResult(`Press Ctrl+C or click "Close Studio" in the browser to exit.`)
+      printResult(`Press Ctrl+C to exit.`)
     }
     if (!noOpen) openBrowserUrl(ui.url)
     const onSignal = () => {

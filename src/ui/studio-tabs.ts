@@ -21,19 +21,19 @@ export interface StudioTab {
 
 /** The tabs of the studio, in the order they are shown. */
 const STUDIO_TABS: readonly StudioTab[] = [
-  { key: "general", id: "tabGeneral", label: "General Reminders", render: "renderGeneral" },
-  { key: "targets", id: "tabTargets", label: "Project Handbooks & Usage Manuals", render: "renderTargets" },
+  { key: "general", id: "tabGeneral", label: "General", render: "renderGeneral" },
+  { key: "targets", id: "tabTargets", label: "Handbooks & Manuals", render: "renderTargets" },
   { key: "domains", id: "tabDomains", label: "Craft Domains", render: "renderDomains" },
   { key: "matrix", id: "tabMatrix", label: "Prompt Matrix", render: "renderPromptMatrix" },
   { key: "rizzdecks", id: "tabRizzdecks", label: "Rizzdecks", render: "renderRizzdecks" },
   { key: "skills", id: "tabSkills", label: "Skills", render: "renderSkillsTab" },
-  { key: "sessions", id: "tabSessions", label: "Live Context Mix", render: "renderSessionsTab" },
+  { key: "sessions", id: "tabSessions", label: "Live Mix", render: "renderSessionsTab" },
 ]
 
 /** The buttons of the tabs, as the browser sees them. */
 export const STUDIO_TABS_HTML = STUDIO_TABS.map(
   (tab) =>
-    `  <button id="${tab.id}" class="lc-win-tab${tab.key === "general" ? " active" : ""}" aria-selected="${tab.key === "general" ? "true" : "false"}">${tab.label.replace(/&/g, "&amp;")}</button>`,
+    `  <button id="${tab.id}" class="lc-win-tab${tab.key === "general" ? " active" : ""}" type="button" role="tab" aria-selected="${tab.key === "general" ? "true" : "false"}">${tab.label.replace(/&/g, "&amp;")}</button>`,
 ).join("\n")
 
 /**

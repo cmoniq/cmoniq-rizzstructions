@@ -26,11 +26,13 @@ function loadSharedStyles(): string {
 const STUDIO_LAYOUT_STYLES = `
   header.lc-top-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex-wrap: wrap; }
+  .brand-mark { display: block; width: 32px; height: 32px; flex: 0 0 auto; }
   .badge { display: none; }
   .badge.dirty { display: inline-flex; }
-  .actions { display: flex; gap: var(--space-2); align-items: center; }
+  .actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cockpits-anchor { position: relative; display: inline-flex; }
+  .cockpits-anchor[hidden], .lc-button[hidden], .lc-count[hidden] { display: none; }
   .cockpits-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: 290px; display: grid; gap: var(--space-2); }
   .cockpits-popover[hidden] { display: none; }
   .cockpits-popover-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -40,8 +42,11 @@ const STUDIO_LAYOUT_STYLES = `
   .cockpits-dialog-body { display: grid; gap: var(--space-3); }
   nav.tabs { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; flex-wrap: wrap; }
   main { max-width: 1160px; margin: 0 auto; padding: var(--space-5); }
+  .studio-footer { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }
+  .config-path-value { overflow-wrap: anywhere; }
   .studio-card { margin-bottom: var(--space-3); }
   .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .card-actions { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; margin-inline-start: auto; flex-shrink: 0; }
   .row-gap { margin-bottom: var(--space-2); }
   .row-top { margin-top: var(--space-3); }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
@@ -53,6 +58,7 @@ const STUDIO_LAYOUT_STYLES = `
   .field-select { max-width: 220px; }
   .pill-bar { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); align-items: center; }
   .test-bar { display: grid; grid-template-columns: 2fr 1.5fr auto; gap: var(--space-2); align-items: end; }
+  .test-bar-single { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: end; }
   .out { margin: var(--space-2) 0 0; }
   .spacer { flex: 1; }
   .skill-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
@@ -66,6 +72,32 @@ const STUDIO_LAYOUT_STYLES = `
   .ro-form { margin: var(--space-2) 0; }
   .ro-pre { margin: 2px 0 0; }
   .prompt-forms { margin: var(--space-2) 0; }
+  .match-fields-fold { margin-top: var(--space-2); }
+  .skills-workbench { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+  .skills-master { min-width: 0; }
+  .skills-list { max-block-size: 72vh; overflow-y: auto; }
+  .skill-list-item { width: 100%; text-align: left; }
+  .skills-detail { min-width: 0; }
+  .rizzdecks-toolbar { justify-content: space-between; }
+  .rizzdecks-workbench { display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+  .rizzdecks-master, .rizzdecks-detail { min-width: 0; }
+  .rizzdecks-list { max-block-size: 72vh; overflow-y: auto; }
+  .rizzdecks-group-head { padding: var(--space-2) var(--space-3); }
+  .rizzdeck-list-item { width: 100%; text-align: left; }
+  .rizzdecks-deck-head { gap: var(--space-2); }
+  .rizzdecks-inner-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .rizzdecks-inner-tabs .lc-win-tab { flex: 0 0 auto; white-space: nowrap; }
+  .rizzdeck-entry-body { display: grid; gap: var(--space-2); min-inline-size: 0; }
+  .rizzdeck-slice-row { align-items: center; }
+  .rizzdeck-slice-pick { flex: 1 1 180px; min-inline-size: 0; text-align: start; display: grid; gap: 2px; }
+  .rizzdeck-slice-editor { margin-top: var(--space-2); }
+  .rizzdecks-slice-area { min-block-size: 150px; }
+  .rizzdecks-preview-pre { margin: 0; max-block-size: 460px; overflow: auto; }
+  .skill-triggers-list { margin-top: var(--space-2); }
+  .skill-trigger-row { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: var(--space-2); align-items: stretch; }
+  .prompt-matrix-table { table-layout: fixed; width: 100%; }
+  .prompt-matrix-table th, .prompt-matrix-table td { overflow-wrap: anywhere; word-break: break-word; }
+  .matrix-cell-val { min-inline-size: 0; overflow-wrap: anywhere; word-break: break-word; }
   .sessions-panel { position: relative; }
   .sessions-row { margin-bottom: var(--space-3); }
   .sessions-row select { width: auto; min-width: 0; max-width: 100%; }
@@ -94,6 +126,23 @@ const STUDIO_LAYOUT_STYLES = `
     .mix-body { grid-template-columns: minmax(0, 1fr); }
     #mixCanvas { height: 320px; }
     .mix-list { max-height: 260px; }
+  }
+  @media (max-width: 880px) {
+    header.lc-top-bar { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
+    nav.tabs { padding: var(--space-2) var(--space-3) 0; gap: var(--space-1); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+    nav.tabs .lc-win-tab { min-block-size: 44px; padding: var(--space-2) var(--space-3); display: inline-flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
+    main { padding: var(--space-3); }
+    .studio-footer { padding: 0 var(--space-3) var(--space-4); }
+    .view-only-note { margin: var(--space-2) var(--space-3); }
+    .lc-button { min-block-size: 44px; }
+    .test-bar, .test-bar-single { grid-template-columns: minmax(0, 1fr); }
+    .skills-workbench, .rizzdecks-workbench { grid-template-columns: minmax(0, 1fr); }
+    .skills-list, .rizzdecks-list { max-block-size: 260px; }
+    .rizzdecks-inner-tabs .lc-win-tab { min-block-size: 44px; }
+  }
+  @media (max-width: 640px) {
+    .field-narrow, .field-id, .field-id-wide, .field-select { max-width: 100%; flex: 1 1 160px; }
+    .ro-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
   }
 `
 

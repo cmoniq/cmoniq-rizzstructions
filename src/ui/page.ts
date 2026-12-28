@@ -52,24 +52,30 @@ export function renderStudioHtml(
     ? readOnlyTabsScript(options?.registry ?? {}, options?.skills ?? [])
     : "{}"
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>rizzstructions studio</title>
+<link rel="icon" type="image/svg+xml" href="/rizzstructions.svg" />
 <style>
 ${STUDIO_STYLES}
 </style>
 </head>
 <body class="${viewOnly ? "view-only" : ""}">
 <header class="lc-top-bar">
-  <div class="brand">
-    <h1 class="lc-bar-name">rizzstructions studio</h1>
-    <span class="lc-bar-path">${safePath}</span>
+  <div class="brand" title="Config: ${safePath}">
+    <h1 class="lc-bar-name">
+      <span class="lc-brand-lockup">
+        <img class="lc-brand-lockup-img is-dark" src="/lockup-dark.svg" alt="Rizzstructions" height="32" />
+        <img class="lc-brand-lockup-img is-light" src="/lockup-light.svg" alt="Rizzstructions" height="32" />
+      </span>
+      <span class="lc-bar-sub">studio</span>
+    </h1>
     <span id="dirtyBadge" class="lc-telemetry-tag st-stale badge">unsaved edits</span>
   </div>
   <div class="actions">
-    <div class="cockpits-anchor">
+    <div id="cockpitsAnchor" class="cockpits-anchor" hidden>
       <button id="cockpitsMenuBtn" class="lc-button lc-button-small" type="button" aria-expanded="false" aria-controls="cockpitsPopover" hidden>
         Cockpits <span id="cockpitsCount" class="lc-count cockpits-count" hidden>0</span>
       </button>
@@ -81,15 +87,31 @@ ${STUDIO_STYLES}
         <nav id="cockpitLinks" class="lc-row-list cockpits-list" aria-label="Live Cmoniq cockpits"></nav>
       </div>
     </div>
-    ${viewOnly ? "" : '<button id="saveBtn" class="lc-button lc-button-primary">Save &amp; Apply</button>'}
-    ${viewOnly ? "" : '<button id="closeBtn" class="lc-button">Close Studio</button>'}
+    ${viewOnly ? "" : '<button id="saveBtn" class="lc-button lc-button-primary" type="button">Save &amp; Apply</button>'}
+    <button id="themeToggleBtn" class="lc-theme-toggle" type="button" role="switch" aria-checked="true" aria-label="Switch to light theme" title="Switch between Dark and Light theme">
+      <svg class="lc-theme-ico lc-ico-sun" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="3"></circle>
+        <line x1="8" y1="1.5" x2="8" y2="3"></line><line x1="8" y1="13" x2="8" y2="14.5"></line>
+        <line x1="1.5" y1="8" x2="3" y2="8"></line><line x1="13" y1="8" x2="14.5" y2="8"></line>
+      </svg>
+      <span class="lc-theme-track" aria-hidden="true"><span class="lc-theme-thumb"></span></span>
+      <svg class="lc-theme-ico lc-ico-moon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12.5 9.8A5.3 5.3 0 0 1 6.2 3.5a5.5 5.5 0 1 0 6.3 6.3Z"></path>
+      </svg>
+    </button>
   </div>
 </header>
 ${viewOnly ? '<div class="lc-explain-box open view-only-note"><p>View-only: this studio shows the rules and changes nothing.</p></div>' : ""}
-<nav class="lc-window-tabs tabs">
+<nav class="lc-window-tabs tabs" role="tablist" aria-label="Studio sections">
 ${STUDIO_TABS_HTML}
 </nav>
 <main id="app"></main>
+<footer class="studio-footer">
+  <details class="lc-disclosure config-path-disclosure">
+    <summary>Config path</summary>
+    <div class="lc-disclosure-body"><code class="lc-mono config-path-value">${safePath}</code></div>
+  </details>
+</footer>
 <dialog id="cockpitsPalette" class="lc-dialog cockpits-dialog" aria-labelledby="cockpitsPaletteTitle">
   <header class="lc-panel-head cockpits-dialog-head">
     <h2 id="cockpitsPaletteTitle">Jump to cockpit</h2>

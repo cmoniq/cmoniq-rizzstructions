@@ -323,6 +323,11 @@ test("the page carries the tab of the skills and the code that manages them", as
     const html = await (await fetch(`${ui.url}/`)).text()
     assert.match(html, /id="tabSkills"/)
     assert.match(html, /function renderSkillsTab\(\)/)
+    assert.match(html, /skills-workbench/)
+    assert.match(html, /skill-trigger-row/)
+    assert.match(html, /prompt-matrix-table/)
+    assert.match(html, /class="lc-disclosure prompt-forms"/)
+    assert.match(html, /class="lc-disclosure match-fields-fold"/)
     assert.match(html, /\/api\/skills/)
     assert.match(html, /\/api\/skill-files/)
   } finally {

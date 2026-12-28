@@ -55,13 +55,13 @@ test("the view-only studio refuses every request that changes something", async 
     assert.match(readFileSync(targetsPath, "utf8"), /PRECISE CHANGES/)
     assert.equal(readFileSync(targetsPath, "utf8"), before)
 
-    // The shutdown is refused as well: the studio stays up and shows the rules.
+    // Browser-side server shutdown is never exposed: the studio stays up and shows the rules.
     const shutdown = await fetch(`${ui.url}/api/shutdown`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
       body: "{}",
     })
-    assert.equal(shutdown.status, 403)
+    assert.equal(shutdown.status, 404)
 
     // The studio is still there.
     const health = await fetch(`${ui.url}/healthz`)
@@ -112,10 +112,11 @@ test("without the option nothing is different", async () => {
 
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
   try {
-    // The page still offers the save and the close.
+    // The editable page offers Save & Apply and never exposes browser-side server shutdown.
     const html = await (await fetch(`${ui.url}/`)).text()
     assert.match(html, /id="saveBtn"/)
-    assert.match(html, /id="closeBtn"/)
+    assert.doesNotMatch(html, /id="closeBtn"/)
+    assert.doesNotMatch(html, /Close Studio/)
     assert.doesNotMatch(html, /View-only: this studio/)
 
     const state = (await (await fetch(`${ui.url}/api/state`)).json()) as { viewOnly?: boolean }
@@ -142,14 +143,15 @@ test("without the option nothing is different", async () => {
     assert.equal(saved.general?.reminders?.length, 2)
     assert.equal(saved.general?.reminders?.[1]?.id, "stay-on-task")
 
-    // The shutdown closes the studio.
+    // Browser-side shutdown is not exposed in editable mode either.
     const shutdown = await fetch(`${ui.url}/api/shutdown`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
       body: "{}",
     })
-    assert.equal(shutdown.status, 200)
-    await ui.closed
+    assert.equal(shutdown.status, 404)
+    const health = await fetch(`${ui.url}/healthz`)
+    assert.equal(health.status, 200)
   } finally {
     await ui.close()
     rmSync(dir, { recursive: true, force: true })

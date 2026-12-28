@@ -85,18 +85,20 @@ function renderPromptMatrix() {
   if (!rows.length) {
     return '<div class="lc-card studio-card"><span class="lc-small-print">No prompt is registered yet.</span></div>';
   }
-  let html = '<div class="lc-card studio-card"><table class="lc-table"><thead><tr>'
-    + "<th>Place</th><th>Condition</th><th>Follow-up action</th><th>Until</th><th>Prompt</th></tr></thead><tbody>";
+  let html = '<section class="lc-panel studio-card">'
+    + '<table class="lc-table is-stackable prompt-matrix-table">'
+    + '<colgroup><col style="width:18%" /><col style="width:26%" /><col style="width:18%" /><col style="width:12%" /><col style="width:26%" /></colgroup>'
+    + '<thead><tr><th>Place</th><th>Condition</th><th>Follow-up action</th><th>Until</th><th>Prompt</th></tr></thead><tbody>';
   for (const row of rows) {
     const action = (row.trigger && row.trigger.followUpAction) || "";
     html += "<tr>"
-      + "<td>" + esc(row.scope) + '<br /><span class="lc-small-print">' + esc(row.id || "") + "</span></td>"
-      + "<td>" + esc(triggerConditionsText(row.trigger)) + "</td>"
-      + "<td>" + esc(action) + "</td>"
-      + "<td>" + esc(untilText(row)) + "</td>"
-      + "<td>" + esc(promptText(row)) + "</td>"
+      + '<td data-label="Place"><span class="matrix-cell-val">' + esc(row.scope) + '<br /><span class="lc-small-print">' + esc(row.id || "") + "</span></span></td>"
+      + '<td data-label="Condition"><span class="matrix-cell-val">' + esc(triggerConditionsText(row.trigger)) + "</span></td>"
+      + '<td data-label="Follow-up action"><span class="matrix-cell-val">' + esc(action) + "</span></td>"
+      + '<td data-label="Until"><span class="matrix-cell-val">' + esc(untilText(row)) + "</span></td>"
+      + '<td data-label="Prompt"><span class="matrix-cell-val">' + esc(promptText(row)) + "</span></td>"
       + "</tr>";
   }
-  return html + "</tbody></table></div>";
+  return html + "</tbody></table></section>";
 }
 `

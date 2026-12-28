@@ -7,9 +7,9 @@ import { extractAllTargetSignals, readTargetRegistry } from "../targets/registry
 import { saveTargetRegistry } from "../targets/save-registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { governedPrompts } from "../rizzplays/governed-prompts.js"
-import { buildRizzdeckReport } from "../rizzplays/rizzdeck-report.js"
-import { countDeliveries } from "../service/delivery-counts.js"
 import { createRizzstructionsCockpitDiscovery } from "./cockpit-links.js"
+import { readBrandLockupSvg, readBrandMarkSvg } from "./brand-mark.js"
+import { handleRizzdecksRoute } from "./rizzdecks-routes.js"
 import { renderStudioHtml } from "./page.js"
 import { resolveScopes } from "../targets/scopes.js"
 import { governedSaveRefusal } from "./governed-save.js"
@@ -52,6 +52,10 @@ export interface StartUiServerOptions {
   readonly historyDir?: string
   /** Optional custom fetch used when probing sibling cockpits on `GET /api/cockpits`. */
   readonly probeFetch?: typeof fetch
+  /** Optional explicit directories scanned for tool rizzdecks (overrides workspace auto-scan). */
+  readonly rizzdeckRoots?: readonly string[]
+  /** Optional explicit `cmoniq-brands` directory used when editing verified pairings. */
+  readonly brandsDir?: string
 }
 
 export interface RunningUiServer {
@@ -97,12 +101,11 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 /**
  * The requests that change something.
  *
- * Three of them do: the one that writes the registry the agent reads, the one that
- * writes the bodies of the skills, and the one that stops the studio. Everything else
- * the studio answers is a computation - it reads and it calculates, and the world stays
- * as it was.
+ * Two of them do: the one that writes the registry the agent reads and the one that
+ * writes the bodies of the skills. Everything else the studio answers is a computation -
+ * it reads and it calculates, and the world stays as it was.
  */
-const CHANGING_REQUESTS = new Set(["/api/save", "/api/shutdown", "/api/skill-files"])
+const CHANGING_REQUESTS = new Set(["/api/save", "/api/skill-files", "/api/rizzdecks/save"])
 
 /**
  * Start the loopback-only `rizzstructions ui` local web studio server.
@@ -117,6 +120,12 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
   const env = options.env ?? process.env
   const historyDir = options.historyDir ?? historyDirOf({ env })
   const cockpitDiscovery = createRizzstructionsCockpitDiscovery(env, options.probeFetch)
+  const rizzdeckDiscovery = {
+    configDir: options.configDir,
+    env,
+    ...(options.rizzdeckRoots !== undefined ? { rizzdeckRoots: options.rizzdeckRoots } : {}),
+    ...(options.brandsDir !== undefined ? { brandsDir: options.brandsDir } : {}),
+  }
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? "GET"
@@ -138,6 +147,19 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
         checkedAt: live.checkedAt,
         cockpits: readSiblingCockpits(env),
       })
+      return
+    }
+
+    if (method === "GET" && urlPath === "/rizzstructions.svg") {
+      res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" })
+      res.end(readBrandMarkSvg())
+      return
+    }
+
+    if (method === "GET" && (urlPath === "/lockup-dark.svg" || urlPath === "/lockup-light.svg")) {
+      const theme = urlPath === "/lockup-light.svg" ? "light" : "dark"
+      res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" })
+      res.end(readBrandLockupSvg(theme))
       return
     }
 
@@ -185,11 +207,13 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
     }
 
     if (method === "GET" && urlPath === "/api/rizzdecks") {
-      try {
-        sendJson(res, 200, { tools: buildRizzdeckReport(env, await countDeliveries(historyDir)) })
-      } catch (err) {
-        sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) })
-      }
+      await handleRizzdecksRoute(method, urlPath, res, {
+        discovery: rizzdeckDiscovery,
+        historyDir,
+        viewOnly,
+        sendJson,
+        readJsonBody: () => readJsonBody(req),
+      })
       return
     }
 
@@ -292,6 +316,17 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
         return
       }
 
+      if (urlPath === "/api/rizzdecks/preview" || urlPath === "/api/rizzdecks/save") {
+        await handleRizzdecksRoute(method, urlPath, res, {
+          discovery: rizzdeckDiscovery,
+          historyDir,
+          viewOnly,
+          sendJson,
+          readJsonBody: () => readJsonBody(req),
+        })
+        return
+      }
+
       if (urlPath === "/api/save") {
         try {
           const body = (await readJsonBody(req)) as { registry?: unknown; governed?: unknown }
@@ -307,12 +342,6 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
         } catch (err) {
           sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) })
         }
-        return
-      }
-
-      if (urlPath === "/api/shutdown") {
-        sendJson(res, 200, { ok: true })
-        setTimeout(() => server.close(), 50)
         return
       }
     }

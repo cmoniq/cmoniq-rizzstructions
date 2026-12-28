@@ -38,7 +38,7 @@ export function renderRequestReading(
   return [
     "Four-ears request reading (before changing anything) — strict ear separation, NEVER copy the same info into multiple fields:",
     recordLine,
-    '- `facts` (optional): ONLY objective situation, repo/system state, decisions, or constraints — NEVER summarize what the user asks for ("Simon asks to..." belongs in `requested-action`; omit `facts` on bare commands).',
+    '- `facts` (optional): ONLY objective situation, repo/system state, decisions, or constraints — NEVER summarize what the user asks for ("User asks to..." belongs in `requested-action`; omit `facts` on bare commands).',
     '- `self-disclosure` (optional, human only): ONLY what the wording reveals about the speaker (values, standards, priorities, mental model) — NEVER re-list requested features as "User wants X".',
     '- `mood` (optional, human only): `[{"target","sentiment"}]` with a short attitude/feeling label (`"frustrated"`, `"emphatic"`, `"appreciative"`, `"skeptical"`) — NEVER `"neutral"` filler and NEVER action desires like `"wants X"` (refused).',
     '- `requests[]`: one entry per deliverable (never merge tasks) with `title` (<= 65 chars), concrete `requested-action` (what to do), distinct verifiable `expected-result` (proof when done), optional `higher-goal` (broader WHY beyond `expected-result`), and optional `ambiguity` (`{"text","verdict":"blocking"|"unimportant"}`, including factual misconceptions).',

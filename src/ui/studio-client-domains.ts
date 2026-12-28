@@ -59,22 +59,25 @@ function renderDomains() {
           <input type="text" class="lc-input" id="dSkills" value="\${esc(listToCsv(skills))}" />
         </div>
       </div>
-      <div class="grid-2 row-gap">
-        <div class="lc-field">
-          <label class="lc-field-label">Layer 1 Match — Keywords (comma-separated)</label>
-          <input type="text" class="lc-input" id="dKeywords" value="\${esc(listToCsv(match.keywords))}" placeholder="the phrases that mean this craft belongs here" />
-        </div>
-        <div class="lc-field">
-          <label class="lc-field-label">Carried by the project handbooks (\${carriers.length})</label>
-          <div class="domain-pills">
-            \${carriers.map(id => \`<span class="lc-item-chip is-compact" data-tone="good"><span class="lc-item-chip-name">\${esc(id)}</span><button class="lc-text-button d-carrier-detach" data-target="\${esc(id)}" title="Detach the domain from the project handbook">✕</button></span>\`).join("")}
-            <select class="lc-input field-select" id="dCarrierAttach">
-              <option value="">attach to a project handbook…</option>
-              \${targetIds.filter(id => !carriers.includes(id)).map(id => \`<option value="\${esc(id)}">\${esc(id)}</option>\`).join("")}
-            </select>
-          </div>
+      <div class="lc-field row-gap">
+        <label class="lc-field-label">Carried by the project handbooks (\${carriers.length})</label>
+        <div class="domain-pills">
+          \${carriers.map(id => \`<span class="lc-item-chip is-compact" data-tone="good"><span class="lc-item-chip-name">\${esc(id)}</span><button type="button" class="lc-text-button d-carrier-detach" data-target="\${esc(id)}" title="Detach the domain from the project handbook">✕</button></span>\`).join("")}
+          <select class="lc-input field-select" id="dCarrierAttach">
+            <option value="">attach to a project handbook…</option>
+            \${targetIds.filter(id => !carriers.includes(id)).map(id => \`<option value="\${esc(id)}">\${esc(id)}</option>\`).join("")}
+          </select>
         </div>
       </div>
+      <details class="lc-disclosure match-fields-fold">
+        <summary>Layer 1 Match (\${(match.keywords || []).length ? (match.keywords.length + " keywords") : "none configured"})</summary>
+        <div class="lc-disclosure-body">
+          <div class="lc-field">
+            <label class="lc-field-label">Layer 1 Match — Keywords (comma-separated)</label>
+            <input type="text" class="lc-input" id="dKeywords" value="\${esc(listToCsv(match.keywords))}" placeholder="the phrases that mean this craft belongs here" />
+          </div>
+        </div>
+      </details>
       <div class="row row-top">
         <strong>Conditional Instructions (\${instructions.length})</strong>
         <span class="lc-small-print">Active while the domain is on the session.</span>

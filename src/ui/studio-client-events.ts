@@ -215,6 +215,8 @@ export const STUDIO_CLIENT_EVENTS = `function bindEvents() {
         markDirty(); render();
       });
     });
+  } else if (activeTab === "rizzdecks") {
+    if (typeof bindRizzdecksEvents === "function") bindRizzdecksEvents();
   } else if (activeTab === "sessions") {
     // The tab of the sessions lives in its own script: the studio watches the injections of
     // the machine and draws them as the circles of a session.

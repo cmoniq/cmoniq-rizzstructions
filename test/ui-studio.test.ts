@@ -20,10 +20,36 @@ test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets,
 
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
   try {
-    // 1. Serves HTML studio
+    // 1. Serves HTML studio with brand mark, theme toggle, concise tabs, hidden Cockpits, no Close Studio
     const htmlRes = await fetch(`${ui.url}/`)
     assert.equal(htmlRes.status, 200)
-    assert.match(await htmlRes.text(), /rizzstructions studio/)
+    const html = await htmlRes.text()
+    assert.match(html, /rizzstructions studio/)
+    assert.match(html, /data-theme="dark"/)
+    assert.match(html, /href="\/rizzstructions\.svg"/)
+    assert.match(html, /src="\/lockup-dark\.svg"/)
+    assert.match(html, /src="\/lockup-light\.svg"/)
+    assert.match(html, /class="lc-bar-sub"/)
+    assert.match(html, /id="themeToggleBtn"[^>]*class="lc-theme-toggle"/)
+    assert.match(html, /id="cockpitsAnchor" class="cockpits-anchor" hidden/)
+    assert.doesNotMatch(html, /id="closeBtn"|Close Studio/)
+    assert.doesNotMatch(html, /class="lc-bar-path"/)
+    assert.match(html, /class="lc-disclosure config-path-disclosure"/)
+    assert.match(html, />General<\/button>/)
+    assert.match(html, />Handbooks &amp; Manuals<\/button>/)
+    assert.match(html, />Live Mix<\/button>/)
+
+    const svgRes = await fetch(`${ui.url}/rizzstructions.svg`)
+    assert.equal(svgRes.status, 200)
+    assert.match(svgRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
+    assert.match(await svgRes.text(), /<svg\b[^>]*viewBox="0 0 32 32"/)
+
+    for (const lockupPath of ["/lockup-dark.svg", "/lockup-light.svg"]) {
+      const lockupRes = await fetch(`${ui.url}${lockupPath}`)
+      assert.equal(lockupRes.status, 200)
+      assert.match(lockupRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
+      assert.match(await lockupRes.text(), /<svg\b/)
+    }
 
     // 2. Returns current state + auto-extracted signals
     const stateRes = await fetch(`${ui.url}/api/state`)

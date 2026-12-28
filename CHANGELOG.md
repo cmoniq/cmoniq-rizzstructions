@@ -2,32 +2,36 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
-## 0.12.0 - 2026-12-26
+## 0.12.0 - 2026-12-28
 
 ### Added
 
-- Add the tab "Rizzdecks" to the studio. It shows for every message of a compiled rizzdeck its trigger, its settings and how often it was delivered, and for every tool its verified pairings with other tools.
-- Let a reminder of the general layer or of a rizzplay wait for its `situation`: it comes when one of its `triggers` matches and stays until the session ends. A situation that no trigger can bring is refused.
-- Mark the current request in the list of active requests.
-- Print the binding rules of a project's contribution guides in `rizzstructions onboard`, with the rules about AI first.
+- Add the **Rizzdecks** tab and inspect-and-edit workbench in `rizzstructions ui` with live `rizzler` preview, showing every compiled message's trigger, settings, delivery count, and verified tool pairings.
+- Add `rizzstructions adherence` (with `--since` date-window filtering) and `followUpCheck` validation to evaluate instruction adherence, classify built-in engine prompts, and track request-reading and requirement-identification adherence.
+- Add `rizzstructions --check-briefs` for canonical full/brief/nudge form validation and keep a deduplicated collection of used texts per session.
+- Add deferred-wakeup conditional instruction delivery with restart-safe deduplication (`deferred-wakeups` namespace), and suppress delivery on program prompts after a user or unknown prompt.
+- Record prompt delivery failures in service history, surface them in `rizzstructions trace`, and allow `HistoryStore` to open read-only for `trace` and offline Studio inspection.
+- Add `#session` deep links, a live `Cockpits` switcher, a `Ctrl+K` palette, running-UI reuse, claimed-task links to `rattorney`, and grouped project-handbook lanes in Studio.
+- Let reminders in the general layer or a rizzplay wait for a named `situation` driven by `triggers` (refusing unreachable situations), mark the current request in active-request lists, and print contribution-guide rules (AI rules first) in `rizzstructions onboard`.
 
 ### Changed
 
-- **Breaking:** deliver every text in full once, and again after a compaction. While the context holds it, only a conditional instruction whose trigger matches again speaks, as one line and at most once per message. The attention budget and the cadences are gone: `tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes`, `toolBytes` and `heartbeatInterval` of `attention`, and the `cadence` of an instruction, change nothing any more. `rizzstructions doctor` names the ones your playbook still holds.
-- Ask about a changed file only once, only when it belongs to a repository, and no longer send a checkpoint after every 12 tool calls.
-- Keep archived histories for 30 days and up to 2 GB, instead of 14 days and 200 MB.
+- **Breaking:** deliver every text in full once, and again after compaction. While the context holds it, only a conditional instruction whose trigger matches again speaks, as one line and at most once per message. Attention-budget and cadence keys (`tokensPerWindow`, `windowSteps`, `formSplit`, `priorityWeights`, `minSteps`, `promptBytes`, `toolBytes`, `heartbeatInterval`, and instruction `cadence`) are retired and flagged by `rizzstructions doctor`.
+- Overhaul `rizzstructions ui` with a master-detail Skills view, folded edit forms, fixed Prompt Matrix overflow, aligned top bar and theme toggle, and clean narrow-viewport (`375px`) layout.
+- Keep situation-less general reminders active across `focus_work` changes, ask about a changed repository file only once without 12-tool-call checkpoints, and retain archived histories for 30 days and up to 2 GB (up from 14 days and 200 MB).
+- Require `@cmoniq/cmoniq-config` `^0.8.0`, `@cmoniq/cmoniq-ide-adapter` `^0.14.0`, and `@cmoniq/cmoniq-rizzler` `^0.5.0`, and regenerate verified pairings including `wotter`.
 
 ### Fixed
 
-- Remember over a restart of the service which texts a session already holds, so that a restart does not bring them again.
-- Keep every text while the IDE still prepares a compaction, instead of sending all of them twice.
-- Name every new file in the check after an edit, instead of only counting those after the sixth.
-- Show the requirements of a file once, however its path is written.
-- Give the starter reminders a situation, so that `focus_work` no longer withdraws them.
+- Remember which texts a session holds across service restarts and hook processes (`lastStatus` restoration), keep texts during compaction preparation, and record actual withdrawal reasons on deactivated history transitions.
+- Match `commandMatches` against executed commands, match `pathContains` against project files written by shell commands, refuse always/never predicates, and isolate individual `when` predicate errors so only the failing prompt is omitted.
+- Filter scope skills by `machineEnv`, select tied nested path handbooks alongside the repository handbook, preserve flat target skills during `adopt`, validate playbooks before writing skill files in `skill set`, and remove deleted skills from `general.skills` in Studio.
+- Fix `init --ide none` guidance, request-reading briefs, atomic focus hints, repeated same-turn post-edit-mirror compaction, session-deleted leaks, monorepo onboarding inference, response-opening path capping, offline read-only Studio polling, and `design-system` directory resolution from `dist/build-<hash>` builds.
+- Read `rizzstructions trace` from service history (with `--history` usage), name every new file in post-edit checks, surface file requirement chains once regardless of path format, give starter reminders a working situation, and replace hardcoded placeholder names in built-in prompts.
 
 ### Documentation
 
-- Describe when an instruction speaks, how a reminder waits for its situation, and what a session keeps over a restart.
+- Document the attention-free delivery model, `followUpCheck` and `rizzstructions adherence` (`--since`), built-in engine prompt adherence, prompt failures in `trace`, `--check-briefs`, the **Rizzdecks** tab and verified pairings, `deferred-wakeups`, program-prompt suppression, executed-command `commandMatches`, used-texts history, situation-less reminders, and open-request `requestMatches` non-nudging.
 
 ## 0.11.0 - 2026-12-26
 

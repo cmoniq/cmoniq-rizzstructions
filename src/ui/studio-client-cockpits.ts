@@ -5,6 +5,7 @@
  * Navigates in the same tab (2B); Ctrl/middle-click opens a new tab natively.
  */
 export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
+  const anchorEl = document.getElementById("cockpitsAnchor");
   const menuBtn = document.getElementById("cockpitsMenuBtn");
   const countEl = document.getElementById("cockpitsCount");
   const popoverEl = document.getElementById("cockpitsPopover");
@@ -83,10 +84,12 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
 
   function renderPopover() {
     listEl.replaceChildren();
-    menuBtn.hidden = available.length === 0;
+    const empty = available.length === 0;
+    if (anchorEl) anchorEl.hidden = empty;
+    menuBtn.hidden = empty;
     countEl.textContent = String(available.length);
-    countEl.hidden = available.length === 0;
-    if (available.length === 0) {
+    countEl.hidden = empty;
+    if (empty) {
       closePopover();
       return;
     }

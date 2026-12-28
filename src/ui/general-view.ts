@@ -30,6 +30,7 @@ function renderGeneral() {
   reminders.forEach((r, idx) => {
     const dis = r.enabled === false ? "is-dimmed" : "";
     const forms = r.forms || {};
+    const formCount = ["full", "brief", "nudge"].filter((k) => Boolean((forms[k] || "").trim())).length;
     html += \`
       <div class="lc-card studio-card \${dis}" data-ridx="\${idx}">
         <div class="row row-gap">
@@ -39,25 +40,31 @@ function renderGeneral() {
           </label>
           <input type="text" class="lc-input field-narrow r-title" value="\${esc(r.title)}" placeholder="SECTION TITLE" />
           <input type="text" class="lc-input lc-mono field-id r-id" value="\${esc(r.id)}" placeholder="id-slug" />
-          <span class="spacer"></span>
-          <button class="lc-button lc-button-small r-up" \${idx === 0 ? "disabled" : ""}>↑</button>
-          <button class="lc-button lc-button-small r-down" \${idx === reminders.length - 1 ? "disabled" : ""}>↓</button>
-          <button class="lc-button lc-button-small lc-button-danger r-del">Remove</button>
-        </div>
-        <div class="grid-2">
-          <div class="lc-field">
-            <label class="lc-field-label">Full form</label>
-            <textarea class="lc-input r-full">\${esc(forms.full ?? "")}</textarea>
-          </div>
-          <div class="lc-field">
-            <label class="lc-field-label">Brief form</label>
-            <textarea class="lc-input r-brief">\${esc(forms.brief ?? "")}</textarea>
-          </div>
-          <div class="lc-field">
-            <label class="lc-field-label">Nudge form</label>
-            <textarea class="lc-input r-nudge">\${esc(forms.nudge ?? "")}</textarea>
+          <div class="card-actions">
+            <button type="button" class="lc-button lc-button-small r-up" aria-label="Move reminder up" \${idx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="lc-button lc-button-small r-down" aria-label="Move reminder down" \${idx === reminders.length - 1 ? "disabled" : ""}>↓</button>
+            <button type="button" class="lc-button lc-button-small lc-button-danger r-del">Remove</button>
           </div>
         </div>
+        <details class="lc-disclosure prompt-forms">
+          <summary>Forms (Full / Brief / Nudge — \${formCount}/3)</summary>
+          <div class="lc-disclosure-body">
+            <div class="grid-2">
+              <div class="lc-field">
+                <label class="lc-field-label">Full form</label>
+                <textarea class="lc-input r-full">\${esc(forms.full ?? "")}</textarea>
+              </div>
+              <div class="lc-field">
+                <label class="lc-field-label">Brief form</label>
+                <textarea class="lc-input r-brief">\${esc(forms.brief ?? "")}</textarea>
+              </div>
+              <div class="lc-field">
+                <label class="lc-field-label">Nudge form</label>
+                <textarea class="lc-input r-nudge">\${esc(forms.nudge ?? "")}</textarea>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
     \`;
   });

@@ -117,6 +117,7 @@ test("only the session whose IDE process owns a stale MCP server gets the condit
     assert.match(affectedRun.stdout, /Your rattorney MCP server runs an outdated build/)
     assert.match(affectedRun.stdout, /use the `rattorney` CLI/)
     assert.match(affectedRun.stdout, /reconnect it via `\/mcp`/)
+    assert.doesNotMatch(affectedRun.stdout, /\bSimon\b/)
 
     // Session 2 belongs to a different IDE PID (50002): must NOT get the instruction.
     const unaffectedRun = await runHook({
@@ -167,6 +168,7 @@ test("a live stale MCP process clears the conditional instruction immediately on
     assert.ok(warning, "live stale MCP server triggers conditional instruction")
     assert.match(warning.text, /Your reqcoon MCP server runs an outdated build/)
     assert.match(warning.text, /use the `reqcoon` CLI/)
+    assert.doesNotMatch(warning.text, /\bSimon\b/)
 
     // Simulate /mcp reconnect replacing the old process.
     const exited = new Promise<void>((resolveExit) => dummy.once("exit", () => resolveExit()))
