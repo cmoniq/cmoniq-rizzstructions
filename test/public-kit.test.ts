@@ -60,12 +60,14 @@ test("Public Kit layout, links, rizzdeck, and package.json files are consistent"
     assert.ok(existsSync(join(PKG_ROOT, rel)), `missing Public Kit file: ${rel}`)
   }
 
-  // llms.txt stays compact and every local Markdown link resolves on disk.
+  // The hand-written part of llms.txt stays compact, and every local Markdown link resolves on disk.
+  // readmeerkat owns the generated blocks: they grow with the gains in the brand manifests.
   const llmsText = readFileSync(join(PKG_ROOT, "llms.txt"), "utf8")
   const contentLines = llmsText
+    .replace(/<!-- generated: [\s\S]*?<!-- \/generated -->/g, "")
     .split("\n")
     .filter((line) => line.trim().length > 0 && !/^<!--.*-->$/.test(line.trim()))
-  assert.ok(contentLines.length <= 25, `llms.txt should stay concise (got ${contentLines.length} lines)`)
+  assert.ok(contentLines.length <= 13, `the hand-written part of llms.txt should stay concise (got ${contentLines.length} lines)`)
   for (const match of llmsText.matchAll(/\]\(([^)]+)\)/g)) {
     const target = match[1]
     if (/^https?:\/\//.test(target)) continue

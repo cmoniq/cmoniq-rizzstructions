@@ -160,16 +160,15 @@ export function runInit(options: InitOptions = {}): InitOutcome {
     packs: options.packs,
     preserveExisting: options.force !== true,
   })
-  let existingIdes: Readonly<Record<string, boolean>> | undefined
-  try {
-    existingIdes = readCmoniqToolEntry(TOOL_NAME, env)?.ides
-  } catch {
-    existingIdes = undefined
-  }
-  const scopedIdes = idesMapForInit(selection, existingIdes, detected)
+  const existing = readCmoniqToolEntry(TOOL_NAME, env)
+  const scopedIdes = idesMapForInit(selection, existing?.ides, detected)
   upsertCmoniqToolEntry(
     TOOL_NAME,
-    rizzstructionsToolEntry({ playbook: playbookDir, modulePath: options.modulePath, ides: scopedIdes }),
+    {
+      ...rizzstructionsToolEntry({ playbook: playbookDir, modulePath: options.modulePath, ides: scopedIdes }),
+      serviceOwner: existing?.serviceOwner ?? { kind: "tool" },
+      ...(existing?.uiServiceOwner ? { uiServiceOwner: existing.uiServiceOwner } : {}),
+    },
     env,
   )
   const installed = installIdePlugin({ env, ides: [...ides] })

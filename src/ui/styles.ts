@@ -41,7 +41,7 @@ const STUDIO_LAYOUT_STYLES = `
   .cockpits-dialog { width: min(520px, calc(100vw - 24px)); }
   .cockpits-dialog-body { display: grid; gap: var(--space-3); }
   nav.tabs { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; flex-wrap: wrap; }
-  main { max-width: 1160px; margin: 0 auto; padding: var(--space-5); }
+  main { max-width: 1160px; margin: 0 auto; padding: var(--space-5); min-height: 100dvh; }
   .studio-footer { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }
   .config-path-value { overflow-wrap: anywhere; }
   .studio-card { margin-bottom: var(--space-3); }
@@ -130,14 +130,28 @@ const STUDIO_LAYOUT_STYLES = `
   @media (max-width: 880px) {
     header.lc-top-bar { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
     nav.tabs { padding: var(--space-2) var(--space-3) 0; gap: var(--space-1); flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
-    nav.tabs .lc-win-tab { min-block-size: 44px; padding: var(--space-2) var(--space-3); display: inline-flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
+    nav.tabs .lc-win-tab { padding: var(--space-2) var(--space-3); display: inline-flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
     main { padding: var(--space-3); }
     .studio-footer { padding: 0 var(--space-3) var(--space-4); }
     .view-only-note { margin: var(--space-2) var(--space-3); }
-    .lc-button { min-block-size: 44px; }
     .test-bar, .test-bar-single { grid-template-columns: minmax(0, 1fr); }
     .skills-workbench, .rizzdecks-workbench { grid-template-columns: minmax(0, 1fr); }
     .skills-list, .rizzdecks-list { max-block-size: 260px; }
+  }
+  .master-back-btn { display: none; }
+  @media (max-width: 760px) {
+    .skills-workbench.is-detail-focus .skills-master,
+    .rizzdecks-workbench.is-detail-focus .rizzdecks-master { display: none; }
+    .skills-workbench.is-detail-focus .master-back-btn,
+    .rizzdecks-workbench.is-detail-focus .master-back-btn { display: inline-flex; }
+  }
+  [data-embed="pane"] .skills-workbench.is-detail-focus .skills-master,
+  [data-embed="pane"] .rizzdecks-workbench.is-detail-focus .rizzdecks-master { display: none; }
+  [data-embed="pane"] .skills-workbench.is-detail-focus .master-back-btn,
+  [data-embed="pane"] .rizzdecks-workbench.is-detail-focus .master-back-btn { display: inline-flex; }
+  @media (pointer: coarse) {
+    nav.tabs .lc-win-tab,
+    .lc-button,
     .rizzdecks-inner-tabs .lc-win-tab { min-block-size: 44px; }
   }
   @media (max-width: 640px) {

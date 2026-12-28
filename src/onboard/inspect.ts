@@ -8,6 +8,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { readTargetRegistry } from "../targets/registry.js"
 import { readContributionGuides, type ContributionGuide } from "./contribution-guides.js"
+import { detectLanguages } from "./detect-languages.js"
+import { readProjectProcedures, type ProjectProcedures } from "./project-procedures.js"
 
 const IGNORED_DIRS = new Set([
   ".git",
@@ -74,6 +76,7 @@ export interface OnboardProjectSignals {
   readonly manifests: readonly string[]
   readonly docs: readonly string[]
   readonly contributionGuides: readonly ContributionGuide[]
+  readonly procedures: ProjectProcedures
   readonly languages: readonly string[]
   readonly packageName: string | null
   readonly description: string | null
@@ -224,29 +227,6 @@ function findSampleFile(projectDir: string, preferredDirs: readonly string[]): s
   return search(projectDir, 0)
 }
 
-function detectLanguages(manifests: readonly string[], sampleFilePath: string | null): string[] {
-  const langs = new Set<string>()
-  if (manifests.includes("tsconfig.json")) langs.add("typescript")
-  if (manifests.includes("package.json")) langs.add("javascript")
-  if (manifests.includes("pyproject.toml") || manifests.includes("setup.py")) langs.add("python")
-  if (manifests.includes("Cargo.toml")) langs.add("rust")
-  if (manifests.includes("go.mod")) langs.add("go")
-  if (manifests.includes("pom.xml") || manifests.includes("build.gradle") || manifests.includes("build.gradle.kts")) {
-    langs.add("java")
-  }
-  if (manifests.includes("Gemfile")) langs.add("ruby")
-  if (manifests.includes("composer.json")) langs.add("php")
-  if (manifests.includes("CMakeLists.txt")) langs.add("c/c++")
-  if (sampleFilePath) {
-    if (sampleFilePath.endsWith(".ts") || sampleFilePath.endsWith(".tsx")) langs.add("typescript")
-    else if (sampleFilePath.endsWith(".js") || sampleFilePath.endsWith(".mjs")) langs.add("javascript")
-    else if (sampleFilePath.endsWith(".py")) langs.add("python")
-    else if (sampleFilePath.endsWith(".rs")) langs.add("rust")
-    else if (sampleFilePath.endsWith(".go")) langs.add("go")
-  }
-  return [...langs]
-}
-
 function inferMonorepoName(projectDir: string): string | null {
   const pkgRoot = join(projectDir, "packages")
   if (!existsSync(pkgRoot)) return null
@@ -320,7 +300,7 @@ export function inspectProjectDirectory(
   const sourceDirs = topLevelDirs.filter((d) => SOURCE_DIR_NAMES.has(d.toLowerCase()))
   const testDirs = topLevelDirs.filter((d) => TEST_DIR_NAMES.has(d.toLowerCase()))
   const sampleFilePath = findSampleFile(absDir, [...sourceDirs, ...testDirs])
-  const languages = detectLanguages(manifests, sampleFilePath)
+  const languages = detectLanguages(absDir, manifests, sampleFilePath, IGNORED_DIRS)
   const testCommands = detectTestCommands(manifests, pkg.scripts)
   const projectId = resolveProjectId(options.id, packageName, git, dirName, absDir)
 
@@ -350,6 +330,7 @@ export function inspectProjectDirectory(
       manifests,
       docs,
       contributionGuides,
+      procedures: readProjectProcedures(absDir, git.repoRoot),
       languages,
       packageName,
       description: pkg.description,

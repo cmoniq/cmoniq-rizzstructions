@@ -278,7 +278,7 @@ test("the registry of the skills is checked before it is saved", () => {
     return checked.ok ? undefined : checked.error
   }
 
-  assert.match(broken({ "a-skill": { priority: "urgent", brief: "b", nudge: "n" } }) ?? "", /Invalid priority/)
+  assert.match(broken({ "a-skill": { priority: "urgent", brief: "b", nudge: "n" } }) ?? "", /Invalid priority "urgent".*Valid priorities: /)
   assert.match(broken({ "a-skill": { brief: 42, nudge: "n" } }) ?? "", /brief of the skill/)
   assert.match(broken({ "a-skill": { brief: "b" } }) ?? "", /nudge of the skill/)
   assert.match(broken({ "a-skill": { nudge: "n" } }) ?? "", /brief of the skill/)

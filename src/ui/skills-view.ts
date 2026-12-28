@@ -9,102 +9,11 @@
  * The code uses single quotes and no template literals, so that it can live inside the
  * template literal of the page without a single escape.
  */
-export const SKILLS_VIEW = `
+import { SKILLS_VIEW_SCOPES } from "./skills-view-scopes.js"
+
+export const SKILLS_VIEW = SKILLS_VIEW_SCOPES + `
 // The tab of the skills: what the registry says about them and what they contain.
 let skillsState = { skills: [], loaded: false, selectedId: null, changed: new Set(), preview: null, example: "" };
-
-function skillScopeKey(scope) {
-  return scope.kind + ":" + (scope.owner || "") + ":" + (scope.role || "");
-}
-
-function skillScopeLabel(scope) {
-  if (scope.kind === "general") return "general";
-  if (scope.kind === "target") {
-    return "project handbook " + scope.owner + (scope.role === "use" ? " (usage manual)" : " (worked on)");
-  }
-  return "domain " + scope.owner;
-}
-
-function skillScopeOptions(current) {
-  const out = [];
-  const add = (value, label) => {
-    out.push('<option value="' + esc(value) + '"' + (value === current ? " selected" : "") + ">" + esc(label) + "</option>");
-  };
-  add("general::", "general");
-  for (const id of Object.keys(state.registry.targets || {})) {
-    add("target:" + id + ":develop", "project handbook " + id + " (worked on)");
-    const spec = state.registry.targets[id];
-    if (spec.scopes && spec.scopes.use) add("target:" + id + ":use", "project handbook " + id + " (usage manual)");
-  }
-  for (const id of Object.keys(state.registry.domains || {})) add("domain:" + id + ":", "domain " + id);
-  return out.join("");
-}
-
-function parseSkillScope(value) {
-  const parts = String(value || "general::").split(":");
-  return { kind: parts[0] || "general", owner: parts[1] || undefined, role: parts[2] || undefined };
-}
-
-// The entry of the registry that describes the skill. It is created when the developer
-// touches it: a skill nobody described stays out of the registry.
-function skillEntryFor(id) {
-  if (!state.registry.skills) state.registry.skills = {};
-  if (!state.registry.skills[id]) state.registry.skills[id] = {};
-  return state.registry.skills[id];
-}
-
-function removeSkillEverywhere(id) {
-  const general = state.registry.general;
-  if (general && Array.isArray(general.alwaysSkills)) {
-    general.alwaysSkills = general.alwaysSkills.filter((s) => s !== id);
-  }
-  if (general && Array.isArray(general.skills)) {
-    general.skills = general.skills.filter((s) => s !== id);
-  }
-  for (const target of Object.values(state.registry.targets || {})) {
-    if (Array.isArray(target.skills)) target.skills = target.skills.filter((s) => s !== id);
-    for (const kind of ["develop", "use"]) {
-      const scope = target.scopes && target.scopes[kind];
-      if (scope && Array.isArray(scope.skills)) scope.skills = scope.skills.filter((s) => s !== id);
-    }
-  }
-  for (const domain of Object.values(state.registry.domains || {})) {
-    if (Array.isArray(domain.skills)) domain.skills = domain.skills.filter((s) => s !== id);
-  }
-}
-
-function addSkillToScope(id, scope) {
-  if (scope.kind === "general") {
-    if (!state.registry.general) state.registry.general = { alwaysSkills: [], reminders: [] };
-    const general = state.registry.general;
-    if (!Array.isArray(general.alwaysSkills)) general.alwaysSkills = [];
-    if (!general.alwaysSkills.includes(id)) general.alwaysSkills.push(id);
-    return;
-  }
-  if (scope.kind === "target") {
-    const target = state.registry.targets[scope.owner];
-    if (!target) return;
-    if (scope.role === "use") {
-      if (!target.scopes) target.scopes = {};
-      if (!target.scopes.use) target.scopes.use = {};
-      if (!Array.isArray(target.scopes.use.skills)) target.scopes.use.skills = [];
-      target.scopes.use.skills.push(id);
-      return;
-    }
-    if (target.scopes && target.scopes.develop) {
-      if (!Array.isArray(target.scopes.develop.skills)) target.scopes.develop.skills = [];
-      target.scopes.develop.skills.push(id);
-      return;
-    }
-    if (!Array.isArray(target.skills)) target.skills = [];
-    target.skills.push(id);
-    return;
-  }
-  const domain = state.registry.domains[scope.owner];
-  if (!domain) return;
-  if (!Array.isArray(domain.skills)) domain.skills = [];
-  domain.skills.push(id);
-}
 
 function skillTriggerRow(trigger, index) {
   return '<div class="lc-row skill-trigger-row" data-trigger-index="' + index + '">' +
@@ -150,6 +59,7 @@ function skillCard(skill, index) {
     : '<p class="lc-small-print">No triggers configured.</p>';
   return '<div class="lc-card studio-card skills-detail-card" data-skill-index="' + index + '">' +
     '<div class="row row-gap">' +
+    '<button type="button" class="lc-button lc-button-small master-back-btn" id="skAllItemsBtn">All items</button>' +
     "<strong>" + esc(skill.id) + "</strong>" +
     '<span class="lc-kind-badge is-quiet">' + esc(skillScopeLabel(skill.scope)) + "</span>" +
     (skill.orphan ? '<span class="lc-small-print">no scope names it</span>' : "") + also +
@@ -181,7 +91,7 @@ function skillCard(skill, index) {
 }
 
 function renderSkillsTab() {
-  if (!skillsState.loaded) return '<div class="lc-card studio-card lc-small-print">Loading the skills...</div>';
+  if (!skillsState.loaded) return renderLoadingHtml("Loading skills…", false);
   const preview = skillsState.preview ? skillsStatePreviewText(skillsState.preview) : "";
   let html = '<div class="lc-card studio-card">' +
     '<div class="test-bar-single">' +
@@ -203,7 +113,8 @@ function renderSkillsTab() {
     skillsState.skills.map((skill, idx) => skillListItem(skill, idx, idx === selectedIndex)).join("") +
     "</div></section>";
   const detail = '<div class="skills-detail">' + skillCard(skillsState.skills[selectedIndex], selectedIndex) + "</div>";
-  return html + '<div class="skills-workbench">' + master + detail + "</div>";
+  const focusCls = typeof detailFocusMode !== "undefined" && detailFocusMode ? " is-detail-focus" : "";
+  return html + '<div class="skills-workbench' + focusCls + '">' + master + detail + "</div>";
 }
 
 function skillsStatePreviewText(preview) {
@@ -256,12 +167,20 @@ function moveSkill(skill, scope) {
 }
 
 function bindSkillsEvents() {
+  document.getElementById("skAllItemsBtn")?.addEventListener("click", () => {
+    if (typeof detailFocusMode !== "undefined") detailFocusMode = false;
+    render();
+  });
   document.querySelectorAll("[data-skill-select]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.skillSelect);
       const skill = skillsState.skills[idx];
       if (!skill) return;
       skillsState.selectedId = skill.id;
+      if (typeof setHashSkill === "function") setHashSkill(skill.id);
+      if (typeof isCompactDetailPane === "function" && isCompactDetailPane() && typeof detailFocusMode !== "undefined") {
+        detailFocusMode = true;
+      }
       render();
     });
   });

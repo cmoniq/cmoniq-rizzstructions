@@ -31,7 +31,7 @@ import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } f
 import { instructionPayload, notifiedDelivery, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
 import { SessionHandbookResolver } from "./handbook-resolution.js"
-import { identifyWithinTheMoment, publishIdentifiedScope } from "./session-scope.js"
+import { identifyWithinTheMoment, persistActiveSessionTargets, publishIdentifiedScope } from "./session-scope.js"
 import { identifiedSnapshot, mergeScopeHandbooks, refreshScopeDomains } from "./scope.js"
 import { RuleCache } from "./rule-cache.js"
 import { undeliveredInstructions } from "./missing.js"
@@ -158,6 +158,7 @@ export class ServiceSessions {
       const handbooks = snapshot?.handbooks ?? []
       const known = this.targets.get(key) ?? []
       this.targets.set(key, [...handbooks])
+      persistActiveSessionTargets(publication.session, handbooks, this.options.env)
       for (const handbook of handbooks) {
         if (known.includes(handbook)) continue
         this.momentLog.record(publication, "target.loaded", { target: handbook })
@@ -208,14 +209,7 @@ export class ServiceSessions {
   ): Promise<IdentificationOutcome | undefined> {
     return await identifyWithinTheMoment(
       this.handbooks.identifyForMoments(request, this.stateOf(request, "contract")),
-      (identification) =>
-        publishIdentifiedScope(
-          this.engines.get(key),
-          key,
-          request,
-          identification,
-          this.options.configDir,
-        ),
+      (identification) => publishIdentifiedScope(this.engines.get(key), key, request, identification, this.options.configDir, this.options.env),
     )
   }
 
@@ -292,7 +286,10 @@ export class ServiceSessions {
         : currentPublished
     const recentPaths = rememberRecentPath(this.memory.recentPaths, key, facts.path)
     const scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
-    if (scope && scope !== published) engine.setState(key, "target", scope)
+    if (scope && scope !== published) {
+      engine.setState(key, "target", scope)
+      persistActiveSessionTargets(request.session, scope.handbooks, this.options.env)
+    }
 
     const openRequests = openRequestTexts(contractState)
     this.ideMcp.syncForEvaluation(engine, key, request.idePid)

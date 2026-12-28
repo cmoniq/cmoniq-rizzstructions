@@ -1,13 +1,18 @@
 /**
  * Finds the contribution guides of a project and the sentences in them that read as binding,
- * by their wording alone and without a language model (`SRQ-RIZ-077`).
+ * by their wording alone and without a language model (`SRQ-RIZ-077`, `SRQ-RIZ-087`).
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
+import { isInstruction, splitSentences } from "./instruction-sentences.js"
+import { RELEASE_NAME } from "./project-procedures.js"
 
 const GUIDE_FOLDERS = ["", "docs", ".github"] as const
+/** Projects with several contribution pages keep them here. */
+const GUIDE_BOOK_FOLDER = "docs/contributing"
+const GUIDE_BOOK_PAGE = /\.(?:md|mdx|rst|adoc|txt)$/i
 const GUIDE_NAME = /^contributing(\.(md|mdx|rst|adoc|txt))?$/i
-/** More rules than this would bury the onboarding; the guide itself is named for the rest. */
+/** More binding rules than this would bury the handbook template; the rest are listed as instructions. */
 const MAX_RULES_PER_GUIDE = 12
 const BINDING_WORDING = /\b(must|shall|required?|requires|mandatory|do not|don['’]t|never|not (?:allowed|accepted|permitted)|will be (?:declined|closed|rejected))\b/i
 /** Conversational reassurances and non-obligations that use "don't"/"do not" without stating a rule. */
@@ -21,21 +26,10 @@ export interface ContributionGuide {
   /** Path from the project directory, so a guide above a nested project starts with `../`. */
   readonly path: string
   readonly bindingRules: readonly string[]
-  /** Binding sentences beyond the ones listed. */
+  /** Binding sentences beyond the ones in `bindingRules`; they open `instructions`. */
   readonly omittedRules: number
-}
-
-function splitSentences(guideText: string): string[] {
-  const withoutCode = guideText
-    .replace(/\r\n/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1.*$/gm, "")
-  return withoutCode
-    .replace(/^#{1,6} .*$/gm, "")
-    .split(/\n\s*\n|\n(?=\s*(?:[-*+]|\d+[.)])\s)/)
-    .map((block) => block.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim())
-    .flatMap((block) => block.split(/(?<=[.!?])\s+(?=[A-Z`*"])/))
-    .filter((sentence) => sentence !== "")
+  /** Every other instruction of the guide, also without a binding word. */
+  readonly instructions: readonly string[]
 }
 
 function readGuide(projectDir: string, guidePath: string): ContributionGuide {
@@ -49,25 +43,35 @@ function readGuide(projectDir: string, guidePath: string): ContributionGuide {
     path: relative(projectDir, guidePath).replace(/\\/g, "/"),
     bindingRules: rules.slice(0, MAX_RULES_PER_GUIDE),
     omittedRules: Math.max(0, rules.length - MAX_RULES_PER_GUIDE),
+    instructions: [
+      ...rules.slice(MAX_RULES_PER_GUIDE),
+      ...sentences.filter(
+        (sentence) => !rules.includes(sentence) && isInstruction(sentence) && !NON_BINDING_CONVERSATIONAL.test(sentence),
+      ),
+    ],
+  }
+}
+
+/** The guides in one folder: a page named after contributing, and in `docs/contributing` every page but the release page. */
+function listGuides(dir: string, isGuide: (name: string) => boolean): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && isGuide(entry.name))
+      .map((entry) => join(dir, entry.name))
+      .sort()
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return []
+    throw error
   }
 }
 
 /** Reads the guides of the project and, for a nested project, those of its repository. */
 export function readContributionGuides(projectDir: string, repoRoot: string | null): ContributionGuide[] {
   const roots = [...new Set([projectDir, repoRoot ?? projectDir])]
-  return roots.flatMap((root) =>
-    GUIDE_FOLDERS.flatMap((folder) => {
-      const dir = join(root, folder)
-      let entries
-      try {
-        entries = readdirSync(dir, { withFileTypes: true })
-      } catch (error) {
-        if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return []
-        throw error
-      }
-      return entries
-        .filter((entry) => entry.isFile() && GUIDE_NAME.test(entry.name))
-        .map((entry) => readGuide(projectDir, join(dir, entry.name)))
-    }),
-  )
+  return roots
+    .flatMap((root) => [
+      ...GUIDE_FOLDERS.flatMap((folder) => listGuides(join(root, folder), (name) => GUIDE_NAME.test(name))),
+      ...listGuides(join(root, GUIDE_BOOK_FOLDER), (name) => GUIDE_BOOK_PAGE.test(name) && !RELEASE_NAME.test(name)),
+    ])
+    .map((guidePath) => readGuide(projectDir, guidePath))
 }

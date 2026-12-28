@@ -7,10 +7,11 @@
 import { existsSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname, join, resolve } from "node:path"
+import type { ToolUiLink } from "@cmoniq/cmoniq-config"
 import { AGENTIC_IDES, inspectIdePlugins, detectInstalledIdes, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir } from "../config-dir.js"
 import { readServiceAddress } from "../service/address.js"
-import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry } from "../service/cmoniq-tools.js"
+import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry, readSupervisorCommand } from "../service/cmoniq-tools.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
 import { refreshRizzplays, type RizzplayRefreshResult } from "../rizzplays/refresh.js"
@@ -19,6 +20,7 @@ import { damagedPlaybook } from "./damaged-playbook.js"
 import { findRetiredSettings } from "./retired-settings.js"
 import { readRizzstructionsTelemetryStatus } from "./telemetry.js"
 import { TOOL_NAME } from "./tools-registration.js"
+import { buildRizzstructionsDiagnosticUiLink } from "../ui/ui-link.js"
 
 /** One check of the installation. */
 interface DoctorCheck {
@@ -40,6 +42,8 @@ export interface DoctorResult {
   readonly telemetry: { readonly dailyPulse: boolean; readonly checkIns: boolean }
   /** The checks, in the order they ran. */
   readonly checks: readonly DoctorCheck[]
+  /** Direct loopback Studio UI link when `rizzstructions` is registered in `cmoniq-tools.json`. */
+  readonly uiLink?: ToolUiLink
 }
 
 /** What the doctor needs to know. */
@@ -222,13 +226,14 @@ function checkIdeSlots(env: NodeJS.ProcessEnv): DoctorCheck[] {
 
 /** The check of the service of the machine: does it answer on its address. */
 async function checkService(env: NodeJS.ProcessEnv): Promise<DoctorCheck> {
+  const startCommand = readSupervisorCommand(TOOL_NAME, "start", env)?.join(" ") ?? "rizzstructions serve"
   const address = readServiceAddress(env)
   if (!address) {
     return {
       name: "service",
       ok: false,
       detail: "no service of the machine announced itself",
-      remediation: "rizzstructions serve",
+      remediation: startCommand,
     }
   }
   const reachable = await serviceReachable(address.url, 1000)
@@ -238,7 +243,7 @@ async function checkService(env: NodeJS.ProcessEnv): Promise<DoctorCheck> {
     detail: reachable
       ? `the service of the machine answers on ${address.url}`
       : `the service of the machine does not answer on ${address.url}`,
-    remediation: reachable ? undefined : "rizzstructions serve",
+    remediation: reachable ? undefined : startCommand,
   }
 }
 
@@ -301,5 +306,11 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
     ...(await checkRizzplays(env)),
     await checkService(env),
   ]
-  return { ok: checks.every((check) => check.ok), telemetry: readRizzstructionsTelemetryStatus(env), checks }
+  const uiLink = buildRizzstructionsDiagnosticUiLink(undefined, env)
+  return {
+    ok: checks.every((check) => check.ok),
+    telemetry: readRizzstructionsTelemetryStatus(env),
+    checks,
+    ...(uiLink ? { uiLink } : {}),
+  }
 }

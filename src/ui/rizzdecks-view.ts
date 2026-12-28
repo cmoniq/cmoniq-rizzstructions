@@ -15,6 +15,7 @@ const RIZZDECKS = {
   loading: false,
   scopeFilter: "all",
   selectedId: null,
+  pendingDeepLink: null,
   innerTab: "slices",
   openEntryKey: null,
   selectedSliceBySkill: {},
@@ -38,26 +39,39 @@ function markRizzdeckDirty(deck, includeBrand) {
 }
 
 /** Read the rizzdecks report and editable deck sources; redraw when ready. */
+let rizzdecksLoadSeq = 0;
 async function loadRizzdecks(force) {
-  if (RIZZDECKS.loading) return;
+  if (RIZZDECKS.loading && !force) return;
   if (!force && RIZZDECKS.tools !== null) return;
+  const seq = ++rizzdecksLoadSeq;
   RIZZDECKS.loading = true;
+  if (force) {
+    RIZZDECKS.tools = null;
+    RIZZDECKS.decks = null;
+    if (activeTab === "rizzdecks") render();
+  }
   try {
     const response = await fetch("/api/rizzdecks");
     const answer = await response.json();
+    if (seq !== rizzdecksLoadSeq) return;
     if (!response.ok) throw new Error(answer.error || "The studio answered " + response.status + ".");
     RIZZDECKS.tools = answer.tools || [];
     RIZZDECKS.decks = Array.isArray(answer.decks) ? answer.decks : null;
     RIZZDECKS.error = "";
   } catch (error) {
+    if (seq !== rizzdecksLoadSeq) return;
     RIZZDECKS.error = String(error && error.message ? error.message : error);
   }
   RIZZDECKS.loading = false;
   if (activeTab === "rizzdecks") render();
 }
 
+let rizzdeckPreviewSeq = 0;
 async function refreshRizzdeckPreview(deck) {
   if (!deck || typeof CSRF === "undefined") return;
+  const seq = ++rizzdeckPreviewSeq;
+  RIZZDECKS.previewById[deck.id] = { loading: true };
+  if (activeTab === "rizzdecks") render();
   try {
     const res = await fetch("/api/rizzdecks/preview", {
       method: "POST",
@@ -65,9 +79,11 @@ async function refreshRizzdeckPreview(deck) {
       body: JSON.stringify({ id: deck.id, document: deck.document, files: deck.files }),
     });
     const out = await res.json();
+    if (seq !== rizzdeckPreviewSeq) return;
     RIZZDECKS.previewById[deck.id] = out;
     if (activeTab === "rizzdecks") render();
   } catch (err) {
+    if (seq !== rizzdeckPreviewSeq) return;
     RIZZDECKS.previewById[deck.id] = { ok: false, error: String(err) };
     if (activeTab === "rizzdecks") render();
   }
@@ -75,9 +91,9 @@ async function refreshRizzdeckPreview(deck) {
 
 function renderRizzdecks() {
   if (RIZZDECKS.error) return '<div class="lc-card studio-card">The rizzdecks could not be read: ' + esc(RIZZDECKS.error) + "</div>";
-  if (!RIZZDECKS.tools) {
-    loadRizzdecks();
-    return '<div class="lc-card studio-card lc-small-print">Reading the rizzdecks and the deliveries…</div>';
+  if (!RIZZDECKS.tools || RIZZDECKS.loading) {
+    if (!RIZZDECKS.loading) loadRizzdecks();
+    return renderLoadingHtml("Loading rizzdecks and deliveries…", false);
   }
   const isViewOnly = typeof VIEW_ONLY !== "undefined" && VIEW_ONLY;
   if (isViewOnly || !Array.isArray(RIZZDECKS.decks)) return renderRizzdecksReadOnly();

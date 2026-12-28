@@ -39,6 +39,12 @@ function esc(s) {
   return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
+function renderLoadingHtml(label, inline) {
+  return '<div class="' + (inline ? "lc-loading is-inline" : "lc-loading") + '" role="status" aria-live="polite">' +
+    '<span class="lc-loading-icon" aria-hidden="true"></span>' +
+    '<span class="lc-loading-label">' + esc(label || "Loading…") + "</span></div>";
+}
+
 function csvToList(s) {
   return String(s || "").split(",").map(x => x.trim()).filter(Boolean);
 }
@@ -52,9 +58,19 @@ function domainIds() {
   return Object.keys(state.registry.domains || {});
 }
 
+let stateLoadSeq = 0;
+
 async function loadState() {
+  const seq = ++stateLoadSeq;
+  const main = document.getElementById("main");
+  if (main) {
+    main.setAttribute("aria-busy", "true");
+    main.innerHTML = renderLoadingHtml("Loading studio configuration…", false);
+  }
   const res = await fetch("/api/state");
   const data = await res.json();
+  if (seq !== stateLoadSeq) return;
+  if (main) main.removeAttribute("aria-busy");
   state = data;
   state.registry.general = state.registry.general || { alwaysSkills: [], reminders: [] };
   state.registry.general.reminders = state.registry.general.reminders || [];

@@ -58,10 +58,14 @@ test("the generator writes the list from the brand files, and its check refuses 
     const brand = (tool: string, companions?: unknown[]) => writeFileSync(join(brands, `${tool}.json`), JSON.stringify({ companions }))
     brand("beta", [{ tool: "alpha", gain: 'a "quoted" gain', detail: "left out" }])
     brand("alpha")
+    // A shared gain adds the pairs that no brand file names, and never replaces the gain of a brand file.
+    writeFileSync(join(brands, "delta.json"), JSON.stringify({ sharedGains: [{ providers: ["alpha"], tools: ["beta", "gamma"], gain: "shared" }] }))
     const args = ["--brands", brands, "--out", out]
     assert.equal(run(...args, "--check").status, 1)
     assert.equal(run(...args).status, 0)
     assert.match(readFileSync(out, "utf8"), /from: "beta", to: "alpha", gain: "a \\"quoted\\" gain"/)
+    assert.match(readFileSync(out, "utf8"), /from: "gamma", to: "alpha", gain: "shared"/)
+    assert.doesNotMatch(readFileSync(out, "utf8"), /from: "beta", to: "alpha", gain: "shared"/)
     assert.equal(run(...args, "--check").status, 0)
     brand("alpha", [{ tool: "beta", gain: "new" }])
     const refused = run(...args, "--check")

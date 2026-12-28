@@ -2,6 +2,36 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.13.0 - 2026-12-28
+
+### Added
+
+- `rizzstructions onboard` also reads the commit hooks, CI workflows and release steps of a project, and proposes conditional instructions for you to approve. It writes nothing itself and understands English guides only.
+- `init` and `doctor` results carry a link (`uiLink`) into Studio. Studio opens the view named in its address and has a compact view for IDE panes.
+- `rizzstructions validate --project-dir <dir>` checks that the paths a project handbook names exist, and refuses commands that would run over the whole repository.
+
+### Changed
+
+- `rizzstructions onboard` speaks about code, tests and builds only when it finds source code, at most three directory levels down. A folder of notes gets a guide that fits it.
+- The background service is started by its recorded owner: when the tools registry names a systemd user unit, rizzstructions uses `systemctl`, and `doctor` names that command. `init` keeps a recorded unit of the Studio page.
+- The first message of a session shows the abilities to choose from, in a shortened list.
+- The guidance for reading short replies is clearer, and refusals name the way out.
+- Studio clears old content as soon as it loads something new, and the layout no longer jumps.
+
+### Removed
+
+- The moments `turn.ended` and `idle` of conditional instructions. No session ever raised them, so an instruction that waited only for them never arrived. `rizzstructions validate` names every entry that still uses one.
+
+### Fixed
+
+- Waiting tasks are shown up to the limit once per turn, not once per event.
+- The Rizzdecks tab gives new skills, slices and reminders ids that are still free, and keeps the right slice selected after a move.
+- `onboard` no longer suggests commands that run over the whole repository.
+
+### Documentation
+
+- Describe what `onboard` reads and proposes, `validate --project-dir` and the Rizzdecks tab. Describe the onboarding in one session, with and without wotter.
+
 ## 0.12.0 - 2026-12-28
 
 ### Added

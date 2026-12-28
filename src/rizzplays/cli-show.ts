@@ -84,7 +84,7 @@ export function runRizzplaysShow(args: readonly string[], env: NodeJS.ProcessEnv
 
   const stored = readStoredRizzplay(chosen)
   if (!stored) {
-    reportRefusal(`REFUSED: the rizzplay ${chosen} cannot be read.`, CLI_REFUSED)
+    reportRefusal(`REFUSED: the rizzplay ${chosen} cannot be read.\n  Compile it again: rizzstructions rizzplays list`, CLI_REFUSED)
     return 1
   }
 

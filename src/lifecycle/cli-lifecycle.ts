@@ -197,7 +197,13 @@ async function runDoctorCommand(args: readonly string[], json: boolean): Promise
     })
   }
   printDocument(
-    { command: "doctor", ok: result.ok, telemetry: result.telemetry, checks: result.checks },
+    {
+      command: "doctor",
+      ok: result.ok,
+      telemetry: result.telemetry,
+      checks: result.checks,
+      ...(result.uiLink ? { uiLink: result.uiLink } : {}),
+    },
     result.checks.map((check) => {
       const way = check.remediation ? ` -> ${check.remediation}` : ""
       return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`

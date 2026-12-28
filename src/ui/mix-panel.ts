@@ -159,9 +159,26 @@ function mixDrawDetail() {
   detail.appendChild(deliveries);
   const body = document.createElement("div");
   body.className = "mix-delivery-body";
-  body.textContent = MIX_PANEL.picked ? "the delivery is fetched…" : "Pick a delivery to read its text.";
+  if (MIX_PANEL.picked) body.appendChild(mixLoadingNode("Loading delivery…"));
+  else body.textContent = "Pick a delivery to read its text.";
   detail.appendChild(body);
   MIX_PANEL.body = body;
+}
+
+function mixLoadingNode(label) {
+  const wrap = document.createElement("div");
+  wrap.className = "lc-loading is-inline";
+  wrap.setAttribute("role", "status");
+  wrap.setAttribute("aria-live", "polite");
+  const icon = document.createElement("span");
+  icon.className = "lc-loading-icon";
+  icon.setAttribute("aria-hidden", "true");
+  const text = document.createElement("span");
+  text.className = "lc-loading-label";
+  text.textContent = label || "Loading…";
+  wrap.appendChild(icon);
+  wrap.appendChild(text);
+  return wrap;
 }
 
 /**
@@ -186,12 +203,17 @@ function mixRevealDelivery(id) {
  * fetched with it, and the record that carries it also carries the follow up action and
  * the work of the step.
  */
+let mixDeliverySeq = 0;
 async function mixPickDelivery(delivery) {
+  const seq = ++mixDeliverySeq;
   MIX_PANEL.picked = delivery.id;
   mixRevealDelivery(delivery.id);
   mixDrawDetail();
   const body = MIX_PANEL.body;
   if (!body) return;
+  body.setAttribute("aria-busy", "true");
+  body.textContent = "";
+  body.appendChild(mixLoadingNode("Loading delivery…"));
   try {
     const response = await fetch(
       "/api/steps?program=" + encodeURIComponent(MIX.program) +
@@ -200,6 +222,9 @@ async function mixPickDelivery(delivery) {
       "&includeText=true",
     );
     const records = await response.json();
+    if (seq !== mixDeliverySeq) return;
+    if (typeof body.removeAttribute === "function") body.removeAttribute("aria-busy");
+    else body.setAttribute("aria-busy", "false");
     const record = (Array.isArray(records) ? records : []).find((entry) => entry.seq === delivery.seq);
     const found = record ? (record.deliveries || []).find((entry) => entry.id === delivery.id) : null;
     const transition = record ? (record.transitions || []).find((entry) => entry.id === delivery.id) : null;
@@ -215,6 +240,9 @@ async function mixPickDelivery(delivery) {
     }
     body.textContent = lines.join("\\n");
   } catch (error) {
+    if (seq !== mixDeliverySeq) return;
+    if (typeof body.removeAttribute === "function") body.removeAttribute("aria-busy");
+    else body.setAttribute("aria-busy", "false");
     body.textContent = "the delivery is not readable: " + error;
   }
 }

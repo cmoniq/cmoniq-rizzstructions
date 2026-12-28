@@ -78,10 +78,10 @@ export function validateRegistryForSave(
     }
     for (const [id, spec] of Object.entries(reg.targets)) {
       if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) {
-        return { ok: false, error: `Invalid target id "${id}".` }
+        return { ok: false, error: `Invalid target id "${id}". Use letters, digits, "-" and "_", and start with a letter or a digit.` }
       }
       if (spec.colour && !VALID_COLOURS.has(spec.colour)) {
-        return { ok: false, error: `Invalid colour "${spec.colour}" on target "${id}".` }
+        return { ok: false, error: `Invalid colour "${spec.colour}" on target "${id}". Valid colours: ${[...VALID_COLOURS].join(", ")}.` }
       }
       if (spec.rules !== undefined) {
         const ruleFormError = validateRuleForms(spec.rulesBrief, spec.rulesNudge, `target "${id}"`)
@@ -104,7 +104,7 @@ export function validateRegistryForSave(
     }
     for (const [id, spec] of Object.entries(reg.domains)) {
       if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) {
-        return { ok: false, error: `Invalid domain id "${id}".` }
+        return { ok: false, error: `Invalid domain id "${id}". Use letters, digits, "-" and "_", and start with a letter or a digit.` }
       }
       if (spec.rules !== undefined) {
         if (typeof spec.rules !== "string") {
@@ -192,7 +192,7 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
       return `The skill "${id}" must be an object.`
     }
     if (entry.priority !== undefined && !VALID_PRIORITIES.has(entry.priority)) {
-      return `Invalid priority "${entry.priority}" on the skill "${id}".`
+      return `Invalid priority "${entry.priority}" on the skill "${id}". Valid priorities: ${[...VALID_PRIORITIES].join(", ")}.`
     }
     if (typeof entry.brief !== "string" || !entry.brief.trim()) {
       return `The brief of the skill "${id}" must be a non-empty text.`

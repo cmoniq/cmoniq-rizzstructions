@@ -170,7 +170,7 @@ function setReminder(configDir: string, id: string | undefined, args: readonly s
   const given = document.document.id
   if (typeof given === "string" && given !== id) {
     reportRefusal(
-      `REFUSED: the document names the reminder "${given}" but the command names "${id}". One id per reminder.`,
+      `REFUSED: the document names the reminder "${given}" but the command names "${id}". Give both the same id, or leave "id" out of the document.`,
       CLI_REFUSED,
     )
     return 2

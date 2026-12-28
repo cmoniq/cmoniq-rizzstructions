@@ -37,6 +37,8 @@ export interface StudioPageOptions {
   readonly skills?: readonly StudioSkill[]
   /** Discovered sibling cockpit UI base URLs from `cmoniq-tools.json`. */
   readonly cockpits?: Readonly<Record<string, string>>
+  /** True when opened with `?embed=pane` inside an IDE side-pane browser. */
+  readonly embedPane?: boolean
 }
 
 export function renderStudioHtml(
@@ -46,13 +48,14 @@ export function renderStudioHtml(
 ): string {
   const safePath = configPath.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   const viewOnly = options?.viewOnly === true
+  const embedPane = options?.embedPane === true
   // The read-only tabs are rendered on the server: a control that cannot be used is
   // still a control.
   const readOnlyTabs = viewOnly
     ? readOnlyTabsScript(options?.registry ?? {}, options?.skills ?? [])
     : "{}"
   return `<!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark"${embedPane ? ' data-embed="pane"' : ""}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -88,6 +91,7 @@ ${STUDIO_STYLES}
       </div>
     </div>
     ${viewOnly ? "" : '<button id="saveBtn" class="lc-button lc-button-primary" type="button">Save &amp; Apply</button>'}
+    <a id="openFullLink" class="lc-button lc-button-small lc-pane-only" target="_blank" rel="noopener noreferrer">Open full</a>
     <button id="themeToggleBtn" class="lc-theme-toggle" type="button" role="switch" aria-checked="true" aria-label="Switch to light theme" title="Switch between Dark and Light theme">
       <svg class="lc-theme-ico lc-ico-sun" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
         <circle cx="8" cy="8" r="3"></circle>
@@ -106,7 +110,7 @@ ${viewOnly ? '<div class="lc-explain-box open view-only-note"><p>View-only: this
 ${STUDIO_TABS_HTML}
 </nav>
 <main id="app"></main>
-<footer class="studio-footer">
+<footer class="studio-footer lc-pane-hide">
   <details class="lc-disclosure config-path-disclosure">
     <summary>Config path</summary>
     <div class="lc-disclosure-body"><code class="lc-mono config-path-value">${safePath}</code></div>

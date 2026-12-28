@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Your agent gets the exact rule, handbook, or skill it needs at the exact moment it applies — paced across full, brief, and nudge forms without bloating every turn.</strong></p>
+<p align="center"><strong>Your agent gets the exact rule, handbook or skill at the moment the work calls for it: in full the first time, then as a short reminder.</strong></p>
 
 <p align="center">
   <img src="./assets/badges.svg" alt="Apache-2.0 · Node.js >= 22 · Multi-IDE · Playbook Studio" width="568" />
@@ -67,12 +67,12 @@ WITH rizzstructions — deterministic routing + one full delivery per context:
 <!-- generated: public-kit.readme-companions -->
 ## Better with Cmoniq
 
-rizzstructions runs on its own. Each tool below adds a gain when it runs next to it.
+rizzstructions works alone. Each tool below adds a gain when used together with rizzstructions.
 
 <details>
-<summary><img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rattorney</strong> — Deliver rattorney's config-aware rizzplay and enforce task-focus abilities automatically in your IDE.</summary>
+<summary><img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rattorney</strong> — rattorney tells rizzstructions what you asked for and which step is open, so the rules match the work.</summary>
 
-rizzstructions refreshes rattorney's compiled rizzplay through rattorney's push hook whenever rattorney's config changes, serves request-contract instructions by phase, and binds active task focus profiles without standalone skill duplication.
+rattorney shares the open request and the active step. rizzstructions picks the matching rules and also delivers the guide of rattorney.
 
 ```bash
 npm install -g @cmoniq/cmoniq-rattorney
@@ -84,9 +84,9 @@ rattorney init --yes
 </details>
 
 <details>
-<summary><img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ squirrelevant</strong> — Keeps the active scopes and requests across compaction while squirrelevant's own hook preserves recall pointers and drops superseded injections.</summary>
+<summary><img src="./assets/companions/squirrelevant.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ squirrelevant</strong> — When a long chat is summarised, your agent keeps the open requests and can still recall what squirrelevant cut.</summary>
 
-On compaction.before, rizzstructions emits one preservation directive naming active scopes and active requests, while squirrelevant's parallel ide-adapter hook preserves bounded active recall pointers and every injected prompt carries an origin mark so squirrelevant cuts older copies cleanly.
+Before the chat is summarised, rizzstructions names the open requests and squirrelevant names the most recent cuts. Both lists go into the summary.
 
 ```bash
 npm install -g @cmoniq/cmoniq-squirrelevant
@@ -98,9 +98,9 @@ squirrelevant init --yes
 </details>
 
 <details>
-<summary><img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ tracehound</strong> — Inspect every rule, handbook, and skill delivery event in one read-only cross-tool session timeline.</summary>
+<summary><img src="./assets/companions/tracehound.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ tracehound</strong> — See which rule your agent got and why.</summary>
 
-rizzstructions logs structured cmon_session and cmon_trace records via cmon-logging so tracehound can trace why each prompt fired alongside sibling tool events.
+rizzstructions logs every rule handed to your agent, with the reason. tracehound shows the entries next to those of the other tools.
 
 ```bash
 npm install -g @cmoniq/cmoniq-tracehound
@@ -112,9 +112,9 @@ tracehound install-skill
 </details>
 
 <details>
-<summary><img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ quotapus</strong> — Deliver dismissible in-chat subscription-switch nudges from quotapus's live quota advice and route optional target identification through quotapus's local gateway.</summary>
+<summary><img src="./assets/companions/quotapus.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ quotapus</strong> — When the project of a request is unclear, rizzstructions can ask a model through quotapus.</summary>
 
-quotapus pushes ranked subscription pools and active dismissals to rizzstructions' machine-wide state (POST /state, namespace: quota-advice) so rizzstructions emits low-noise switch nudges across OpenCode, Claude Code, Codex, and Antigravity, while rizzstructions optionally routes ambiguous target identification through quotapus's loopback gateway.
+When the files and the request don't show which project is meant, rizzstructions asks a model through quotapus. Without an answer, rizzstructions decides alone.
 
 ```bash
 npm install -g @cmoniq/cmoniq-quotapus
@@ -124,6 +124,13 @@ quotapus init --yes
 → [github.com/cmoniq/cmoniq-quotapus](https://github.com/cmoniq/cmoniq-quotapus)
 
 </details>
+
+**Shared with other Cmoniq tools:**
+
+- **Details of a run** (tracehound): Hunt down the details of a run of the tool: logged steps, warnings and refusals, in order.
+- **Tools that mark their text in the chat** (squirrelevant): squirrelevant can cut what the work no longer needs: older copies of a task or an instruction, instructions that no longer apply, and the steps of a finished request.
+- **Setup and updates** (wotter): wotter installs, updates and checks the tool for you, and shows you every step first.
+- **Tools with a background service** (wotter): wotter looks after the background service of the tool and shows whether the service answers.
 
 <sub>All Cmoniq tools: <a href="https://cmoniq.eu">cmoniq.eu</a></sub>
 <!-- /generated -->
@@ -167,7 +174,7 @@ Browse the `rizzstructions` listing on [Glama](https://glama.ai/mcp/servers/cmon
 | :--- | :--- |
 | `rizzstructions init` / `update` / `doctor` / `uninstall` | Additive lifecycle management for playbook, tool registry, and IDE plugin slots |
 | `rizzstructions packs` / `validate` | List neutral starter packs or validate `targets.json` and playbook files |
-| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print the binding rules of its contribution guides and exact playbook authoring and verification commands (`--json`) |
+| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print the rules of its contribution guides, the commands of its commit hooks and CI workflows, its release steps, proposed conditional instructions for the developer to approve, and exact playbook authoring and verification commands (`--json`) |
 | `rizzstructions reminder` / `domain` / `skill` / `targets` | Mutate and test reminders, craft domains, skills, and project handbooks (`--json`) |
 | `rizzstructions adopt` / `unadopt` | Adopt a native `SKILL.md` or Cmoniq tool's `rizzplay` (or restore standalone skills) |
 | `rizzstructions rizzplays list` / `show` | Inspect compiled read-only `rizzplay` entries from sibling tools |

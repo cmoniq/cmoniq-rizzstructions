@@ -1,5 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { writeAbilityCatalog } from "@cmoniq/cmoniq-ide-adapter"
 import {
   RizzstructionsEngine,
   createRequestReadingInstruction,
@@ -22,7 +26,10 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   assert.match(pushed[0]!, /Four-ears request reading/)
   assert.match(pushed[0]!, /strict ear separation/)
   assert.match(pushed[0]!, /NEVER summarize what the user asks for/)
+  assert.match(pushed[0]!, /option picks/)
+  assert.match(pushed[0]!, /continues/)
   assert.match(pushed[0]!, /self-disclosure/)
+  assert.match(pushed[0]!, /Wants to/)
   assert.match(pushed[0]!, /wants X/)
   assert.match(pushed[0]!, /requested-action/)
   assert.match(pushed[0]!, /expected-result/)
@@ -40,6 +47,8 @@ test("request-reading fires only during phase=reading and stays silent for chat-
   assert.ok(rendered && typeof rendered === "object" && "forms" in rendered)
   assert.match(rendered.forms.brief ?? "", /ZERO cross-field copying/)
   assert.match(rendered.forms.brief ?? "", /NEVER "user asks to\.\.\."/)
+  assert.match(rendered.forms.brief ?? "", /expanded option checklists/)
+  assert.match(rendered.forms.brief ?? "", /Wants to/)
   assert.match(rendered.forms.brief ?? "", /wants X/)
 
   // 2. Working phase -> stays silent (zero tokens once reading is recorded).
@@ -100,4 +109,48 @@ test("the demand for a reading holds the whole contract: in full once for each c
   }
   await engine.evaluate("s1", "compaction", {}, { pushTranscript: () => {} })
   assert.equal((await ask())?.form, "full")
+})
+
+test("request-reading embeds the compact ability catalog menu in full and brief forms when a catalog exists", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rizz-req-reading-cat-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const env = { CMONIQ_WORK_FOCUS_STATE_DIR: dir } as NodeJS.ProcessEnv
+  writeAbilityCatalog(["target:babel", "domain:testing-and-reliability"], env, {
+    "babel-dev": ["target:babel", "domain:testing-and-reliability"],
+  })
+
+  const instr = createRequestReadingInstruction({ env })
+  const rendered = instr.render?.({
+    sessionID: "claude-code/11111111-2222-3333-4444-555555555555",
+    event: "prompt",
+    state: () => ({ phase: "reading", isChatOnly: false }) as never,
+  } as never)
+  assert.ok(rendered && typeof rendered === "object" && "forms" in rendered)
+  assert.match(rendered.forms.full ?? "", /required before writes when editing/)
+  assert.match(rendered.forms.full ?? "", /Focus profiles: babel-dev\./)
+  assert.match(rendered.forms.full ?? "", /Project handbooks: target:babel\./)
+  assert.match(rendered.forms.full ?? "", /Craft domains: domain:testing-and-reliability\./)
+  assert.match(rendered.forms.brief ?? "", /Project handbooks: target:babel\./)
+  assert.match(rendered.forms.brief ?? "", /Craft domains: domain:testing-and-reliability\./)
+  assert.ok(!(rendered.forms.nudge ?? "").includes("\n"), "nudge must remain single-line")
+
+  // Large production catalogs (> 240 chars) stay concise by pointing to focus_work instead of dumping every ability.
+  const largeAbilities = [
+    ...Array.from({ length: 8 }, (_, i) => `target:project-${i}`),
+    ...Array.from({ length: 10 }, (_, i) => `domain:craft-domain-${i}`),
+  ]
+  const largeProfiles = Object.fromEntries(
+    Array.from({ length: 10 }, (_, i) => [`audit-profile-${i}`, ["domain:craft-domain-0"]]),
+  )
+  writeAbilityCatalog(largeAbilities, env, largeProfiles)
+  const largeRendered = instr.render?.({
+    sessionID: "claude-code/11111111-2222-3333-4444-555555555555",
+    event: "prompt",
+    state: () => ({ phase: "reading", isChatOnly: false }) as never,
+  } as never)
+  assert.ok(largeRendered && typeof largeRendered === "object" && "forms" in largeRendered)
+  assert.match(largeRendered.forms.full ?? "", /required before writes when editing/)
+  assert.match(largeRendered.forms.full ?? "", /see `focus_work` for available options/)
+  assert.doesNotMatch(largeRendered.forms.full ?? "", /audit-profile-0/)
+  assert.doesNotMatch(largeRendered.forms.brief ?? "", /audit-profile-0/)
 })

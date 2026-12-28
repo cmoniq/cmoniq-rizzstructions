@@ -252,10 +252,18 @@ function bindRizzdecksEvents() {
   document.querySelectorAll(".rd-scope-btn").forEach((btn) => {
     btn.addEventListener("click", () => { RIZZDECKS.scopeFilter = btn.dataset.scope || "all"; render(); });
   });
+  document.getElementById("rdAllItemsBtn")?.addEventListener("click", () => {
+    if (typeof detailFocusMode !== "undefined") detailFocusMode = false;
+    render();
+  });
   document.querySelectorAll("[data-rd-select]").forEach((btn) => {
     btn.addEventListener("click", () => {
       RIZZDECKS.selectedId = btn.dataset.rdSelect;
       RIZZDECKS.openEntryKey = null;
+      if (typeof setHashRizzdeck === "function") setHashRizzdeck(RIZZDECKS.selectedId);
+      if (typeof isCompactDetailPane === "function" && isCompactDetailPane() && typeof detailFocusMode !== "undefined") {
+        detailFocusMode = true;
+      }
       render();
       if (RIZZDECKS.innerTab === "preview") refreshRizzdeckPreview(currentRizzdeck());
     });

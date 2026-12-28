@@ -32,45 +32,57 @@ export interface HandbookHygieneReport {
   readonly postEditBloat: readonly PostEditBloatFinding[]
 }
 
-const KNOWN_ROOT_FILES = new Set([
+/** Universal cross-ecosystem root manifests and standard repo docs (no repo-specific tool configs). */
+const STANDARD_ROOT_FILES = new Set([
   "package.json",
   "tsconfig.json",
-  "jsconfig.json",
-  "jsconfig-lint.json",
-  "mangle.json",
-  "karma.conf.js",
-  "jest.config.js",
-  "jest.config.mjs",
-  "biome.json",
-  "oxlint.json",
-  "lerna.json",
-  "Makefile",
-  "Makefile.js",
-  "Makefile.source.mjs",
-  "Gulpfile.mjs",
-  "CONTRIBUTING.md",
-  "README.md",
-  "project-words.txt",
-  "babel.config.js",
-  "eslint.config.js",
   "pyproject.toml",
+  "setup.py",
+  "pytest.ini",
   "Cargo.toml",
   "go.mod",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "Gemfile",
+  "composer.json",
+  "CMakeLists.txt",
+  "Makefile",
+  "Dockerfile",
+  "CONTRIBUTING.md",
+  "README.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "pnpm-workspace.yaml",
+  "turbo.json",
+  "nx.json",
 ])
 
-const GENERATED_DIR_PREFIX = /^(?:dist|build|coverage|node_modules)\b/
-const PACKAGE_LIB_PREFIX = /^packages\/[^/]+\/lib(?:\/|$)/
+/** Generic root config filename pattern (e.g. `vitest.config.ts`, `eslint.config.js`, `karma.conf.js`). */
+const ROOT_CONFIG_FILE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:config|conf)\.(?:[cm]?[jt]s|json|ya?ml|toml)$/
+
+/** Bare dot-extension pair notation in prose (e.g. `.ts/.tsx`, `.js/.mjs`, `.c/.h`), never a repo path. */
+const EXTENSION_PAIR_PATTERN = /^\.[a-z0-9]{1,8}(?:\/\.[a-z0-9]{1,8})+$/i
+
+const GENERATED_DIR_PREFIX = /^(?:dist|build|out|target|coverage|node_modules|\.next|\.nuxt|\.cache|__pycache__)\b/
+const PACKAGE_OUTPUT_PREFIX = /^(?:packages|apps|libs|crates|modules|services)\/[^/]+\/(?:lib|dist|build|out|target)(?:\/|$)/
 const PLACEHOLDER_PATTERN = /(?:X\.Y\.Z|\bfoo\b|\bbar\b|\bxyz\b|^path\/to\/|\.\.\/)/
 
-/** Unfiltered whole-repo commands that trigger edit-verify bloat loops when put in hooks/briefs. */
+/** A token immediately following a command that indicates a scoped flag, `-- <arg>`, path, or filename argument. */
+const SCOPED_ARG = String.raw`(?:\s+(?:--\s+\S|--?\w|['"<./]|[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]*|[a-zA-Z0-9._-]+\.(?:[cm]?[jt]sx?|py|rs|go|java|kt|rb|php)))`
+
+/** Cross-ecosystem unfiltered whole-repo commands that trigger edit-verify bloat loops in hooks/briefs. */
 const WHOLE_REPO_BLOAT_PATTERNS: readonly RegExp[] = [
-  /\bnpm\s+test\b(?!\s+--)/i,
-  /\byarn\s+test\b(?!\s+\S)/i,
-  /\bnpm\s+run\s+build\b(?!:)/i,
-  /\byarn\s+build(?::website)?\b(?!:packages)/i,
-  /\byarn\s+lint(?::ci)?\b(?!:)/i,
-  /(?<!TEST_ONLY=\S+\s)\bmake\s+test\b(?!-only)/i,
-  /\bmake\s+lint\b/i,
+  new RegExp(String.raw`\b(?:npm|pnpm)\s+test\b(?!${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`\byarn\s+test\b(?!${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`\b(?:npm|pnpm)\s+run\s+(?:build|lint|check)\b(?!:|${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`\byarn\s+(?:build|lint|check)\b(?!:|${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`(?<![A-Z0-9_]+=\S+\s)\bmake\s+(?:test|lint|check)\b(?!-|${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`\bpytest\b(?!${SCOPED_ARG})`, "i"),
+  new RegExp(String.raw`\bcargo\s+(?:test|check|clippy)\b(?!${SCOPED_ARG})`, "i"),
+  /\bgo\s+test\s+\.\/\.\.\.(?!\s+-run\b)/i,
+  /\b(?:\.\/mvnw|mvn)\s+(?:test|verify)\b(?!\s+-D(?:test|it\.test)=)/i,
+  /\b(?:\.\/gradlew|gradle)\s+(?:test|check)\b(?!\s+--tests\b)/i,
 ]
 
 /** Sentences or clauses forbidding a command ("never run ...", "avoid ...") are not imperatives. */
@@ -110,11 +122,12 @@ export function extractCitedRepoPaths(markdown: string, packageExports: Readonly
     const raw = match[1]!.trim().replace(/^\.\//, "").replace(/[:#].*$/, "")
     if (!raw || /[\s<>*${}()|;&"'?:=@]/.test(raw)) continue
     if (raw.startsWith("/") || raw.startsWith("~") || raw.startsWith("-") || raw.startsWith("http")) continue
-    const isRootFile = KNOWN_ROOT_FILES.has(raw)
+    if (EXTENSION_PAIR_PATTERN.test(raw)) continue
+    const isRootFile = STANDARD_ROOT_FILES.has(raw) || ROOT_CONFIG_FILE_PATTERN.test(raw)
     const hasSlash = /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+$/.test(raw) && !raw.startsWith("@") && !/^[a-z-]+\/[a-z-]+$/.test(raw)
     if (!isRootFile && !hasSlash) continue
     if (PLACEHOLDER_PATTERN.test(raw)) continue
-    if (GENERATED_DIR_PREFIX.test(raw) || PACKAGE_LIB_PREFIX.test(raw)) continue
+    if (GENERATED_DIR_PREFIX.test(raw) || PACKAGE_OUTPUT_PREFIX.test(raw)) continue
     const normalized = raw.replace(/\/$/, "")
     if (packageExports.has(normalized)) continue
     found.add(normalized)

@@ -3,6 +3,42 @@
  * and the deep link that opens the editor of a project handbook or a craft domain.
  */
 export const STUDIO_CLIENT_SHELL = `const THEME_STORAGE_KEY = "rizzstructions-studio-theme";
+const EMBED_PANE_VALUE = "pane";
+const NARROW_MASTER_BREAKPOINT_PX = 760;
+var detailFocusMode = false;
+
+function isEmbeddedPane() {
+  try {
+    return new URLSearchParams(window.location.search || "").get("embed") === EMBED_PANE_VALUE;
+  } catch {
+    return false;
+  }
+}
+
+function isCompactDetailPane() {
+  if (isEmbeddedPane()) return true;
+  return typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < NARROW_MASTER_BREAKPOINT_PX;
+}
+
+function buildFullStudioUrl() {
+  try {
+    const parsed = new URL(window.location.href);
+    parsed.searchParams.delete("embed");
+    return parsed.toString();
+  } catch {
+    return "/";
+  }
+}
+
+function syncEmbedPaneChrome() {
+  if (isEmbeddedPane()) {
+    document.documentElement.setAttribute("data-embed", EMBED_PANE_VALUE);
+  } else {
+    document.documentElement.removeAttribute("data-embed");
+  }
+  const openFull = document.getElementById("openFullLink");
+  if (openFull) openFull.href = buildFullStudioUrl();
+}
 
 function applyStudioTheme(theme) {
   const next = theme === "light" ? "light" : "dark";
@@ -19,12 +55,18 @@ function applyStudioTheme(theme) {
 (function initStudioTheme() {
   let saved = "dark";
   try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") saved = stored;
+    const queryTheme = new URLSearchParams(window.location.search || "").get("theme");
+    if (queryTheme === "light" || queryTheme === "dark") {
+      saved = queryTheme;
+    } else {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored === "light" || stored === "dark") saved = stored;
+    }
   } catch {
     /* ignore storage failures */
   }
   applyStudioTheme(saved);
+  syncEmbedPaneChrome();
   document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
     const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
     const next = current === "dark" ? "light" : "dark";
@@ -70,35 +112,65 @@ document.getElementById("saveBtn")?.addEventListener("click", async () => {
   }
 });
 
-// The deep links of sibling cockpits: "#target=<id>" opens the editor of that project handbook,
-// "#domain=<id>" opens the editor of that domain, and "#session=<id>" opens Live Context Mix
-// focused on that session (optionally "#session=<program>|<id>").
-function setHashTarget(id) {
+function replaceStudioHash(key, id) {
   if (!id) return;
   try {
-    history.replaceState(null, "", "#target=" + encodeURIComponent(id));
+    const search = window.location.search || "";
+    history.replaceState(null, "", search + "#" + key + "=" + encodeURIComponent(id));
   } catch {
     // The hash is a convenience: a browser that refuses the history API must not stop the editor.
   }
+  syncEmbedPaneChrome();
 }
 
-function setHashDomain(id) {
-  if (!id) return;
-  try {
-    history.replaceState(null, "", "#domain=" + encodeURIComponent(id));
-  } catch {
-    // The hash is a convenience: a browser that refuses the history API must not stop the editor.
-  }
-}
+function setHashTarget(id) { replaceStudioHash("target", id); }
+function setHashDomain(id) { replaceStudioHash("domain", id); }
+function setHashRizzdeck(id) { replaceStudioHash("rizzdeck", id); }
+function setHashSkill(id) { replaceStudioHash("skill", id); }
 
 function applyDeepLink() {
+  syncEmbedPaneChrome();
   const hash = window.location.hash || "";
+
+  const rizzdeckMatch = /^#rizzdeck=([^&]+)$/.exec(hash);
+  if (rizzdeckMatch) {
+    const deckId = decodeURIComponent(rizzdeckMatch[1]).trim();
+    if (!deckId) return;
+    activeTab = "rizzdecks";
+    detailFocusMode = isCompactDetailPane();
+    if (typeof RIZZDECKS !== "undefined") {
+      RIZZDECKS.scopeFilter = "all";
+      RIZZDECKS.pendingDeepLink = deckId;
+    }
+    render();
+    if (typeof loadRizzdecks === "function" && typeof RIZZDECKS !== "undefined" && RIZZDECKS.tools === null) {
+      void loadRizzdecks(false);
+    }
+    return;
+  }
+
+  const skillMatch = /^#skill=([^&]+)$/.exec(hash);
+  if (skillMatch) {
+    const skillId = decodeURIComponent(skillMatch[1]).trim();
+    if (!skillId) return;
+    activeTab = "skills";
+    detailFocusMode = isCompactDetailPane();
+    if (typeof skillsState !== "undefined") {
+      skillsState.selectedId = skillId;
+    }
+    render();
+    if (typeof loadSkills === "function" && typeof skillsState !== "undefined" && !skillsState.loaded) {
+      void loadSkills();
+    }
+    return;
+  }
 
   const sessionMatch = /^#session=([^&]+)$/.exec(hash);
   if (sessionMatch) {
     const raw = decodeURIComponent(sessionMatch[1]).trim();
     if (!raw) return;
     activeTab = "sessions";
+    detailFocusMode = false;
     if (window.STUDIO_SESSIONS && typeof window.STUDIO_SESSIONS.request === "function") {
       window.STUDIO_SESSIONS.request(raw);
     }
@@ -112,6 +184,7 @@ function applyDeepLink() {
     if (!state.registry.domains || !state.registry.domains[domainId]) return;
     activeTab = "domains";
     selectedDomain = domainId;
+    detailFocusMode = false;
     render();
     document.getElementById("domain-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -123,6 +196,7 @@ function applyDeepLink() {
   if (!state.registry.targets || !state.registry.targets[id]) return;
   activeTab = "targets";
   selectedTarget = id;
+  detailFocusMode = false;
   render();
   document.getElementById("target-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }

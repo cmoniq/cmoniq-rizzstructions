@@ -267,7 +267,9 @@ export async function runCli(argv: string[]): Promise<number> {
       return governedBy ? { ...entry, governedBy } : entry
     })
     if (rest.includes("--json")) {
-      printResult(JSON.stringify({ command: "trace", entries: governed }, null, 2))
+      const { buildRizzstructionsDiagnosticUiLink } = await import("./ui/ui-link.js")
+      const uiLink = buildRizzstructionsDiagnosticUiLink(session, process.env)
+      printResult(JSON.stringify({ command: "trace", entries: governed, ...(uiLink ? { uiLink } : {}) }, null, 2))
       return 0
     }
     if (!entries) {

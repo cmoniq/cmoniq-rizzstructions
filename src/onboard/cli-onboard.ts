@@ -13,7 +13,11 @@ import { defaultConfigDir } from "../config-dir.js"
 import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import { printJson } from "../manage/manage-io.js"
+import { holdsSourceCode, listAuthoringRules } from "./authoring-rules.js"
+import { SEARCH_DEPTH, SEARCH_DIRECTORIES } from "./detect-languages.js"
 import { inspectProjectDirectory, type ProjectInspection } from "./inspect.js"
+import { listProcedures } from "./project-procedures.js"
+import { listProposals, proposeInstructions, type ProposedInstruction } from "./propose-instructions.js"
 
 const VALID_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i
 const ONBOARD_USAGE = "rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]"
@@ -53,61 +57,83 @@ export interface OnboardReport extends ProjectInspection {
   readonly configDir: string
   readonly templates: OnboardTemplates
   readonly commands: OnboardCommands
+  /** Proposals for the developer; `onboard` writes none of them. */
+  readonly proposedInstructions: readonly ProposedInstruction[]
 }
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`
 }
 
+/** The parts of the handbook template that describe source code. */
+const RULES_TEMPLATE_FOR_CODE = [
+  "## Architecture Gotchas",
+  "- Document non-obvious invariants verified by reading the actual files (for example codegen, build-transform/mangling configs and which files actually hold maps, generated artifacts, build post-processing checks, runtime/package splits such as browser vs. server bundles, shared extension hooks/plugin lifecycles, or workspace dependency constraints) that source edits must keep in sync.",
+  "- State explicitly whether tests import raw source (`src/`) or compiled build output (`lib/` / `dist/`), and whether a build step must run before tests so edits are never tested against stale artifacts.",
+  "",
+  "## Code Idioms & Conventions",
+  "- Document non-obvious code-level idioms from the core entry points and addons (intentional shortcuts/hacks, hook-chaining patterns, style/type/lint boundaries, and compatibility shims) so reviewers and editors do not treat deliberate repository idioms as bugs.",
+  "- Keep changes minimal and scoped to the task; verify behavior with focused tests after edits.",
+  "",
+] as const
+/** What takes their place in a directory without source code. */
+const RULES_TEMPLATE_WITHOUT_CODE = [
+  "## Conventions",
+  "- Document the rules that no single file shows (for example where a new file belongs, how files are named, and what stays untouched).",
+  "- Keep changes minimal and scoped to the task.",
+  "",
+] as const
+
 function buildTemplates(info: ProjectInspection): OnboardTemplates {
   const { projectId, projectDir, signals, suggestedMatch, playbook } = info
   const rulesRelPath = `targets/${projectId}/AGENTS.md`
   const rulesAbsPath = join(playbook.configDir, rulesRelPath)
-  const focusedTestPlaceholder = "the project's focused single-file or single-package test command"
+  const code = holdsSourceCode(info)
+  const checkPlaceholder = code
+    ? "the project's focused single-file or single-package test command"
+    : "the project's own check for a changed file"
   const triggerPath = signals.sourceDirs[0] ? `${signals.sourceDirs[0]}/` : suggestedMatch.paths[0] ?? projectDir
   const skillId = `${projectId}-workflow`
 
   const rulesMarkdown = [
     `# ${projectId} — Project Handbook`,
     "",
-    signals.description ? signals.description : `Architecture and verification rules for ${projectId}.`,
+    signals.description ?? (code ? `Architecture and verification rules for ${projectId}.` : `Working rules for ${projectId}.`),
     "",
     ...listProjectRules(info),
     "## Structure",
     signals.topLevelDirs.length > 0
       ? `- Top-level directories: ${signals.topLevelDirs.join(", ")}`
       : `- Project root: ${projectDir}`,
-    signals.manifests.length > 0 ? `- Manifests: ${signals.manifests.join(", ")}` : "- Manifests: none detected",
+    ...(signals.manifests.length > 0 ? [`- Manifests: ${signals.manifests.join(", ")}`] : []),
     "",
-    "## Architecture Gotchas",
-    "- Document non-obvious invariants verified by reading the actual files (for example codegen, build-transform/mangling configs and which files actually hold maps, generated artifacts, build post-processing checks, runtime/package splits such as browser vs. server bundles, shared extension hooks/plugin lifecycles, or workspace dependency constraints) that source edits must keep in sync.",
-    "- State explicitly whether tests import raw source (`src/`) or compiled build output (`lib/` / `dist/`), and whether a build step must run before tests so edits are never tested against stale artifacts.",
-    "",
-    "## Code Idioms & Conventions",
-    "- Document non-obvious code-level idioms from the core entry points and addons (intentional shortcuts/hacks, hook-chaining patterns, style/type/lint boundaries, and compatibility shims) so reviewers and editors do not treat deliberate repository idioms as bugs.",
-    "- Keep changes minimal and scoped to the task; verify behavior with focused tests after edits.",
-    "",
+    ...(code ? RULES_TEMPLATE_FOR_CODE : RULES_TEMPLATE_WITHOUT_CODE),
     "## Verification",
-    signals.testCommands.length > 0
-      ? signals.testCommands.map((cmd) => `- ${cmd}`).join("\n")
-      : "- Document the focused build, typecheck, and test commands before editing.",
-    "- Document the exact single-file or single-test filter command (for example `--grep`, `-k`, or a direct test path) and any runtime requirements (for example Node/Python version flags) verified against the actual workspace.",
+    ...signals.testCommands.map((command) => `- ${command}`),
+    ...(code
+      ? [
+          ...(signals.testCommands.length > 0 ? [] : ["- Document the focused build, typecheck, and test commands before editing."]),
+          "- Document the exact single-file or single-test filter command (for example `--grep`, `-k`, or a direct test path) and any runtime requirements (for example Node/Python version flags) verified against the actual workspace.",
+        ]
+      : ["- Document how a changed file is checked here, with the exact command where one exists."]),
     "",
   ].join("\n")
 
   const skillDocument: Record<string, unknown> = {
-    description: `Focused architecture and verification workflow for ${projectId}.`,
+    description: code ? `Focused architecture and verification workflow for ${projectId}.` : `Working steps and checks for ${projectId}.`,
     situation: `you edit files under ${triggerPath}`,
     content: [
       `# ${projectId} Workflow`,
       "",
       `1. Inspect relevant files under ${signals.sourceDirs.join(", ") || projectDir} before editing.`,
-      `2. Run focused single-file or single-package verification (${focusedTestPlaceholder}) after code edits.`,
-      "3. Report exact commands run and observed test results.",
+      code
+        ? `2. Run focused single-file or single-package verification (${checkPlaceholder}) after code edits.`
+        : `2. Run ${checkPlaceholder} after edits.`,
+      code ? "3. Report exact commands run and observed test results." : "3. Report what you checked and what you observed.",
       "",
     ].join("\n"),
-    brief: `Inspect ${projectId} boundaries first, keep edits minimal, and run ${focusedTestPlaceholder} after edits.`,
-    nudge: `${projectId}: verify edits with ${focusedTestPlaceholder}.`,
+    brief: `Inspect ${projectId} boundaries first, keep edits minimal, and run ${checkPlaceholder} after edits.`,
+    nudge: `${projectId}: verify edits with ${checkPlaceholder}.`,
     priority: "normal",
     triggers: [{ pathContains: [triggerPath] }],
   }
@@ -116,8 +142,8 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
     description: signals.description ?? `Project handbook for ${projectId} (${projectDir}).`,
     colour: "info",
     rules: rulesRelPath,
-    rulesBrief: `Follow ${projectId} architecture boundaries and verify every change with ${focusedTestPlaceholder}.`,
-    rulesNudge: `${projectId}: run ${focusedTestPlaceholder} before finishing.`,
+    rulesBrief: `Follow ${code ? `${projectId} architecture boundaries` : `the rules of ${projectId}`} and verify every change with ${checkPlaceholder}.`,
+    rulesNudge: `${projectId}: run ${checkPlaceholder} before finishing.`,
     match: {
       paths: [...suggestedMatch.paths],
       ...(suggestedMatch.repos.length > 0 ? { repos: [...suggestedMatch.repos] } : {}),
@@ -127,7 +153,7 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
     conditionalInstructions: [
       {
         id: `${projectId}-post-edit-verify`,
-        label: `Verify ${projectId} edits with focused tests`,
+        label: code ? `Verify ${projectId} edits with focused tests` : `Check ${projectId} edits`,
         on: "tool.after",
         priority: "normal",
         trigger: {
@@ -135,19 +161,30 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
             tools: [...ONBOARD_WRITE_TOOLS],
             pathContains: [triggerPath],
           },
-          followUpAction: `Run ${focusedTestPlaceholder} and confirm it passes.`,
+          followUpAction: `Run ${checkPlaceholder} and confirm it passes.`,
         },
         until: "turn-end",
         forms: {
-          full: `You edited code in ${projectId}. Run ${focusedTestPlaceholder} (never an unfiltered whole-repo test or build loop) and report observed results.`,
-          brief: `Run ${focusedTestPlaceholder} after editing ${projectId} files.`,
-          nudge: `Verify ${projectId}: ${focusedTestPlaceholder}.`,
+          full: code
+            ? `You edited code in ${projectId}. Run ${checkPlaceholder} (never an unfiltered whole-repo test or build loop) and report observed results.`
+            : `You edited files in ${projectId}. Run ${checkPlaceholder} and report what you observed.`,
+          brief: `Run ${checkPlaceholder} after editing ${projectId} files.`,
+          nudge: `Verify ${projectId}: ${checkPlaceholder}.`,
         },
       },
     ],
   }
 
   return { rulesRelPath, rulesAbsPath, rulesMarkdown, skillId, skillDocument, targetDocument }
+}
+
+/** The instructions of the guides beyond the binding rules; the guide shows them, the handbook template does not. */
+function listOtherInstructions(info: ProjectInspection): string[] {
+  return info.signals.contributionGuides.flatMap((guide) =>
+    guide.instructions.length > 0
+      ? [`Other instructions in \`${guide.path}\`:`, ...guide.instructions.map((instruction) => `- ${instruction}`), ""]
+      : [],
+  )
 }
 
 /** The rules of the project's own contribution guides; empty when the project has no guide. */
@@ -173,7 +210,7 @@ export function buildOnboardReport(
   const info = inspectProjectDirectory(projectDir, options)
   const templates = buildTemplates(info)
   const cfgArg = shellQuote(info.playbook.configDir)
-  const probePath = info.signals.sampleFilePath ?? join(info.projectDir, "src", "index.ts")
+  const probePath = info.signals.sampleFilePath ?? info.projectDir
 
   const commands: OnboardCommands = {
     skillSet: `rizzstructions skill set ${templates.skillId} --config ${cfgArg} --stdin <<'JSON'\n${JSON.stringify(templates.skillDocument, null, 2)}\nJSON`,
@@ -188,7 +225,29 @@ export function buildOnboardReport(
     ...info,
     templates,
     commands,
+    proposedInstructions: proposeInstructions(
+      info.projectId,
+      info.projectDir,
+      info.signals.contributionGuides,
+      info.signals.procedures,
+      ONBOARD_WRITE_TOOLS,
+    ),
   }
+}
+
+/** Names the code, the manifests and the commands that the scan found, or says where it looked for code. */
+function listCodeSignals(info: ProjectInspection): string[] {
+  const { languages, manifests, testCommands } = info.signals
+  const code = holdsSourceCode(info)
+  const line = (label: string, found: readonly string[], separator: string, missing: string): string[] =>
+    found.length > 0 || code ? [`- **${label}:** ${found.length > 0 ? found.join(separator) : missing}`] : []
+  return [
+    code
+      ? `- **Languages:** ${languages.join(", ")}`
+      : `- **Source code:** none found (searched ${SEARCH_DEPTH} levels down, at most ${SEARCH_DIRECTORIES} directories). If the code lies elsewhere below, run \`rizzstructions onboard <dir>\` on its directory.`,
+    ...line("Manifests", manifests, ", ", "none detected"),
+    ...line("Detected verification commands", testCommands, "; ", "none detected — inspect build/test tooling"),
+  ]
 }
 
 /** Renders the human/agent-readable structured Markdown onboarding guide. */
@@ -205,27 +264,19 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "Strictly read-only scan complete (no project or playbook files were modified).",
     "",
     ...listProjectRules(report),
+    ...listOtherInstructions(report),
+    ...listProcedures(report.signals.procedures),
     "## 1. Detected Project Signals",
     `- **Project directory:** \`${report.projectDir}\``,
     `- **Suggested handbook id:** \`${report.projectId}\``,
     `- **Git context:** ${gitSummary}`,
-    `- **Languages:** ${report.signals.languages.length > 0 ? report.signals.languages.join(", ") : "none detected"}`,
-    `- **Manifests:** ${report.signals.manifests.length > 0 ? report.signals.manifests.join(", ") : "none detected"}`,
+    ...listCodeSignals(report),
     `- **Existing docs/conventions:** ${report.signals.docs.length > 0 ? report.signals.docs.join(", ") : "none detected"}`,
     `- **Top-level directories:** ${report.signals.topLevelDirs.length > 0 ? report.signals.topLevelDirs.join(", ") : "none"}`,
-    `- **Detected verification commands:** ${report.signals.testCommands.length > 0 ? report.signals.testCommands.join("; ") : "none detected — inspect build/test tooling"}`,
     `- **Playbook config dir:** \`${report.configDir}\` (targets.json=${report.playbook.targetsJsonExists ? "present" : "missing"}, registered=${report.playbook.targetAlreadyRegistered ? "yes" : "no"})`,
     "",
     "## 2. Authoring Rules",
-    "- Do **not** modify any project source or test files while onboarding.",
-    "- Follow the engineering rules of the project before anything else, and keep the ones that bind an agent in `rulesBrief` and `rulesNudge` too. Distill only concrete code, test, AI-policy, and PR rules from contribution guides — omit social/community triage prose and never keep remarks that discourage running local verification.",
-    "- Inspect the detected manifests, docs, config scripts, and core source/addon entry points before writing — **read the actual contents** of every config or cross-package file you describe rather than inferring schema or sync rules from filenames alone. Always cite full repository-root-relative paths that exist on disk (for example `packages/<pkg>/src/...`, never unprefixed `lib/...` or unbuilt `dist/` outputs, and never wrap bare extension pairs like `.ts/.tsx` in backticks as if they were file paths).",
-    "- Capture **Architecture Gotchas** and **Code Idioms** — non-obvious invariants actually present in this repository (such as codegen, property-mangling or build-transform configs, generated artifacts, post-build file-list/export checks, runtime/package splits, shared extension-hook chaining patterns, intentional idioms/hacks in core source, compatibility version shims, and lint-vs-format tool boundaries — never mention absent example files) — plus whether tests execute against raw source or compiled output (`lib/`/`dist/`, requiring a build step before tests) and the verified **Single-Test Loop** (exact command to run one test file or filter, plus runtime requirements) in `AGENTS.md` and the project skill.",
-    "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
-    "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
-    "- Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, `\"compaction\"`, `\"turn.ended\"`, or `\"idle\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
-    "- Give `tool.after` conditional instructions `priority: \"normal\"` and `until: \"turn-end\"`: the first match brings the full form, and a later one the nudge form, at most once per message (never `until: \"step-end\"` on broad edit triggers).",
-    "- Keep post-edit verification rules (`tool.after` hooks, `rulesBrief`, `rulesNudge`, and skill short forms) strictly scoped to narrow single-file or single-package tests and single-file linters — **never** instruct agents to run unfiltered whole-monorepo commands (`npm test`, `yarn test`, `npm run build`, `yarn build`, `make test`, `make lint`, or full site builds) inside a post-edit hook or short form. `validate --project-dir` enforces both zero missing cited paths and zero whole-repo post-edit bloat.",
+    ...listAuthoringRules(report),
     "",
     "## 3. Exact Playbook Write Commands",
     "",
@@ -244,6 +295,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
     report.commands.targetSet,
     "```",
     "",
+    ...listProposals(report.proposedInstructions),
     "## 4. Exact Verification Commands (run both before finishing)",
     "```bash",
     report.commands.validate,

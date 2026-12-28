@@ -39,7 +39,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | Command | Flags | Description |
 | :--- | :--- | :--- |
 | `rizzstructions validate` | `--config <dir>`, `--file <path>`, `--project-dir <dir>`, `--check-briefs`, `--json` | Validate `targets.json`: its shape, that every text has its three forms (also every skill that a handbook, a usage manual, a craft domain or the general layer names), that every trigger, until, and optional `followUpCheck` names known conditions, and that every `match` hint is a list of names; pass `--project-dir <dir>` to also verify backticked repo-relative paths exist on disk and refuse unfiltered whole-repo test/build/lint commands in `tool.after` hooks and short forms (`SRQ-RIZ-077`) |
-| `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model — inferring monorepo project IDs from workspace packages when root names are generic, filtering non-binding conversational prose from contribution guides (root, `docs/`, `.github/`; rules about AI first), and printing exact playbook write and verification commands |
+| `rizzstructions onboard [dir]` | `--id <project-id>`, `--config <dir>`, `--json` | Inspect a project directory read-only (git root, nested monorepo subdir, or non-git folder) without calling a model — inferring monorepo project IDs from workspace packages when root names are generic, filtering non-binding conversational prose from contribution guides (root, `docs/`, `docs/contributing/`, `.github/`; rules about AI first), listing further instructions without a binding word, the commands of commit hooks (`.husky/`, `.githooks/`, `.pre-commit-config.yaml`, `lefthook.yml`) and CI workflows (`.github/workflows/`, `.forgejo/workflows/`), and the steps of release pages, proposing one conditional instruction per command, path or moment that a rule names (`proposedInstructions` in JSON; never written by `onboard`), and printing exact playbook write and verification commands. The guide speaks about source code, tests and builds only when it finds source code: a manifest at the root, or a source file at most three levels down (`signals.languages` in JSON). Instructions are recognised by their English wording, so read the guide itself for rules in another form |
 | `rizzstructions reminder list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage general-layer reminders (`set` reads `--json` or `--stdin`) |
 | `rizzstructions domain list\|enable\|disable\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage cross-project craft domains |
 | `rizzstructions skill list\|set\|remove [<id>]` | `--config <dir>`, `--json` | Manage playbook skills and their markdown bodies (`remove` also takes the skill out of every scope that names it) |
@@ -63,7 +63,7 @@ Every registry command shares the validation and write path of Studio UI and pri
 | `rizzstructions adherence` | `--rizz <id>`, `--since <YYYY-MM-DD>`, `--history <dir>`, `--config <dir>`, `--json` | Deterministically evaluate every non-withdrawal delivery across session histories and archive (optionally starting at `00:00:00Z` of `--since`) into `followed`, `not-followed`, and `unmeasurable` across playbook, rizzplay, built-in engine (`source: "builtin"`, evaluating `request-reading` and `requirement-identification` across MCP and CLI calls), and history-only rizzes using `followUpCheck` (or work-condition `until` deactivation when `followUpCheck` is absent), with zero LLM calls (`SRQ-RIZ-086`) |
 | `rizzstructions ui` | `--host <h>`, `--port <p>`, `--config <dir>`, `--no-open`, `--view-only` | Start Playbook Studio (registry matrix, dry-run tester, Rizzdecks, Live Context Mix). In editable mode, the `Rizzdecks` tab provides a 2-pane master-detail inspect-and-edit workbench across tool and shared rizzdecks (`Slices & Triggers`, `Conditions`, `Pairings`, and live `rizzler` `Compiled Preview` of `SKILL.md` / `rizzplay.json`) persisted atomically through `Save & Apply` (while `--view-only` strips all edit controls and refuses mutating routes server-side). For every Cmoniq tool with a rizzplay in the rizzplay store, it also shows every rizz of its rizzplays (events, trigger and conditions as stored, `followUpAction`, `until`, `priority`, `full`/`brief`/`nudge` prompts, and every distinct content by surface when rizzplays differ across surfaces), delivery count and last delivery moment across live and archived histories (or `"never"`), which other registered Cmoniq tools each rizz `"reacts to"` (in triggers/conditions) or `"mentions"` (only in prompts/follow-up action), the reciprocal list of other tools' rizzes that react to or mention each tool, and each tool's verified pairings with direction and gain from `rizzstructions`' shipped verified-pairings list (`SRQ-RIZ-081`, `SRQ-RIZ-082`) |
 
-From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`). Studio supports `#session=<id>` deep links into `Live Context Mix` and reads sibling cockpit `uiUrl`s from `~/.config/cmoniq/cmoniq-tools.json`.
+From a built clone, `scripts/install_systemd_unit.sh [--config <dir>] [--host 127.0.0.1] [--port 4174] [--view-only] [--no-start] [--print-unit] [--remove]` installs and enables a `Restart=always` loopback `rizzstructions-ui.service` user unit serving `rizzstructions ui --no-open` (probeable at `GET /healthz`). The script records the unit as `tools.rizzstructions.uiServiceOwner` in `~/.config/cmoniq/cmoniq-tools.json`; `--remove` stops and deletes the unit. Studio supports `#session=<id>` deep links into `Live Context Mix` and reads sibling cockpit `uiUrl`s from `~/.config/cmoniq/cmoniq-tools.json`.
 
 ---
 
@@ -126,7 +126,9 @@ Triggered prompts stay dormant until their `trigger` matches (carrying a `follow
 
 ### Skills that wait for their situation
 
-A domain or a project handbook brings its skills along, or it only lists them. The `situation` of a skill decides which:
+A domain or a project handbook brings its skills along, or it only lists them. The `situation` of a skill decides which.
+
+**Example:**
 
 ```json
 "skills": {
@@ -147,7 +149,9 @@ A domain or a project handbook brings its skills along, or it only lists them. T
 
 ### Reminders that wait for their situation
 
-A reminder of the general layer or of a rizzplay can wait in the same way:
+A reminder of the general layer or of a rizzplay can wait in the same way.
+
+**Example:**
 
 ```json
 "general": {
@@ -192,6 +196,8 @@ While a session has a focus, its tool calls select the usage manuals (`SRQ-RIZ-0
 | `hosts` | names one of these hosts as an address, in a command or in another argument (`https://host/page`, `user@host:file`, `docker exec host`) |
 | `paths` | changes a file whose path contains one of these |
 
+**Example:** the usage manual of `cloudflare`
+
 ```json
 "cloudflare": {
   "scopes": {
@@ -223,6 +229,8 @@ Every hint is a list of names, also for a single one (`"hosts": ["personal-herme
 ## Live State Service API (`POST /state`)
 
 `rizzstructions serve` binds exclusively to loopback (`127.0.0.1`) and announces `{ "url", "pid" }` in `$XDG_STATE_HOME/rizzstructions/service.json` (fallback `~/.local/state/rizzstructions/service.json`, overridable via `$RIZZSTRUCTIONS_SERVICE_URL`). Sibling tools publish structured state fail-open and never embed IDE-specific prompt glue:
+
+An IDE hook that finds no running service starts one. `tools.rizzstructions.serviceOwner` in `~/.config/cmoniq/cmoniq-tools.json` names who does it: `{ "kind": "tool" }` (recorded by `rizzstructions init`, also when absent) lets the hook start `rizzstructions serve`; `{ "kind": "systemd-user", "unit": "<name>.service" }` lets it ask your systemd user unit. The unit must run `rizzstructions serve`; a unit for `rizzstructions ui` runs only the page and belongs in `uiServiceOwner`.
 
 | Route | Purpose |
 | :--- | :--- |

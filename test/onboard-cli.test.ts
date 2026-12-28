@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { compileTargetInstructions, RizzstructionsEngine } from "../src/index.js"
+import { MOMENT_EVENTS } from "../src/service/moments.js"
 import { sessionSkillScopes } from "../src/skills/session.js"
-import type { TargetRegistry } from "../src/targets/types.js"
+import type { TargetRegistry, TargetSpec } from "../src/targets/types.js"
+import { validateInstructions } from "../src/targets/validate-instructions.js"
 import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 function run(args: readonly string[], options: { readonly cwd?: string; readonly stdin?: string } = {}): Promise<CliRunResult> {
@@ -75,6 +77,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(textRes.stdout.includes("never"))
     assert.ok(textRes.stdout.includes("Architecture Gotchas"))
     assert.ok(textRes.stdout.includes("Single-Test Loop"))
+    assert.ok(textRes.stdout.includes("Run every command once in this workspace before you write it down."))
     assert.ok(textRes.stdout.includes("tool.after"))
     assert.ok(textRes.stdout.includes("tool.before"))
     assert.ok(textRes.stdout.includes('"when"'))
@@ -252,6 +255,7 @@ test("onboard works on a plain non-git folder, empty directory boundary, and def
     assert.equal(report.git.isRepoRoot, false)
     assert.equal(report.git.isNestedProject, false)
     assert.ok(report.suggestedMatch.paths.includes(emptyPlain))
+
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -426,7 +430,7 @@ test("onboard reads the contribution guide in docs/ and prints its binding rules
           "If you are not a maintainer, your PRs MUST use the PR template, and they MUST reference a pre-existing issue.",
           "Do not rebase a PR while it's being reviewed.",
         ],
-        omittedRules: 0,
+        omittedRules: 0, instructions: [],
       },
     ])
     const handbook = report.templates.rulesMarkdown
@@ -454,8 +458,8 @@ test("onboard finds guides in the root, .github/ and the repository above a nest
     writeFileSync(join(nested, "CONTRIBUTING"), "Never edit generated files.\n", "utf8")
 
     assert.deepEqual((await onboardJson(repo, work)).signals.contributionGuides, [
-      { path: "contributing.rst", bindingRules: ["Commits must be signed."], omittedRules: 0 },
-      { path: ".github/CONTRIBUTING.md", bindingRules: [], omittedRules: 0 },
+      { path: "contributing.rst", bindingRules: ["Commits must be signed."], omittedRules: 0, instructions: [] },
+      { path: ".github/CONTRIBUTING.md", bindingRules: [], omittedRules: 0, instructions: [] },
     ])
     assert.deepEqual(
       (await onboardJson(nested, work)).signals.contributionGuides.map((guide) => guide.path),
@@ -518,6 +522,8 @@ test("onboard filters non-binding conversational negations from CONTRIBUTING.md 
   try {
     const repo = join(work, "noisy-contrib")
     mkdirSync(repo, { recursive: true })
+    // The guidance about builds and tests stands in the guide only where the scan finds source code.
+    writeFileSync(join(repo, "main.py"), "", "utf8")
     writeFileSync(
       join(repo, "CONTRIBUTING.md"),
       [
@@ -545,6 +551,199 @@ test("onboard filters non-binding conversational negations from CONTRIBUTING.md 
     assert.match(guideText, /read the actual contents/i)
     assert.match(guideText, /Code Idioms/i)
     assert.doesNotMatch(guideText, /\bmangle\.json\b/, "onboard guide must not leak repo-specific example filenames")
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("onboard lists imperative instructions, hook and CI commands and release steps, and proposes instructions at their place", async () => {
+  const work = makeTempDir("rizz-onboard-procedures-")
+  try {
+    const repo = join(work, "parcel")
+    const cfg = join(work, "playbook")
+    for (const dir of [join(repo, "docs"), join(repo, ".husky"), join(repo, ".github/workflows"), join(repo, "migrations"), cfg]) {
+      mkdirSync(dir, { recursive: true })
+    }
+    writeFileSync(
+      join(repo, "CONTRIBUTING.md"),
+      [
+        "# Contributing",
+        "Open source lives from people like you.",
+        "",
+        "1. Run `npm test` and `npm run lint` before every commit.",
+        "2. Commit messages follow Conventional Commits.",
+        "3. Never push to `main`.",
+        "4. Every migration in `migrations/` needs a rollback file next to it.",
+        "",
+        "Install the dependencies:",
+        "",
+        "```sh",
+        "npm ci",
+        "```",
+        "",
+      ].join("\n"),
+    )
+    writeFileSync(join(repo, "docs/release.md"), "# Release\n1. Make sure\n   `main` is green.\n2. Run `npm run build && npm publish`.\n3. Tell the team.\n")
+    writeFileSync(join(repo, ".husky/pre-commit"), "#!/bin/sh\nset -e\nnpm run lint && npm test\n")
+    writeFileSync(
+      join(repo, ".github/workflows/ci.yml"),
+      "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - name: checks\n        run: |\n          npm run lint\n          npm test\n      - run: \"npm run build\"\n",
+    )
+    const before = snapshotTree(work)
+    const result = await run(["onboard", repo, "--config", cfg, "--json"])
+    assert.equal(result.status, 0, result.stderr)
+    const report = JSON.parse(result.stdout)
+    const { contributionGuides, procedures } = report.signals
+    assert.deepEqual(contributionGuides[0].bindingRules, ["Never push to `main`."])
+    assert.deepEqual(contributionGuides[0].instructions, [
+      "Run `npm test` and `npm run lint` before every commit.",
+      "Commit messages follow Conventional Commits.",
+      "Every migration in `migrations/` needs a rollback file next to it.",
+      "Install the dependencies: `npm ci`",
+    ])
+    assert.deepEqual(procedures.commitHooks, [{ path: ".husky/pre-commit", commands: ["npm run lint && npm test"] }])
+    assert.deepEqual(procedures.ciWorkflows, [
+      { path: ".github/workflows/ci.yml", commands: ["npm ci", "npm run lint", "npm test", "npm run build"] },
+    ])
+    assert.deepEqual(procedures.releasePages, [
+      { path: "docs/release.md", steps: ["Make sure `main` is green.", "Run `npm run build && npm publish`.", "Tell the team."] },
+    ])
+
+    const proposals = new Map<string, any>(report.proposedInstructions.map((p: any) => [p.instruction.id, p.instruction]))
+    const commit = proposals.get("parcel-at-git-commit")
+    assert.match("git commit -m x", new RegExp(commit.trigger.when.commandMatches))
+    assert.doesNotMatch("git commit-tree x", new RegExp(commit.trigger.when.commandMatches))
+    assert.match(commit.forms.full, /Conventional Commits/)
+    assert.match(commit.forms.full, /npm run lint/)
+    assert.deepEqual(proposals.get("parcel-at-migrations").trigger.when.pathContains, ["migrations/"])
+    assert.match(proposals.get("parcel-at-npm-publish").forms.full, /1\. Make sure `main` is green\.\n2\. [^\n]+\n3\. Tell the team\./)
+    assert.equal(proposals.has("parcel-at-npm-ci"), true, "the rule tells more than the command")
+    assert.equal(proposals.has("parcel-at-npm-run-build"), false, "a step before the release command is no release command")
+
+    const guide = (await run(["onboard", repo, "--config", cfg])).stdout
+    assert.match(guide, /ask the developer first/)
+    assert.deepEqual(snapshotTree(work), before)
+
+    const { conditionalInstructions: _generic, skills: _skills, ...target } = report.templates.targetDocument
+    writeFileSync(join(cfg, "targets.json"), JSON.stringify({ version: 1, targets: {} }))
+    mkdirSync(join(cfg, "targets", "parcel"), { recursive: true })
+    writeFileSync(join(cfg, "targets", "parcel", "AGENTS.md"), report.templates.rulesMarkdown)
+    const approved = JSON.stringify({ ...target, conditionalInstructions: [...proposals.values()] })
+    const written = await run(["targets", "set", "parcel", "--config", cfg, "--stdin"], { stdin: approved })
+    assert.equal(written.status, 0, written.stderr)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+/** The words that make sense only in a directory with source code. */
+const CODE_WORDS =
+  /src\/|lib\/|dist\/|packages\/|\b(?:source|code|codegen|compiled|mangling|lint\w*|build|rebuild|typecheck|monorepo|manifests?|packages?|addons?|architecture|repository|tests?|single-file)\b/i
+
+/** The lines of a guide that speak about source code; the line that says that none was found does not count. */
+function codeLines(guide: string): string[] {
+  return guide.split("\n").filter((line) => !line.startsWith("- **Source code:** none found") && CODE_WORDS.test(line))
+}
+
+test("onboard speaks about source code, tests and builds only where the scan finds source code", async () => {
+  const work = makeTempDir("rizz-onboard-fit-")
+  try {
+    const files: Record<string, readonly string[]> = {
+      "nothing-here": [],
+      "my-notes": ["2026/monday.md", "ideas.txt"],
+      "setup-steps": ["linux/desktop/install.sh"],
+      "many-parts": ["parts/one/tool.py", "parts/two/main.go"],
+    }
+    for (const [name, paths] of Object.entries(files)) {
+      mkdirSync(join(work, name))
+      for (const path of paths) {
+        mkdirSync(join(work, name, path, ".."), { recursive: true })
+        writeFileSync(join(work, name, path), "", "utf8")
+      }
+    }
+    // A dependency and a hidden folder hold the code of others: they make no source code.
+    for (const path of ["my-notes/node_modules/dep/index.js", "my-notes/.obsidian/plugin.js"]) {
+      mkdirSync(join(work, path, ".."), { recursive: true })
+      writeFileSync(join(work, path), "", "utf8")
+    }
+
+    for (const name of ["nothing-here", "my-notes"]) {
+      const guide = await run(["onboard", join(work, name), "--config", join(work, "cfg")])
+      assert.equal(guide.status, 0, guide.stderr)
+      const lines = codeLines(guide.stdout).filter((line) => !line.includes("targets test") && !line.includes("rizzstructions validate"))
+      assert.deepEqual(lines, [], `the guide of ${name} speaks about code`)
+      assert.match(guide.stdout, /^- \*\*Source code:\*\* none found \(searched 3 levels down/m)
+      assert.ok(guide.stdout.includes("Run every command once in this workspace before you write it down."))
+    }
+
+    const languages: Record<string, readonly string[]> = { "setup-steps": ["shell"], "many-parts": ["go", "python"] }
+    for (const [name, expected] of Object.entries(languages)) {
+      const report = await run(["onboard", join(work, name), "--config", join(work, "cfg"), "--json"])
+      assert.deepEqual((JSON.parse(report.stdout) as { signals: { languages: string[] } }).signals.languages.sort(), expected)
+      const guide = await run(["onboard", join(work, name), "--config", join(work, "cfg")])
+      assert.ok(guide.stdout.includes("## Architecture Gotchas"), `the guide of ${name} misses the lines about code`)
+      assert.ok(guide.stdout.includes("**Single-Test Loop**"), `the guide of ${name} misses the lines about tests`)
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("the commands of the guide set up a valid handbook in an empty directory", async () => {
+  const work = makeTempDir("rizz-onboard-empty-")
+  try {
+    const empty = join(work, "nothing-yet")
+    const cfg = join(work, "cfg")
+    mkdirSync(empty)
+    mkdirSync(cfg)
+    writeFileSync(join(cfg, "targets.json"), "{}\n", "utf8")
+    const res = await run(["onboard", empty, "--config", cfg, "--json"])
+    assert.equal(res.status, 0, res.stderr)
+    const report = JSON.parse(res.stdout) as {
+      projectId: string
+      templates: { rulesRelPath: string; rulesMarkdown: string; skillId: string; skillDocument: unknown; targetDocument: unknown }
+      commands: { targetsTest: string }
+    }
+    mkdirSync(join(cfg, "targets", report.projectId), { recursive: true })
+    writeFileSync(join(cfg, report.templates.rulesRelPath), report.templates.rulesMarkdown, "utf8")
+    for (const [args, document] of [
+      [["skill", "set", report.templates.skillId], report.templates.skillDocument],
+      [["targets", "set", report.projectId], report.templates.targetDocument],
+    ] as const) {
+      const written = await run([...args, "--stdin", "--config", cfg], { stdin: JSON.stringify(document) })
+      assert.equal(written.status, 0, written.stderr)
+    }
+
+    const validated = await run(["validate", "--config", cfg, "--project-dir", empty, "--json"])
+    assert.equal(validated.status, 0, validated.stdout + validated.stderr)
+
+    // The guide has no file to name here: its command tests the directory itself, and that selects the handbook.
+    assert.ok(report.commands.targetsTest.includes(`--path '${empty}'`), report.commands.targetsTest)
+    const routed = await run(["targets", "test", "--path", empty, "--config", cfg, "--json"])
+    const { develop } = JSON.parse(routed.stdout) as { develop: string[] }
+    assert.ok(develop.some((entry) => entry.startsWith(`${report.projectId} `)), JSON.stringify(develop))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("the guide offers only moments that a session raises, and validate refuses the two that none raises", async () => {
+  const work = makeTempDir("rizz-onboard-moments-")
+  try {
+    const raised = new Set(Object.values(MOMENT_EVENTS).flatMap((moment) => moment.canonical))
+    const guide = await run(["onboard", work, "--config", join(work, "cfg")])
+    const offered = /`on` must be one \(or an array\) of (.+?) \(never/.exec(guide.stdout)?.[1] ?? ""
+    const names = [...offered.matchAll(/"([^"]+)"/g)].map((match) => match[1]!)
+    assert.ok(names.length > 0, "the guide names no moment")
+    assert.deepEqual(names.filter((name) => !raised.has(name)), [])
+
+    const instruction = (on: string): TargetSpec["conditionalInstructions"] => [
+      { id: "at-the-end", label: "At the end", on, trigger: { when: {}, followUpAction: "Run the check." }, forms: { full: "Run the check.", brief: "Run the check.", nudge: "Check." } },
+    ]
+    for (const on of ["turn.ended", "idle"]) {
+      assert.match(validateInstructions(instruction(on), "demo") ?? "", new RegExp(`uses unknown event "${on}"\\. Valid events: `))
+    }
+    assert.equal(validateInstructions(instruction("tool.after"), "demo"), undefined)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

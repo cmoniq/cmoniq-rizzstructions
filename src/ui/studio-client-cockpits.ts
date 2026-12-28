@@ -27,7 +27,11 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
     try {
       const parsed = new URL(String(rawUrl || "").trim());
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-      return parsed.href.replace(/\\/+$/, "") + "/";
+      if (typeof isEmbeddedPane === "function" && isEmbeddedPane() && !parsed.searchParams.has("embed")) {
+        parsed.searchParams.set("embed", "pane");
+      }
+      if (parsed.pathname === "") parsed.pathname = "/";
+      return parsed.toString();
     } catch {
       return null;
     }

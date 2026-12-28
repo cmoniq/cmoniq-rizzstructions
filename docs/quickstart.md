@@ -8,7 +8,7 @@
 
 # rizzstructions Quickstart
 
-Deliver only the instructions, project handbooks, craft domains, and skills that match your coding agent's current work — paced across `full`, `brief`, and `nudge` forms without bloating every turn.
+Deliver only the instructions, project handbooks, craft domains, and skills that match your coding agent's current work: in `full` the first time, then as a `brief` or a `nudge`.
 
 ## Why rizzstructions
 

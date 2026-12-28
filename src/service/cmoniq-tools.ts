@@ -17,7 +17,9 @@ import {
   readCmoniqToolEntry as sharedReadCmoniqToolEntry,
   readCmoniqToolsRegistry as sharedReadCmoniqToolsRegistry,
   removeCmoniqToolEntry as sharedRemoveCmoniqToolEntry,
+  supervisorCommand,
   upsertCmoniqToolEntry as sharedUpsertCmoniqToolEntry,
+  type CmoniqServiceVerb,
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
@@ -66,6 +68,20 @@ export function readCmoniqToolEntry(
     // not make a standalone install inherit the workflow prompts of another tool.
     return undefined
   }
+}
+
+/**
+ * The command that asks the supervisor of the service of a tool to act on it (SRQ-RZL-015).
+ *
+ * Nothing when the tool owns its service, or when the registry cannot be read: a broken file must
+ * not keep the service of a session from starting.
+ */
+export function readSupervisorCommand(
+  toolName: string,
+  verb: CmoniqServiceVerb,
+  env: NodeJS.ProcessEnv = process.env,
+): readonly string[] | undefined {
+  return supervisorCommand(readCmoniqToolEntry(toolName, env)?.serviceOwner ?? { kind: "tool" }, verb)
 }
 
 /** Whether a named tool is registered and enabled in `cmoniq-tools.json`. */

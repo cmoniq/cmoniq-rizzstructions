@@ -84,6 +84,7 @@ function bindTabs() {
         window.STUDIO_SESSIONS.close();
       }
       activeTab = tab.key;
+      if (typeof detailFocusMode !== "undefined") detailFocusMode = false;
       render();
     });
   }

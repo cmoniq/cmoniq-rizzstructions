@@ -15,8 +15,6 @@ export type BuiltInInstructionEvent =
   | "compaction.before"
   | "tool.before"
   | "tool.after"
-  | "turn.ended"
-  | "idle"
   | "session.deleted"
 
 /** An event of the engine: one of the built-in ones or one a host adds. */

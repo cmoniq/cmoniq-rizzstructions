@@ -46,7 +46,29 @@ function renderList(pairings) {
   )
 }
 
-const pairings = readPairings(values.brands)
+/** The pairs that only a shared gain of a brand file covers, each with the first gain that names it. */
+function readSharedPairings(brandsDir, known) {
+  const sharedGains = readdirSync(brandsDir)
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .flatMap((name) => JSON.parse(readFileSync(join(brandsDir, name), "utf8")).sharedGains ?? [])
+  const pairs = new Set(known.map(({ from, to }) => `${from} ${to}`))
+  const shared = []
+  for (const { providers, tools, gain } of sharedGains) {
+    for (const from of tools) {
+      for (const to of providers) {
+        if (from === to || pairs.has(`${from} ${to}`)) continue
+        pairs.add(`${from} ${to}`)
+        shared.push({ from, to, gain })
+      }
+    }
+  }
+  return shared
+}
+
+const byNames = (a, b) => (`${a.from} ${a.to}` < `${b.from} ${b.to}` ? -1 : 1)
+const own = readPairings(values.brands)
+const pairings = [...own, ...readSharedPairings(values.brands, own)].sort(byNames)
 const list = renderList(pairings)
 if (!values.check) {
   writeFileSync(values.out, list)

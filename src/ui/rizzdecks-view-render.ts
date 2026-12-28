@@ -161,10 +161,10 @@ function renderDeckPreviewTab(item) {
   let chosenSkillId = RIZZDECKS.previewSkillId;
   if (skills.length && !skills.some((s) => s.skillId === chosenSkillId)) chosenSkillId = skills[0].skillId;
 
-  let bodyHtml = '<p class="lc-small-print">Compiling live preview via rizzler…</p>';
-  if (prev && !prev.ok) {
+  let bodyHtml = renderLoadingHtml("Compiling live preview via rizzler…", false);
+  if (prev && !prev.loading && !prev.ok) {
     bodyHtml = '<div class="lc-explain-box bad" role="alert"><p><span class="lc-explain-label">Validation failed</span>' + esc(prev.error || "Unknown error") + "</p></div>";
-  } else if (prev && prev.ok) {
+  } else if (prev && !prev.loading && prev.ok) {
     const outText = mode === "rizzplay"
       ? JSON.stringify(prev.rizzplay, null, 2)
       : ((skills.find((s) => s.skillId === chosenSkillId) || skills[0])?.content || "(no active skills compiled)");
@@ -200,6 +200,12 @@ function renderRizzdecksWorkbench() {
   if (!visible.length) {
     return '<div class="lc-empty-state"><h3>No rizzdecks found</h3><p>No tool or shared rizzdecks were discovered in this workspace.</p></div>';
   }
+  if (RIZZDECKS.pendingDeepLink) {
+    const wanted = RIZZDECKS.pendingDeepLink;
+    const hit = all.find((i) => i.id === wanted || i.tool === wanted);
+    if (hit) RIZZDECKS.selectedId = hit.id;
+    RIZZDECKS.pendingDeepLink = null;
+  }
   const selected = visible.find((i) => i.id === RIZZDECKS.selectedId) || visible[0];
   RIZZDECKS.selectedId = selected.id;
   const innerTab = RIZZDECKS.innerTab || "slices";
@@ -208,11 +214,13 @@ function renderRizzdecksWorkbench() {
 
   const statusTag = !selected.deck
     ? '<span class="lc-telemetry-tag st-quiet"><span class="lc-telemetry-led"></span>read-only</span>'
-    : (prev && !prev.ok)
-      ? '<span class="lc-telemetry-tag st-drifted"><span class="lc-telemetry-led"></span>validation error</span>'
-      : isDirty
-        ? '<span class="lc-telemetry-tag st-stale"><span class="lc-telemetry-led"></span>unsaved edits</span>'
-        : '<span class="lc-telemetry-tag st-aligned"><span class="lc-telemetry-led"></span>compiled clean</span>';
+    : (prev && prev.loading)
+      ? '<span class="lc-telemetry-tag st-unimplemented"><span class="lc-telemetry-led"></span>compiling…</span>'
+      : (prev && !prev.ok)
+        ? '<span class="lc-telemetry-tag st-drifted"><span class="lc-telemetry-led"></span>validation error</span>'
+        : isDirty
+          ? '<span class="lc-telemetry-tag st-stale"><span class="lc-telemetry-led"></span>unsaved edits</span>'
+          : '<span class="lc-telemetry-tag st-aligned"><span class="lc-telemetry-led"></span>compiled clean</span>';
 
   const masterListHtml =
     (filter !== "shared" && toolItems.length
@@ -248,14 +256,14 @@ function renderRizzdecksWorkbench() {
     + '<button type="button" class="lc-seg-btn rd-scope-btn" data-scope="tool" aria-pressed="' + (filter === "tool" ? "true" : "false") + '">Tools (' + toolItems.length + ")</button>"
     + '<button type="button" class="lc-seg-btn rd-scope-btn" data-scope="shared" aria-pressed="' + (filter === "shared" ? "true" : "false") + '">Shared (' + sharedItems.length + ")</button>"
     + "</div>"
-    + '<span class="lc-small-print">Select a tool or shared rizzdeck to edit slices, triggers, conditions, and pairings — then click Save &amp; Apply.</span>'
+    + '<span class="lc-small-print lc-pane-hide">Select a tool or shared rizzdeck to edit slices, triggers, conditions, and pairings — then click Save &amp; Apply.</span>'
     + "</div>"
-    + '<div class="rizzdecks-workbench">'
+    + '<div class="rizzdecks-workbench' + (typeof detailFocusMode !== "undefined" && detailFocusMode ? " is-detail-focus" : "") + '">'
     + '<aside class="lc-panel rizzdecks-master"><div class="lc-panel-head"><h2>Rizzdecks</h2><span class="lc-count">' + visible.length + '</span></div>'
     + '<div class="rizzdecks-list" role="listbox" aria-label="Rizzdecks">' + masterListHtml + "</div></aside>"
     + '<section class="lc-panel rizzdecks-detail">'
     + '<div class="lc-panel-head rizzdecks-deck-head">'
-    + '<div class="row"><h2>' + esc(selected.tool) + '</h2><span class="lc-kind-badge is-quiet">' + esc(selected.deck ? selected.kind + " deck" : "compiled only") + "</span>" + statusTag + "</div>"
+    + '<div class="row"><button type="button" class="lc-button lc-button-small master-back-btn" id="rdAllItemsBtn">All items</button><h2>' + esc(selected.tool) + '</h2><span class="lc-kind-badge is-quiet">' + esc(selected.deck ? selected.kind + " deck" : "compiled only") + "</span>" + statusTag + "</div>"
     + (selected.deck
       ? '<div class="card-actions">'
         + '<button type="button" class="lc-button lc-button-small" id="rdAddSkillBtn">+ Skill</button>'

@@ -4,9 +4,11 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Logger } from "@cmoniq/cmoniq-logging"
+import { TOOL_NAME } from "../lifecycle/tools-registration.js"
 import { getLogger } from "../logging/logger.js"
 import { traceHeaders } from "../logging/output.js"
 import { addressIsAlive, readServiceAddress, serviceStartLockPath } from "./address.js"
+import { readSupervisorCommand } from "./cmoniq-tools.js"
 import { callService } from "./http-call.js"
 import { resolveNodeInterpreter } from "./chain-report.js"
 import type { IdentificationOutcome } from "./identification.js"
@@ -164,9 +166,9 @@ export function resolveCurrentCliPath(moduleUrl: string = import.meta.url): stri
 /**
  * Whether a client may start the service of the machine when it is not there.
  *
- * The environment can forbid it (`RIZZSTRUCTIONS_SERVICE_AUTOSTART=0`): a machine that runs
- * the service under a supervisor of its own — a user unit — wants no second service, and a
- * test that asks the service wants no daemon behind it.
+ * The environment can forbid it (`RIZZSTRUCTIONS_SERVICE_AUTOSTART=0`): a test that asks the
+ * service wants no daemon behind it. A supervisor needs no such switch: the tools registry
+ * names it, and the start goes through it.
  */
 export function mayStartOnDemand(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.RIZZSTRUCTIONS_SERVICE_AUTOSTART?.trim() !== "0"
@@ -175,8 +177,9 @@ export function mayStartOnDemand(env: NodeJS.ProcessEnv = process.env): boolean 
 /**
  * Start the service of the machine, when it is not running.
  *
- * The service is a child of the client that starts it and outlives it: the machine has one
- * service for every program, and the next program finds it through the address file.
+ * The service owner of the tools registry starts it: the supervisor when the registry names one,
+ * else the client itself. A service the client starts is its child and outlives it: the machine
+ * has one service for every program, and the next program finds it through the address file.
  *
  * Only one client starts it: the lock file names the client that took the turn, and the others
  * wait for the address. A machine whose programs ask at the same moment would otherwise run a
@@ -191,26 +194,29 @@ export async function startServiceOnDemand(
   if (running) return running
   const lock = serviceStartLockPath(env)
   const owns = claimStartLock(lock)
-  let childExited = false
+  let startFailed = false
   if (owns) {
-    const interpreter = resolveNodeInterpreter(env, execPath)
-    if (!interpreter) {
+    const supervisor = readSupervisorCommand(TOOL_NAME, "start", env)
+    const interpreter = supervisor ? undefined : resolveNodeInterpreter(env, execPath)
+    const [command, ...args] = supervisor ?? (interpreter ? [interpreter, resolveCurrentCliPath(), "serve"] : [])
+    if (!command) {
       releaseStartLock(lock)
       return undefined
     }
     try {
       // Pin the detached daemon to tmpdir() so it never holds a session worktree's cwd open.
-      const child = spawn(interpreter, [resolveCurrentCliPath(), "serve"], {
+      const child = spawn(command, args, {
         cwd: tmpdir(),
         detached: true,
         stdio: "ignore",
         env: { ...env, ...inheritedEnv(logger) },
       })
       child.once("error", () => {
-        childExited = true
+        startFailed = true
       })
-      child.once("exit", () => {
-        childExited = true
+      // A supervisor command ends as soon as the service runs; the service itself never should.
+      child.once("exit", (code) => {
+        if (!supervisor || code !== 0) startFailed = true
       })
       child.unref()
     } catch {
@@ -226,7 +232,7 @@ export async function startServiceOnDemand(
       if (owns) releaseStartLock(lock)
       return url
     }
-    if (owns && childExited) {
+    if (owns && startFailed) {
       releaseStartLock(lock)
       return undefined
     }

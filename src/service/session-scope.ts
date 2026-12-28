@@ -1,3 +1,4 @@
+import { writeSessionTargets } from "@cmoniq/cmoniq-ide-adapter"
 import { readTargetRegistry } from "../targets/registry.js"
 import type { TargetIdentificationResult } from "../targets/types.js"
 import { contractSummaryOf, type IdentificationOutcome } from "./identification.js"
@@ -57,14 +58,31 @@ export async function identifyWithinTheMoment(
  * The program that publishes its own scope overwrites it — the program decides, and the
  * service speaks for it.
  */
+/** Persist non-empty active project handbooks for cross-IDE focus preservation. */
+export function persistActiveSessionTargets(
+  session: string,
+  handbooks: readonly string[] | undefined,
+  env?: NodeJS.ProcessEnv,
+): void {
+  if (!handbooks || handbooks.length === 0) return
+  try {
+    writeSessionTargets(session, handbooks, env)
+  } catch {
+    // Best-effort state persistence must never fail event delivery.
+  }
+}
+
 export function publishIdentifiedScope(
   engine: { setState(key: string, namespace: string, value: unknown): void } | undefined,
   key: string,
   request: ServiceEventRequest,
   identification: TargetIdentificationResult,
   configDir: string,
+  env?: NodeJS.ProcessEnv,
 ): void {
   if (!engine) return
   const registry = readTargetRegistry(request.configDir ?? configDir)
-  engine.setState(key, "target", identifiedSnapshot(registry, request, identification))
+  const snapshot = identifiedSnapshot(registry, request, identification)
+  engine.setState(key, "target", snapshot)
+  persistActiveSessionTargets(request.session, snapshot.handbooks, env)
 }

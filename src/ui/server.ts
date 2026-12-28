@@ -176,10 +176,12 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
       // The view-only studio shows the editing tabs as plain text, and the server renders
       // that text: the page of this mode holds no control at all.
+      const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams
+      const embedPane = query.get("embed") === "pane"
       const registry = viewOnly ? readTargetRegistry(options.configDir) ?? {} : undefined
       const skills = viewOnly ? listStudioSkills(options.configDir, registry ?? {}) : undefined
       const cockpits = readSiblingCockpits(env)
-      res.end(renderStudioHtml(csrfNonce, targetsPath, { viewOnly, registry, skills, cockpits }))
+      res.end(renderStudioHtml(csrfNonce, targetsPath, { viewOnly, registry, skills, cockpits, embedPane }))
       return
     }
 

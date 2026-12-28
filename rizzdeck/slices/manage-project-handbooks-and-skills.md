@@ -1,6 +1,7 @@
 ```bash
 # Inspect any project directory read-only (git root, nested monorepo subdir, or plain folder)
 # and print exact playbook authoring and verification commands
+# (also lists hook, CI and release procedures and proposes conditional instructions)
 rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
 
 # Upsert or remove a project handbook

@@ -19,8 +19,6 @@ const VALID_INSTRUCTION_EVENTS = new Set([
   "compaction.before",
   "tool.before",
   "tool.after",
-  "turn.ended",
-  "idle",
   "session.deleted",
 ])
 
@@ -115,7 +113,7 @@ export function validateInstructions(
     const eventError = validateInstructionEvents(instruction.on, ownerLabel)
     if (eventError) return eventError
     if (instruction.priority !== undefined && !VALID_PRIORITIES.has(instruction.priority)) {
-      return `Invalid priority "${instruction.priority}" on conditional instruction "${ownerLabel}".`
+      return `Invalid priority "${instruction.priority}" on conditional instruction "${ownerLabel}". Valid priorities: ${[...VALID_PRIORITIES].join(", ")}.`
     }
     if (instruction.trigger !== undefined) {
       const triggerError = validateInstructionTrigger(instruction.trigger, ownerLabel)

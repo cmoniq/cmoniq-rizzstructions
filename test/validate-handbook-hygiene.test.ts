@@ -44,8 +44,9 @@ test("validate --project-dir catches missing/unprefixed repo paths and allows re
         "# sample-mono",
         "- Real source: `packages/core/src/index.ts` and `package.json`.",
         "- Export subpath: `sample-mono/hooks` (declared in package.json exports).",
-        "- Build output ignored: `packages/core/lib/index.js` and `dist/bundle.js`.",
-        "- Hallucinated / unprefixed paths: `lib/internal.js`, `.ts/.tsx`, `packages/core/src/missing.ts`.",
+        "- Build output ignored: `packages/core/lib/index.js`, `crates/app/target/debug/app`, and `dist/bundle.js`.",
+        "- Extension pair prose ignored: `.ts/.tsx` and `.js/.mjs`.",
+        "- Hallucinated / unprefixed paths: `lib/internal.js`, `vitest.config.ts`, `packages/core/src/missing.ts`.",
       ].join("\n"),
       "utf8",
     )
@@ -73,7 +74,7 @@ test("validate --project-dir catches missing/unprefixed repo paths and allows re
     assert.equal(failJson.ok, false)
     assert.deepEqual(
       failJson.missingPaths.map((m) => m.path).sort(),
-      [".ts/.tsx", "lib/internal.js", "packages/core/src/missing.ts"],
+      ["lib/internal.js", "packages/core/src/missing.ts", "vitest.config.ts"],
     )
     assert.equal(failJson.postEditBloat.length, 0)
 
@@ -265,6 +266,72 @@ test("validate --project-dir inspects scopes.develop targets and missing-registr
     assert.equal(failJson.ok, false)
     assert.deepEqual(failJson.missingPaths.map((m) => m.path), ["packages/core/src/ghost.ts"])
     assert.ok(failJson.postEditBloat.some((b) => b.owner === "target:sample-mono:develop" && b.field === "rulesBrief"))
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("validate --project-dir enforces whole-repo bloat rules across Python, Rust, Go, Java, Make, and pnpm", async () => {
+  const work = makeTempDir("rizz-hygiene-polyglot-")
+  try {
+    const { repo, cfg } = seedProjectAndConfig(work)
+    writeFileSync(join(cfg, "targets", "sample-mono", "AGENTS.md"), "# polyglot\n- `packages/core/src/index.ts`\n", "utf8")
+
+    // Unscoped commands in prose (even followed by English words like "after edits") must be caught.
+    const polyglotBloat = [
+      "Run pytest after edits.",
+      "Run cargo test before finishing.",
+      "Run go test ./... now.",
+      "Run mvn test after editing.",
+      "Run gradle test before finishing.",
+      "Run pnpm test after editing.",
+      "Run make test after editing.",
+    ]
+    for (const phrase of polyglotBloat) {
+      const targetDoc = {
+        description: "Polyglot check",
+        colour: "info",
+        rules: "targets/sample-mono/AGENTS.md",
+        rulesBrief: phrase,
+        rulesNudge: "Verify cleanly.",
+        match: { paths: [repo] },
+      }
+      const setRes = await run(["targets", "set", "sample-mono", "--stdin", "--config", cfg], {
+        stdin: JSON.stringify(targetDoc),
+      })
+      assert.equal(setRes.status, 0, setRes.stderr)
+      const val = await run(["validate", "--config", cfg, "--project-dir", repo, "--json"])
+      assert.equal(val.status, 1, `expected bloat refusal for: ${phrase}`)
+    }
+
+    // Properly scoped commands across every ecosystem must pass cleanly.
+    const polyglotScoped = [
+      "Run pytest tests/test_core.py after edits.",
+      "Run pytest -k test_parse after edits.",
+      "Run cargo test -p core after edits.",
+      "Run go test ./internal/auth after edits.",
+      "Run go test ./... -run TestAuth after edits.",
+      "Run mvn test -Dtest=AuthTest after edits.",
+      "Run gradle test --tests AuthTest after edits.",
+      "Run pnpm test packages/core/index.test.ts after edits.",
+      "Run PKG=core make test after edits.",
+    ]
+    for (const phrase of polyglotScoped) {
+      const targetDoc = {
+        description: "Polyglot scoped check",
+        colour: "info",
+        rules: "targets/sample-mono/AGENTS.md",
+        rulesBrief: phrase,
+        rulesNudge: "Verify cleanly.",
+        match: { paths: [repo] },
+      }
+      const setRes = await run(["targets", "set", "sample-mono", "--stdin", "--config", cfg], {
+        stdin: JSON.stringify(targetDoc),
+      })
+      assert.equal(setRes.status, 0, setRes.stderr)
+      const val = await run(["validate", "--config", cfg, "--project-dir", repo, "--json"])
+      assert.equal(val.status, 0, `expected scoped command to pass: ${phrase} -> ${val.stdout}`)
+    }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

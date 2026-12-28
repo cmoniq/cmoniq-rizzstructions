@@ -99,7 +99,7 @@ export async function compileServiceRules(
     }
 
     add("request-contract", [
-      ...(requestsOn ? [createRequestReadingInstruction(), createResponseOpeningInstruction()] : []),
+      ...(requestsOn ? [createRequestReadingInstruction({ env }), createResponseOpeningInstruction()] : []),
       // The instruction of the requirements speaks only while reqcoon is registered and enabled
       // in cmoniq-tools.json and rattorney's reqcoonLookup toggle is not turned off (SRQ-REQ-081).
       ...(requestsOn && reqcoonLookupOn && isCmoniqToolEnabled("reqcoon", env)
