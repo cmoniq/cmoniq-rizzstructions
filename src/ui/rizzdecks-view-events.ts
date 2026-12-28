@@ -15,6 +15,13 @@ function slugifyId(text, fallback) {
   return s || fallback;
 }
 
+function nextUniqueId(prefix, existing) {
+  const taken = new Set(existing || []);
+  let n = taken.size + 1;
+  while (taken.has(prefix + "-" + n)) n += 1;
+  return prefix + "-" + n;
+}
+
 function bindRizzdeckTriggerInputs(row, trigger, deck) {
   row.querySelector(".rd-t-tools")?.addEventListener("input", (e) => {
     const v = csvToList(e.target.value);
@@ -72,8 +79,8 @@ function bindRizzdeckSkillEvents(deck) {
 
     card.querySelector(".rd-add-slice")?.addEventListener("click", () => {
       const sections = skill.sections || (skill.sections = []);
-      const num = sections.length + 1;
-      const slug = "slice-" + num;
+      const slug = nextUniqueId("slice", sections.map((s) => s.id));
+      const num = slug.slice("slice-".length);
       const file = "slices/" + slugifyId(skill.id, "skill") + "-" + slug + ".md";
       deck.files[file] = "Describe this rule clearly.\\n";
       sections.push({ id: slug, heading: "Section " + num, slices: [{ file }] });
@@ -108,8 +115,9 @@ function bindRizzdeckSkillEvents(deck) {
           [arr[pos.slIdx - 1], arr[pos.slIdx]] = [arr[pos.slIdx], arr[pos.slIdx - 1]];
           RIZZDECKS.selectedSliceBySkill[skill.id] = flatIdx - 1;
         } else if (pos.secIdx > 0) {
+          const prevLen = (secs[pos.secIdx - 1].slices || []).length;
           [secs[pos.secIdx - 1], secs[pos.secIdx]] = [secs[pos.secIdx], secs[pos.secIdx - 1]];
-          RIZZDECKS.selectedSliceBySkill[skill.id] = Math.max(0, flatIdx - 1);
+          RIZZDECKS.selectedSliceBySkill[skill.id] = Math.max(0, flatIdx - prevLen);
         }
         markRizzdeckDirty(deck);
         render();
@@ -123,8 +131,9 @@ function bindRizzdeckSkillEvents(deck) {
           [arr[pos.slIdx + 1], arr[pos.slIdx]] = [arr[pos.slIdx], arr[pos.slIdx + 1]];
           RIZZDECKS.selectedSliceBySkill[skill.id] = flatIdx + 1;
         } else if (pos.secIdx < secs.length - 1) {
+          const nextLen = (secs[pos.secIdx + 1].slices || []).length;
           [secs[pos.secIdx + 1], secs[pos.secIdx]] = [secs[pos.secIdx], secs[pos.secIdx + 1]];
-          RIZZDECKS.selectedSliceBySkill[skill.id] = flatIdx + 1;
+          RIZZDECKS.selectedSliceBySkill[skill.id] = flatIdx + nextLen;
         }
         markRizzdeckDirty(deck);
         render();
@@ -269,12 +278,12 @@ function bindRizzdecksEvents() {
   });
   document.getElementById("rdAddSkillBtn")?.addEventListener("click", () => {
     const skills = deck.document.skills || (deck.document.skills = []);
-    const id = slugifyId(deck.tool, "deck") + "-skill-" + (skills.length + 1);
+    const id = nextUniqueId(slugifyId(deck.tool, "deck") + "-skill", skills.map((s) => s.id));
     const file = "slices/" + id + ".md";
     deck.files[file] = "Describe the skill workflow clearly.\\n";
     skills.push({
       id,
-      title: "New Skill " + (skills.length + 1),
+      title: "New Skill " + id.split("-").pop(),
       description: { base: "Explain when to use this skill." },
       rizzplay: { always: false, priority: "normal", triggers: [], forms: { brief: "Brief guidance.", nudge: "Short nudge." } },
       sections: [{ id: "overview", heading: "Overview", slices: [{ file }] }],
@@ -286,12 +295,12 @@ function bindRizzdecksEvents() {
   });
   document.getElementById("rdAddReminderBtn")?.addEventListener("click", () => {
     const list = deck.document.reminders || (deck.document.reminders = []);
-    const id = "reminder-" + (list.length + 1);
+    const id = nextUniqueId("reminder", list.map((r) => r.id));
     const fullFile = "prompts/" + id + ".md";
     deck.files[fullFile] = "Full reminder instructions.\\n";
     list.push({
       id,
-      title: "New Reminder " + (list.length + 1),
+      title: "New Reminder " + id.split("-").pop(),
       priority: "normal",
       forms: { fullFile, brief: "Brief reminder.", nudge: "Short nudge." },
     });

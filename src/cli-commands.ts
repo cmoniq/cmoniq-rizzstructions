@@ -118,8 +118,8 @@ export const LEVELS: LevelNode = {
     {
       name: "validate",
       summary: "check the registry of a config dir",
-      usage: "[--config <dir>] [--file <path>] [--check-briefs] [--json]",
-      flags: ["--config", "--file", "--check-briefs", "--json"],
+      usage: "[--config <dir>] [--file <path>] [--project-dir <dir>] [--check-briefs] [--json]",
+      flags: ["--config", "--file", "--project-dir", "--check-briefs", "--json"],
       children: [],
     },
     {
@@ -367,7 +367,7 @@ export const VALUE_FLAGS: readonly string[] = [
   "--config", "--port", "--host", "--session", "--abilities", "--requests",
   "--tail", "--history", "--rizz", "--text", "--path", "--repo", "--event", "--tool",
   "--command", "--prompt", "--cwd", "--dir", "--packs", "--id", "--ide",
-  "--file", "--domain", "--target", "--brief", "--nudge", "--priority",
+  "--file", "--project-dir", "--domain", "--target", "--brief", "--nudge", "--priority",
   "--situation", "--trigger", "--surface", "--rating", "--category", "--summary",
   "--origin", "--event-code",
 ]

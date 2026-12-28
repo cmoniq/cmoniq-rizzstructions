@@ -300,6 +300,7 @@ export class ServiceSessions {
     this.wakeupState.syncForEvaluation(engine, key, {
       scope, focus, contract: contractState, recentPaths, changedPaths,
       path: facts.path, command: facts.command, prompt: facts.prompt, openRequests,
+      turn: engine.turnOf(key) + (effectiveRequest.moments.includes("prompt") ? 1 : 0),
     })
 
     for (const moment of effectiveRequest.moments) {

@@ -180,6 +180,21 @@ describe("deferred-wakeup deterministic evaluator (SRQ-RIZ-084)", () => {
     )
     assert.deepEqual(nextTurn?.shown.map((m) => m.task.id), ["task:3"])
     assert.equal(nextTurn?.overflowCount, 0)
+
+    // Same-turn budget (shownThisTurn) caps additional evaluations within the same turn.
+    const partialTurn = evaluateDeferredWakeups(
+      { snapshot: makeSnapshot(tasks), activeProjects: ["rattorney"], shownThisTurn: 1 },
+      JAN_02_MS,
+    )
+    assert.deepEqual(partialTurn?.shown.map((m) => m.task.id), ["task:1"])
+    assert.equal(partialTurn?.overflowCount, 2)
+    assert.equal(
+      evaluateDeferredWakeups(
+        { snapshot: makeSnapshot(tasks), activeProjects: ["rattorney"], shownThisTurn: MAX_DEFERRED_WAKEUPS_PER_TURN },
+        JAN_02_MS,
+      ),
+      undefined,
+    )
   })
 })
 
@@ -300,6 +315,19 @@ describe("rizzstructions service end-to-end deferred-wakeup delivery (SRQ-RIZ-08
       assert.doesNotMatch(wake1.text, /t-rat003/)
       assert.doesNotMatch(wake1.text, /t-snz001/)
       assert.match(wake1.text, /\+1 more due/)
+
+      // 2b. A speakable post-tool event in the SAME turn 1 must NOT bypass the per-turn cap of 2.
+      const sameTurnTool = (await post("/event", {
+        program: "antigravity",
+        session: "ses-rat",
+        moments: ["post-tool"],
+        overrides: { tool: "bash", command: "git status" },
+      })) as ServiceEventAnswer
+      assert.equal(
+        sameTurnTool.deliveries.some((d) => d.id === DEFERRED_WAKEUP_RULE_ID),
+        false,
+        "turn 1 already surfaced 2 tasks; overflow task must wait for turn 2",
+      )
 
       // 3. Turn 2 surfaces the 3rd overflow task once, without repeating t-rat001 or t-rat002.
       const turn2 = (await post("/event", {

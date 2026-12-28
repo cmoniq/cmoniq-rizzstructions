@@ -63,7 +63,7 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
   const { projectId, projectDir, signals, suggestedMatch, playbook } = info
   const rulesRelPath = `targets/${projectId}/AGENTS.md`
   const rulesAbsPath = join(playbook.configDir, rulesRelPath)
-  const primaryTestCmd = signals.testCommands[0] ?? "the project's focused test command"
+  const focusedTestPlaceholder = "the project's focused single-file or single-package test command"
   const triggerPath = signals.sourceDirs[0] ? `${signals.sourceDirs[0]}/` : suggestedMatch.paths[0] ?? projectDir
   const skillId = `${projectId}-workflow`
 
@@ -102,12 +102,12 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
       `# ${projectId} Workflow`,
       "",
       `1. Inspect relevant files under ${signals.sourceDirs.join(", ") || projectDir} before editing.`,
-      `2. Run focused verification (${primaryTestCmd}) after code edits.`,
+      `2. Run focused single-file or single-package verification (${focusedTestPlaceholder}) after code edits.`,
       "3. Report exact commands run and observed test results.",
       "",
     ].join("\n"),
-    brief: `Inspect ${projectId} boundaries first, keep edits minimal, and run ${primaryTestCmd} after edits.`,
-    nudge: `${projectId}: verify edits with ${primaryTestCmd}.`,
+    brief: `Inspect ${projectId} boundaries first, keep edits minimal, and run ${focusedTestPlaceholder} after edits.`,
+    nudge: `${projectId}: verify edits with ${focusedTestPlaceholder}.`,
     priority: "normal",
     triggers: [{ pathContains: [triggerPath] }],
   }
@@ -116,8 +116,8 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
     description: signals.description ?? `Project handbook for ${projectId} (${projectDir}).`,
     colour: "info",
     rules: rulesRelPath,
-    rulesBrief: `Follow ${projectId} architecture boundaries and verify every change with ${primaryTestCmd}.`,
-    rulesNudge: `${projectId}: run ${primaryTestCmd} before finishing.`,
+    rulesBrief: `Follow ${projectId} architecture boundaries and verify every change with ${focusedTestPlaceholder}.`,
+    rulesNudge: `${projectId}: run ${focusedTestPlaceholder} before finishing.`,
     match: {
       paths: [...suggestedMatch.paths],
       ...(suggestedMatch.repos.length > 0 ? { repos: [...suggestedMatch.repos] } : {}),
@@ -135,13 +135,13 @@ function buildTemplates(info: ProjectInspection): OnboardTemplates {
             tools: [...ONBOARD_WRITE_TOOLS],
             pathContains: [triggerPath],
           },
-          followUpAction: `Run focused verification (${primaryTestCmd}) and confirm it passes.`,
+          followUpAction: `Run ${focusedTestPlaceholder} and confirm it passes.`,
         },
         until: "turn-end",
         forms: {
-          full: `You edited code in ${projectId}. Run focused single-file or single-package verification (${primaryTestCmd}) and report observed results.`,
-          brief: `Run focused ${primaryTestCmd} after editing ${projectId} files.`,
-          nudge: `Verify ${projectId}: ${primaryTestCmd}.`,
+          full: `You edited code in ${projectId}. Run ${focusedTestPlaceholder} (never an unfiltered whole-repo test or build loop) and report observed results.`,
+          brief: `Run ${focusedTestPlaceholder} after editing ${projectId} files.`,
+          nudge: `Verify ${projectId}: ${focusedTestPlaceholder}.`,
         },
       },
     ],
@@ -178,7 +178,7 @@ export function buildOnboardReport(
   const commands: OnboardCommands = {
     skillSet: `rizzstructions skill set ${templates.skillId} --config ${cfgArg} --stdin <<'JSON'\n${JSON.stringify(templates.skillDocument, null, 2)}\nJSON`,
     targetSet: `rizzstructions targets set ${info.projectId} --config ${cfgArg} --stdin <<'JSON'\n${JSON.stringify(templates.targetDocument, null, 2)}\nJSON`,
-    validate: `rizzstructions validate --config ${cfgArg} --json`,
+    validate: `rizzstructions validate --config ${cfgArg} --project-dir ${shellQuote(info.projectDir)} --json`,
     targetsTest: `rizzstructions targets test --path ${shellQuote(probePath)} --config ${cfgArg} --json`,
   }
 
@@ -219,13 +219,13 @@ export function renderOnboardGuide(report: OnboardReport): string {
     "## 2. Authoring Rules",
     "- Do **not** modify any project source or test files while onboarding.",
     "- Follow the engineering rules of the project before anything else, and keep the ones that bind an agent in `rulesBrief` and `rulesNudge` too. Distill only concrete code, test, AI-policy, and PR rules from contribution guides — omit social/community triage prose and never keep remarks that discourage running local verification.",
-    "- Inspect the detected manifests, docs, config scripts, and core source/addon entry points before writing — **read the actual contents** of every config or cross-package file you describe rather than inferring schema or sync rules from filenames alone, and confirm every file path you cite exists in the workspace.",
+    "- Inspect the detected manifests, docs, config scripts, and core source/addon entry points before writing — **read the actual contents** of every config or cross-package file you describe rather than inferring schema or sync rules from filenames alone. Always cite full repository-root-relative paths that exist on disk (for example `packages/<pkg>/src/...`, never unprefixed `lib/...` or unbuilt `dist/` outputs, and never wrap bare extension pairs like `.ts/.tsx` in backticks as if they were file paths).",
     "- Capture **Architecture Gotchas** and **Code Idioms** — non-obvious invariants actually present in this repository (such as codegen, property-mangling or build-transform configs, generated artifacts, post-build file-list/export checks, runtime/package splits, shared extension-hook chaining patterns, intentional idioms/hacks in core source, compatibility version shims, and lint-vs-format tool boundaries — never mention absent example files) — plus whether tests execute against raw source or compiled output (`lib/`/`dist/`, requiring a build step before tests) and the verified **Single-Test Loop** (exact command to run one test file or filter, plus runtime requirements) in `AGENTS.md` and the project skill.",
     "- Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
     "- Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the repository).",
     "- Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, `\"compaction\"`, `\"turn.ended\"`, or `\"idle\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
     "- Give `tool.after` conditional instructions `priority: \"normal\"` and `until: \"turn-end\"`: the first match brings the full form, and a later one the nudge form, at most once per message (never `until: \"step-end\"` on broad edit triggers).",
-    "- Keep post-edit verification rules scoped to narrow single-file or single-package tests and single-file linters — never instruct agents to run whole-monorepo test suites, full `make lint`, or full site builds inside a single-task edit-verify loop.",
+    "- Keep post-edit verification rules (`tool.after` hooks, `rulesBrief`, `rulesNudge`, and skill short forms) strictly scoped to narrow single-file or single-package tests and single-file linters — **never** instruct agents to run unfiltered whole-monorepo commands (`npm test`, `yarn test`, `npm run build`, `yarn build`, `make test`, `make lint`, or full site builds) inside a post-edit hook or short form. `validate --project-dir` enforces both zero missing cited paths and zero whole-repo post-edit bloat.",
     "",
     "## 3. Exact Playbook Write Commands",
     "",

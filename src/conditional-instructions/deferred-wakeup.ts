@@ -55,6 +55,8 @@ export interface DeferredWakeupsSnapshot {
 export interface DeferredWakeupSessionState {
   readonly snapshot?: DeferredWakeupsSnapshot
   readonly nudgedTaskIds?: readonly string[]
+  /** Number of waiting tasks already surfaced during the current turn (enforces per-turn cap across events). */
+  readonly shownThisTurn?: number
   readonly activeProjects?: readonly string[]
   readonly paths?: readonly string[]
   readonly commands?: readonly string[]
@@ -100,6 +102,11 @@ export function evaluateDeferredWakeups(
   const snapshot = state?.snapshot
   if (!snapshot || !Array.isArray(snapshot.tasks) || snapshot.tasks.length === 0) return undefined
   if (!Number.isFinite(nowMs)) return undefined
+  const remainingTurnBudget = Math.max(
+    0,
+    MAX_DEFERRED_WAKEUPS_PER_TURN - Math.max(0, Math.floor(state.shownThisTurn ?? 0)),
+  )
+  if (remainingTurnBudget === 0) return undefined
   const today = new Date(nowMs).toISOString().slice(0, 10)
   const nudged = new Set(state.nudgedTaskIds ?? [])
   const signals = normalizeSignals(state)
@@ -131,8 +138,8 @@ export function evaluateDeferredWakeups(
 
   if (matched.length === 0) return undefined
   return {
-    shown: matched.slice(0, MAX_DEFERRED_WAKEUPS_PER_TURN),
-    overflowCount: Math.max(0, matched.length - MAX_DEFERRED_WAKEUPS_PER_TURN),
+    shown: matched.slice(0, remainingTurnBudget),
+    overflowCount: Math.max(0, matched.length - remainingTurnBudget),
   }
 }
 

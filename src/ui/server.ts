@@ -101,9 +101,10 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 /**
  * The requests that change something.
  *
- * Two of them do: the one that writes the registry the agent reads and the one that
- * writes the bodies of the skills. Everything else the studio answers is a computation -
- * it reads and it calculates, and the world stays as it was.
+ * Three of them do: the one that writes the registry the agent reads, the one that
+ * writes the bodies of the skills, and the one that writes edited rizzdecks. Everything
+ * else the studio answers is a computation - it reads and it calculates, and the world
+ * stays as it was.
  */
 const CHANGING_REQUESTS = new Set(["/api/save", "/api/skill-files", "/api/rizzdecks/save"])
 

@@ -30,6 +30,7 @@ export interface WakeupEvaluationInputs {
   readonly command?: string
   readonly prompt?: string
   readonly openRequests: readonly string[]
+  readonly turn?: number
   readonly nowMs?: number
 }
 
@@ -38,6 +39,8 @@ export class SessionWakeupState {
   private latestSnapshot: DeferredWakeupsSnapshot | undefined
   private readonly recentCommands = new Map<string, string[]>()
   private readonly pendingShownIds = new Map<string, readonly string[]>()
+  private readonly pendingTurns = new Map<string, number>()
+  private readonly shownInTurn = new Map<string, { turn: number; count: number }>()
 
   constructor(
     /** Per-session task IDs already surfaced as wake-up nudges (persisted by `SessionMemory`). */
@@ -73,9 +76,12 @@ export class SessionWakeupState {
       ...(inputs.path ? [inputs.path] : []),
     ])
     const nudgedSet = this.nudgedBySession.get(sessionKey)
+    const shownRecord = inputs.turn !== undefined ? this.shownInTurn.get(sessionKey) : undefined
+    const shownThisTurn = shownRecord && shownRecord.turn === inputs.turn ? shownRecord.count : 0
     const state: DeferredWakeupSessionState = {
       ...(this.latestSnapshot ? { snapshot: this.latestSnapshot } : {}),
       ...(nudgedSet && nudgedSet.size > 0 ? { nudgedTaskIds: [...nudgedSet] } : {}),
+      ...(shownThisTurn > 0 ? { shownThisTurn } : {}),
       activeProjects,
       paths,
       commands,
@@ -90,8 +96,11 @@ export class SessionWakeupState {
         sessionKey,
         match.shown.map((entry) => entry.task.id),
       )
+      if (inputs.turn !== undefined) this.pendingTurns.set(sessionKey, inputs.turn)
+      else this.pendingTurns.delete(sessionKey)
     } else {
       this.pendingShownIds.delete(sessionKey)
+      this.pendingTurns.delete(sessionKey)
     }
   }
 
@@ -101,7 +110,9 @@ export class SessionWakeupState {
       (entry) => entry.id === DEFERRED_WAKEUP_RULE_ID && entry.form !== "withdrawal",
     )
     const shownIds = this.pendingShownIds.get(sessionKey)
+    const pendingTurn = this.pendingTurns.get(sessionKey)
     this.pendingShownIds.delete(sessionKey)
+    this.pendingTurns.delete(sessionKey)
     if (!delivered || !shownIds || shownIds.length === 0) return
     let seen = this.nudgedBySession.get(sessionKey)
     if (!seen) {
@@ -109,12 +120,19 @@ export class SessionWakeupState {
       this.nudgedBySession.set(sessionKey, seen)
     }
     for (const id of shownIds) seen.add(id)
+    if (pendingTurn !== undefined) {
+      const prev = this.shownInTurn.get(sessionKey)
+      const prevCount = prev && prev.turn === pendingTurn ? prev.count : 0
+      this.shownInTurn.set(sessionKey, { turn: pendingTurn, count: prevCount + shownIds.length })
+    }
   }
 
   /** Forget per-session transient trackers when a session ends. */
   deleteSession(sessionKey: string): void {
     this.recentCommands.delete(sessionKey)
     this.pendingShownIds.delete(sessionKey)
+    this.pendingTurns.delete(sessionKey)
+    this.shownInTurn.delete(sessionKey)
   }
 
   private rememberCommand(sessionKey: string, command: string | undefined): readonly string[] {

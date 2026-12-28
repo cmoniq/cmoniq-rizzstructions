@@ -20,7 +20,7 @@ Just-in-time agent instructions, playbooks, and craft domains.
 - [Minimal consumer example](examples/minimal-consumer/README.md): Self-contained neutral workspace for cold-start verification.
 
 ## Agent CLI commands
-- `rizzstructions adherence [--rizz <id>] [--history <dir>] [--config <dir>] [--json]`: Deterministically evaluate delivery adherence across live and archived session histories using `followUpCheck` or work-condition `until` deactivation with zero LLM calls.
+- `rizzstructions adherence [--rizz <id>] [--since <YYYY-MM-DD>] [--history <dir>] [--config <dir>] [--json]`: Deterministically evaluate delivery adherence across live and archived session histories using `followUpCheck` or work-condition `until` deactivation with zero LLM calls.
 - `rizzstructions telemetry [status|preview|enable|mute|disable|reset-id] [--json]`: Inspect, preview, or toggle optional anonymous daily health pulse (off by default) and local check-ins.
 - `rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]`: Preview (`--dry-run` default) or send redacted voluntary product feedback.
 

@@ -321,3 +321,51 @@ test("renders Option A 2-pane tabbed workbench in editable mode and zero edit co
   assert.match(viewOnlyHtml, /craft-style/)
   assert.match(viewOnlyHtml, /Shared slice text\./)
 })
+
+test("Rizzdecks workbench avoids ID collisions after deletions and preserves selection on cross-section slice moves", () => {
+  const listeners = new Map<string, () => void>()
+  const btn = (key: string) => ({ addEventListener: (ev: string, fn: () => void) => { if (ev === "click") listeners.set(key, fn) } })
+  const row = (flatIdx: number) => ({
+    dataset: { rdSliceFlat: String(flatIdx) },
+    querySelector: (sel: string) => sel === ".rd-slice-up" ? btn(`up:${flatIdx}`) : sel === ".rd-slice-down" ? btn(`down:${flatIdx}`) : null,
+  })
+  const card = {
+    dataset: { rdSidx: "0", rdEntry: "skill:use-alpha" },
+    addEventListener: () => {},
+    querySelector: (sel: string) => (sel === ".rd-add-slice" ? btn("add-slice") : null),
+    querySelectorAll: (sel: string) => (sel === "[data-rd-slice-flat]" ? [0, 1, 2, 3, 4].map(row) : []),
+  }
+  const ctx = createContext({
+    VIEW_ONLY: false, activeTab: "rizzdecks", render: () => {}, markDirty: () => {},
+    esc: (v: unknown) => String(v ?? ""),
+    listToCsv: (arr: string[]) => (Array.isArray(arr) ? arr.join(", ") : ""),
+    csvToList: (s: string) => String(s || "").split(",").map((v) => v.trim()).filter(Boolean),
+    document: {
+      getElementById: (id: string) => id === "rdAddSkillBtn" ? btn("add-skill") : id === "rdAddReminderBtn" ? btn("add-reminder") : null,
+      querySelectorAll: (sel: string) => (sel === "details[data-rd-sidx]" ? [card] : []),
+    },
+  })
+  runInContext(RIZZDECKS_VIEW, ctx)
+  runInContext(
+    `RIZZDECKS.decks = [{ id: "tool:alpha", tool: "alpha", kind: "tool", document: { tool: "alpha",
+      skills: [{ id: "alpha-skill-2", title: "Alpha", sections: [
+        { id: "slice-2", heading: "Sec A", slices: [{ file: "a1.md" }, { file: "a2.md" }, { file: "a3.md" }] },
+        { id: "slice-3", heading: "Sec B", slices: [{ file: "b1.md" }, { file: "b2.md" }] },
+      ]}],
+      reminders: [{ id: "reminder-2", title: "Existing", forms: { fullFile: "prompts/reminder-2.md", brief: "b", nudge: "n" } }],
+    }, files: { "prompts/reminder-2.md": "KEEP ME" } }];
+    RIZZDECKS.selectedId = "tool:alpha"; RIZZDECKS.innerTab = "slices"; bindRizzdecksEvents();`,
+    ctx,
+  )
+  listeners.get("add-reminder")!()
+  assert.equal(runInContext(`RIZZDECKS.decks[0].files["prompts/reminder-2.md"]`, ctx), "KEEP ME")
+  assert.equal(runInContext(`RIZZDECKS.decks[0].document.reminders[1].id`, ctx), "reminder-3")
+  listeners.get("add-skill")!()
+  assert.equal(runInContext(`RIZZDECKS.decks[0].document.skills[1].id`, ctx), "alpha-skill-3")
+  listeners.get("up:3")!()
+  assert.equal(runInContext(`RIZZDECKS.selectedSliceBySkill["alpha-skill-2"]`, ctx), 0)
+  assert.equal(runInContext(`RIZZDECKS.decks[0].document.skills[0].sections[0].slices[0].file`, ctx), "b1.md")
+  listeners.get("down:1")!()
+  assert.equal(runInContext(`RIZZDECKS.selectedSliceBySkill["alpha-skill-2"]`, ctx), 4)
+  assert.equal(runInContext(`RIZZDECKS.decks[0].document.skills[0].sections[1].slices[1].file`, ctx), "b2.md")
+})
