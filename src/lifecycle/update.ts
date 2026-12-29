@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { isPlainObject } from "@cmoniq/cmoniq-config"
 import {
-  detectInstalledIdes,
+  detectEnabledIdes,
   IDE_PLUGIN_DESCRIPTIONS,
   resolveInterfaceModulePath,
   runRegistrationCommands,
@@ -114,7 +114,7 @@ interface IdeWiring {
 function refreshIdeWiring(env: NodeJS.ProcessEnv): IdeWiring {
   const interfacePath = resolveInterfaceModulePath()
   const wiring = { ides: [] as string[], written: [] as string[], registered: [] as string[], failures: [] as string[], leftToDo: [] as string[] }
-  for (const ide of detectInstalledIdes(env)) {
+  for (const ide of detectEnabledIdes(env, TOOL_NAME)) {
     const { listSlotFiles, listExtraCopies, registration, userSteps } = IDE_PLUGIN_DESCRIPTIONS[ide]
     const files = [...listSlotFiles(interfacePath, env), ...listExtraCopies(interfacePath, env)]
     if (!files.some((file) => existsSync(file.path))) continue

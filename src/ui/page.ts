@@ -68,28 +68,31 @@ ${STUDIO_STYLES}
 <body class="${viewOnly ? "view-only" : ""}">
 <header class="lc-top-bar">
   <div class="brand" title="Config: ${safePath}">
-    <h1 class="lc-bar-name">
-      <span class="lc-brand-lockup">
-        <img class="lc-brand-lockup-img is-dark" src="/lockup-dark.svg" alt="Rizzstructions" height="32" />
-        <img class="lc-brand-lockup-img is-light" src="/lockup-light.svg" alt="Rizzstructions" height="32" />
-      </span>
-      <span class="lc-bar-sub">studio</span>
-    </h1>
+    <div id="cockpitsAnchor" class="lc-brand-switcher">
+      <h1 class="lc-bar-name">
+        <button id="cockpitsMenuBtn" class="lc-brand-switcher-trigger" type="button" disabled aria-haspopup="true" aria-expanded="false" aria-controls="cockpitsPopover">
+          <span class="lc-brand-lockup">
+            <img class="lc-brand-lockup-img is-dark" src="/lockup-dark.svg" alt="Rizzstructions" height="32" />
+            <img class="lc-brand-lockup-img is-light" src="/lockup-light.svg" alt="Rizzstructions" height="32" />
+          </span>
+          <span class="lc-bar-sub">studio</span>
+          <span class="lc-brand-switcher-cue" aria-hidden="true">
+            <svg class="lc-brand-switcher-caret" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.25 6 7.75 9.5 4.25"/></svg>
+            <span id="cockpitsCount" class="lc-count" data-tone="accent" hidden>0</span>
+          </span>
+        </button>
+      </h1>
+      <div id="cockpitsPopover" class="lc-popover lc-brand-switcher-popover" hidden>
+        <div class="lc-brand-switcher-head">
+          <span class="lc-group-label mix-heading">Live cockpits</span>
+          <button id="cockpitsPaletteBtn" class="lc-text-button" type="button" title="Open quick-jump palette (Ctrl+K)"><kbd class="lc-kbd">Ctrl+K</kbd></button>
+        </div>
+        <nav id="cockpitLinks" class="lc-row-list lc-brand-switcher-list" aria-label="Live Cmoniq cockpits"></nav>
+      </div>
+    </div>
     <span id="dirtyBadge" class="lc-telemetry-tag st-stale badge">unsaved edits</span>
   </div>
   <div class="actions">
-    <div id="cockpitsAnchor" class="cockpits-anchor" hidden>
-      <button id="cockpitsMenuBtn" class="lc-button lc-button-small" type="button" aria-expanded="false" aria-controls="cockpitsPopover" hidden>
-        Cockpits <span id="cockpitsCount" class="lc-count cockpits-count" hidden>0</span>
-      </button>
-      <div id="cockpitsPopover" class="lc-popover cockpits-popover" hidden>
-        <div class="cockpits-popover-head">
-          <span class="lc-group-label mix-heading">Live cockpits</span>
-          <button id="cockpitsPaletteBtn" class="lc-button lc-button-small" type="button" title="Open quick-jump palette (Ctrl+K)"><kbd class="lc-kbd">Ctrl+K</kbd></button>
-        </div>
-        <nav id="cockpitLinks" class="lc-row-list cockpits-list" aria-label="Live Cmoniq cockpits"></nav>
-      </div>
-    </div>
     ${viewOnly ? "" : '<button id="saveBtn" class="lc-button lc-button-primary" type="button">Save &amp; Apply</button>'}
     <a id="openFullLink" class="lc-button lc-button-small lc-pane-only" target="_blank" rel="noopener noreferrer">Open full</a>
     <button id="themeToggleBtn" class="lc-theme-toggle" type="button" role="switch" aria-checked="true" aria-label="Switch to light theme" title="Switch between Dark and Light theme">

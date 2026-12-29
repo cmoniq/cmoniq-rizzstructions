@@ -7,7 +7,7 @@
  * never written - the slot is the place the installer owns.
  */
 import { join } from "node:path"
-import { AGENTIC_IDES, installIdePlugin, detectInstalledIdes, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
+import { AGENTIC_IDES, detectEnabledIdes, installIdePlugin, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir, defaultPlaybookDir } from "../config-dir.js"
 import { materializeStarterPlaybook } from "../starter/catalog.js"
 import {
@@ -130,7 +130,7 @@ export function runInit(options: InitOptions = {}): InitOutcome {
   const targetsPath = join(playbookDir, "targets.json")
   const toolsPath = cmoniqToolsPath(env)
   const selection = options.ide ?? { mode: "auto" as const, ides: [] }
-  const detected = detectInstalledIdes(env)
+  const detected = detectEnabledIdes(env, TOOL_NAME)
   const ides = idesOfSelection(selection, detected)
 
   if (!options.yes) {

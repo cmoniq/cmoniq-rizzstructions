@@ -11,7 +11,8 @@ import { readContributionGuides, type ContributionGuide } from "./contribution-g
 import { detectLanguages } from "./detect-languages.js"
 import { readProjectProcedures, type ProjectProcedures } from "./project-procedures.js"
 
-const IGNORED_DIRS = new Set([
+/** The folders that hold dependencies, build results or caches. */
+export const IGNORED_DIRS: ReadonlySet<string> = new Set([
   ".git",
   "node_modules",
   "dist",
@@ -28,7 +29,8 @@ const IGNORED_DIRS = new Set([
   ".turbo",
 ])
 
-const KNOWN_MANIFESTS = [
+/** The files that describe a package or a build. */
+export const KNOWN_MANIFESTS = [
   "package.json",
   "tsconfig.json",
   "pyproject.toml",
@@ -124,7 +126,8 @@ function toSlug(raw: string): string {
   return cleaned || "project"
 }
 
-function detectGitInfo(projectDir: string): OnboardGitInfo {
+/** Finds the git repository around a directory. */
+export function detectGitInfo(projectDir: string): OnboardGitInfo {
   let cursor = projectDir
   for (let depth = 0; depth < 32; depth += 1) {
     if (existsSync(join(cursor, ".git"))) {

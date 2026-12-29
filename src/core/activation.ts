@@ -49,6 +49,7 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
     path: typeof payload.path === "string" ? payload.path : undefined,
     ...(changedPaths && changedPaths.length > 0 ? { changedPaths } : {}),
     command: typeof payload.command === "string" ? payload.command : undefined,
+    projectDir: typeof payload.projectDir === "string" ? payload.projectDir : undefined,
     output: typeof payload.output === "string" ? payload.output : undefined,
     prompt: typeof payload.text === "string" ? payload.text : scope?.lastPrompt,
     requests: openRequestTexts(contract),

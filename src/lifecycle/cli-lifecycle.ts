@@ -16,6 +16,7 @@ import {
 } from "../logging/events.js"
 import { getLogger } from "../logging/logger.js"
 import { printResult, reportNote, reportRefusal } from "../logging/output.js"
+import { shellQuote } from "../onboard/shell-quote.js"
 import { runDoctor } from "./doctor.js"
 import { runInit } from "./init.js"
 import { parseIdeSelection } from "./ide-selection.js"
@@ -103,6 +104,10 @@ function runInitCommand(args: readonly string[], json: boolean): number {
       slot: slot.root,
     })
   }
+  // What is left to do; the scope `project` stands for once in each project (`SRQ-RIZ-091`). The
+  // command names a playbook that the developer put at another place, else it would not find it.
+  const configFlag = flagValue(args, "--dir") ? ` --config ${shellQuote(result.playbookDir)}` : ""
+  const nextSteps = [{ scope: "project", command: `rizzstructions onboard${configFlag}` }]
   printDocument(
     {
       command: "init",
@@ -118,6 +123,7 @@ function runInitCommand(args: readonly string[], json: boolean): number {
       slotFailures: result.slotFailures,
       adoptable: result.adoptable,
       ignored: result.ignored,
+      nextSteps,
     },
     [
       `playbook: ${result.playbookDir}`,
@@ -128,6 +134,7 @@ function runInitCommand(args: readonly string[], json: boolean): number {
       ...result.slots.flatMap((slot) => slot.pending.map((step) => `left to do for ${slot.ide}: ${step}`)),
       `generated files: ${result.ignored ? "ignored" : "not ignored (the playbook is no git work tree)"}`,
       ...result.adoptable.map((tool) => `  rizzstructions adopt ${tool}`),
+      ...nextSteps.map((step) => `next step, once in each ${step.scope}: ${step.command}`),
     ],
     json,
   )

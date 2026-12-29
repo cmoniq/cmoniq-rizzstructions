@@ -31,12 +31,7 @@ const STUDIO_LAYOUT_STYLES = `
   .badge.dirty { display: inline-flex; }
   .actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cockpits-anchor { position: relative; display: inline-flex; }
-  .cockpits-anchor[hidden], .lc-button[hidden], .lc-count[hidden] { display: none; }
-  .cockpits-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: 290px; display: grid; gap: var(--space-2); }
-  .cockpits-popover[hidden] { display: none; }
-  .cockpits-popover-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-  .cockpits-popover-head .mix-heading { margin: 0; }
+  .lc-button[hidden], .lc-count[hidden] { display: none; }
   .cockpits-list { display: grid; gap: var(--space-1); }
   .cockpits-dialog { width: min(520px, calc(100vw - 24px)); }
   .cockpits-dialog-body { display: grid; gap: var(--space-3); }

@@ -567,6 +567,8 @@ test("response-opening conditional instruction is silent during working, fires o
   assert.match(text, /Should sync fail fast or warn after retries exhaust\?/)
   assert.match(text, /ask for the user's judgement/)
   assert.match(text, /concise `tl;dr`/)
+  assert.match(text, /Option \| Proposed action \| Confidence \| Reason \| Use if/)
+  assert.match(text, /confidence level and concise reason on every proposal/)
   assert.match(text, /1A, 2B/)
   assert.match(text, /ACTION REQUIRED — do not close yet/)
   // The conditional instruction carries the scope of the reply: the work of other sessions that does not bear

@@ -256,3 +256,52 @@ test("update refuses an unknown flag and names it", async () => {
     box.cleanup()
   }
 })
+
+test("init, update, and doctor skip IDEs disabled in cmoniq-tools.json even when stale slot files exist", async () => {
+  const box = sandbox()
+  try {
+    mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "opencode", "plugins"), { recursive: true })
+    mkdirSync(join(box.home, ".codex", "plugins", "cmoniq"), { recursive: true })
+    writeFileSync(join(box.home, ".codex", "installation_id"), "codex-host\n", "utf8")
+    const codexSlot = pluginSlotRoot("codex", box.env)
+    const staleCodexManifest = join(codexSlot, ".codex-plugin", "marketplace.json")
+    mkdirSync(join(codexSlot, ".codex-plugin"), { recursive: true })
+    writeFileSync(staleCodexManifest, "// stale codex slot\n", "utf8")
+
+    const toolsPath = box.env.CMONIQ_TOOLS_FILE as string
+    mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "cmoniq"), { recursive: true })
+    writeFileSync(
+      toolsPath,
+      JSON.stringify({ version: 1, ides: { codex: { enabled: false } }, tools: {} }, null, 2),
+      "utf8",
+    )
+
+    const initAnswer = await run(box, ["init", "--yes", "--json"])
+    assert.equal(initAnswer.status, 0, initAnswer.stderr)
+    const initDoc = JSON.parse(initAnswer.stdout) as { ok: boolean; ides: string[] }
+    assert.equal(initDoc.ok, true)
+    assert.deepEqual(initDoc.ides, ["opencode"])
+    assert.equal(readFileSync(staleCodexManifest, "utf8"), "// stale codex slot\n")
+
+    const updateAnswer = await run(box, ["update", "--json"])
+    assert.equal(updateAnswer.status, 0, updateAnswer.stderr)
+    const updateDoc = JSON.parse(updateAnswer.stdout) as { ok: boolean; ides: string[]; writtenFiles: string[] }
+    assert.equal(updateDoc.ok, true)
+    assert.deepEqual(updateDoc.ides, ["opencode"])
+    assert.equal(readFileSync(staleCodexManifest, "utf8"), "// stale codex slot\n")
+
+    const doctorAnswer = await run(box, ["doctor", "--json"])
+    const doctorDoc = JSON.parse(doctorAnswer.stdout) as {
+      checks: Array<{ name: string; ok: boolean }>
+    }
+    assert.equal(
+      doctorDoc.checks.some((check) => check.name === "ide-slots:codex"),
+      false,
+      "doctor must not fail on disabled codex slot",
+    )
+    const opencodeCheck = doctorDoc.checks.find((check) => check.name === "ide-slots:opencode")
+    assert.equal(opencodeCheck?.ok, true)
+  } finally {
+    box.cleanup()
+  }
+})

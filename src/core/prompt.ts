@@ -8,6 +8,7 @@
  */
 
 import { executedCommandsOf } from "../service/run-commands.js"
+import { namesOneOf } from "./names-path.js"
 import type { InstructionEvent } from "./types.js"
 
 /** The forms a prompt takes, from the strongest to the weakest. */
@@ -64,6 +65,11 @@ export interface PromptCondition {
    * external scripts or non-shell interpreters are not inspected).
    */
   readonly commandMatches?: string
+  /**
+   * The files or folders of the project of which the work has to name one: with the path of a tool
+   * call, or anywhere in a shell command. The names are compared as a whole (`names-path.ts`).
+   */
+  readonly namesPath?: readonly string[]
   /** The pattern the output of the command has to match. */
   readonly outputMatches?: string
   /** The pattern the prompt of the user has to match. */
@@ -99,6 +105,9 @@ export interface FollowUpCheck {
   readonly commandMatches?: string
 }
 
+/** History-observable condition showing that the situation of a rizz occurred. */
+export type SituationCheck = FollowUpCheck
+
 /** The facts of one moment, used to match a condition against the work. */
 export interface PromptFacts {
   readonly tool?: string
@@ -106,6 +115,8 @@ export interface PromptFacts {
   /** Project files written by the call (for example a shell command) when the tool carries no path of its own. */
   readonly changedPaths?: readonly string[]
   readonly command?: string
+  /** The root of the project in which the work happens, when the project is a git repository. */
+  readonly projectDir?: string
   /** What the command printed; the empty text when it printed nothing. */
   readonly output?: string
   readonly prompt?: string
@@ -247,6 +258,7 @@ export function matchesPromptCondition(condition: PromptCondition | undefined, f
     const executed = facts.command ? executedCommandsOf(facts.command) : []
     if (!executed.some((command) => matchesPattern(pattern, command))) return false
   }
+  if (condition.namesPath && !namesOneOf(condition.namesPath, facts)) return false
   if (condition.outputMatches) {
     const output = facts.output ?? ""
     if (!matchesPattern(condition.outputMatches, output)) return false

@@ -6,7 +6,13 @@
  * so that the triggers, the windows and the studio treat them like any other prompt.
  */
 import type { Rizzplay, RizzplayPrompt, RizzplaySkill } from "@cmoniq/cmoniq-rizzler"
-import { PROMPT_CONDITIONS, refusalOfFollowUpCheck, refusalOfTriggers, refusalOfWindow } from "../core/prompt-conditions.js"
+import {
+  PROMPT_CONDITIONS,
+  refusalOfFollowUpCheck,
+  refusalOfSituationCheck,
+  refusalOfTriggers,
+  refusalOfWindow,
+} from "../core/prompt-conditions.js"
 import { formsOrRefusal, validatePromptForms, type PromptForms, type PromptTrigger, type PromptUntil } from "../core/prompt.js"
 import { refusalOfSituation, waitForTriggers, type WaitingText } from "../core/situation.js"
 import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
@@ -37,7 +43,12 @@ function hasForms(forms: PromptForms): boolean {
  * this version of rizzstructions does not know yet.
  */
 function formsIn(
-  prompt: WaitingText & { readonly trigger?: PromptTrigger; readonly until?: PromptUntil; readonly followUpCheck?: unknown },
+  prompt: WaitingText & {
+    readonly trigger?: PromptTrigger
+    readonly until?: PromptUntil
+    readonly followUpCheck?: unknown
+    readonly situationCheck?: unknown
+  },
   id: string,
   forms: PromptForms,
 ) {
@@ -47,7 +58,8 @@ function formsIn(
       refusalOfWindow(prompt, owner) ??
       refusalOfTriggers(prompt.triggers, owner, PROMPT_CONDITIONS) ??
       refusalOfSituation(prompt, owner) ??
-      refusalOfFollowUpCheck(prompt.followUpCheck, owner)
+      refusalOfFollowUpCheck(prompt.followUpCheck, owner) ??
+      refusalOfSituationCheck(prompt.situationCheck, prompt.followUpCheck, owner)
     if (refusal) throw new Error(refusal)
     return forms
   })
@@ -97,7 +109,14 @@ function deckPrompt(prompt: RizzplayPrompt, tool: string, kind: string): Conditi
       ? undefined
       : waitForTriggers(`${kind}:${prompt.id}`, prompt.triggers ?? [], `Follow the ${kind} "${prompt.title}" of ${tool}.`)
   const speech = formsIn(
-    { trigger, until: prompt.until, situation: prompt.situation, triggers: prompt.triggers, followUpCheck: prompt.followUpCheck },
+    {
+      trigger,
+      until: prompt.until,
+      situation: prompt.situation,
+      triggers: prompt.triggers,
+      followUpCheck: prompt.followUpCheck,
+      situationCheck: prompt.situationCheck,
+    },
     prompt.id,
     prompt.forms,
   )
@@ -132,7 +151,11 @@ function skillPrompt(skill: RizzplaySkill, tool: string): ConditionalInstruction
   const triggered = !skill.always && skill.triggers.length > 0
   const ability = `skill:${skill.id}`
   const waiting = triggered ? waitForTriggers(ability, skill.triggers, `Follow the skill "${skill.title}" of ${tool}.`) : undefined
-  const speech = formsIn({ trigger: waiting?.trigger, followUpCheck: skill.followUpCheck }, skill.id, skill.forms)
+  const speech = formsIn(
+    { trigger: waiting?.trigger, followUpCheck: skill.followUpCheck, situationCheck: skill.situationCheck },
+    skill.id,
+    skill.forms,
+  )
   return {
     id: promptId(tool, "skill", skill.id),
     owner: tool,

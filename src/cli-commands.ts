@@ -323,9 +323,9 @@ export const LEVELS: LevelNode = {
     },
     {
       name: "onboard",
-      summary: "inspect a project directory read-only and print a project-handbook onboarding guide",
-      usage: "[dir] [--id <project-id>] [--config <dir>] [--json]",
-      flags: ["--id", "--config", "--json"],
+      summary: "print the read-only guide for the handbook of a project, or check what is still open",
+      usage: "[dir] [--id <project-id> | --check] [--config <dir>] [--json]",
+      flags: ["--id", "--check", "--config", "--json"],
       children: [],
     },
     {

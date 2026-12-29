@@ -53,7 +53,18 @@ rizzstructions doctor --json
 
 Check every entry in `checks[]`. If a check reports `ok: false`, run its `remediation` command (for example, `rizzstructions serve` if the shared background service is not running yet) and re-run `doctor --json`.
 
-## 5. Update
+## 5. Set Up the Project
+
+`init` names this step in `nextSteps`: it belongs to every project, not only to the computer.
+
+```bash
+rizzstructions onboard /path/to/project           # the guide for the handbook; follow it
+rizzstructions onboard /path/to/project --check   # exit code 0: nothing is open
+```
+
+Where the directory only holds projects, `onboard` lists them; ask the developer which ones to set up. When `--check` names a step that activates the hooks, pass it on to the developer: an agent cannot do it.
+
+## 6. Update
 
 ```bash
 npm update -g @cmoniq/cmoniq-rizzstructions
@@ -67,7 +78,7 @@ rules files, the `AGENTS.md` of a domain included, the way `init --force` does. 
 `nothing changed` and writes no file. Use `--config <dir>` to work on another playbook than the
 one of the installation.
 
-## 6. Uninstall
+## 7. Uninstall
 
 ```bash
 # Remove tool registration while preserving the playbook directory

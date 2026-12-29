@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { validateHandbookHygiene } from "../src/manage/validate-handbook-hygiene.js"
 import { runCliInProcess, type CliRunResult } from "./in-process-cli.js"
 
 function run(args: readonly string[], options: { readonly cwd?: string; readonly stdin?: string } = {}): Promise<CliRunResult> {
@@ -99,6 +100,28 @@ test("validate --project-dir catches missing/unprefixed repo paths and allows re
     assert.ok(okJson.hygiene.checkedPaths >= 2)
     assert.equal(okJson.hygiene.missingPaths.length, 0)
     assert.equal(okJson.hygiene.postEditBloat.length, 0)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test("validate --project-dir takes a name with a slash for a path only when it names a file or a folder of the project", () => {
+  const work = makeTempDir("rizz-hygiene-names-")
+  try {
+    const { repo, cfg } = seedProjectAndConfig(work)
+    const report = (names: readonly string[]) => {
+      writeFileSync(join(cfg, "targets", "sample-mono", "AGENTS.md"), names.map((name) => `- \`${name}\``).join("\n"), "utf8")
+      const registry = { targets: { "sample-mono": { description: "x", rules: "targets/sample-mono/AGENTS.md", match: { paths: [repo] } } } }
+      return validateHandbookHygiene(registry, { configDir: cfg, projectDir: repo })
+    }
+    // A platform, a time zone, a git reference, an image, a branch, a media type, a module and three abbreviations.
+    const names = ["linux/amd64", "linux/arm/v7", "Europe/Berlin", "refs/heads/main", "bitnami/postgresql16", "release/2.0",
+      "text/html5", "github.com/acme/tool/v2", "TCP/IP", "CI/CD", "I/O"]
+    assert.deepEqual(report(names), { ...report([]), checkedPaths: 0 })
+
+    const paths = ["scripts/deploy.sh", "Sources/App/main.swift", "packages/ui2", "packages/core/src/Handlers"]
+    assert.deepEqual(report(paths).missingPaths.map((finding) => finding.path).sort(), [...paths].sort())
+    assert.equal(report(["packages/core/src"]).ok, true)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

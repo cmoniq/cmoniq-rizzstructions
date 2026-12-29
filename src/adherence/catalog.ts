@@ -6,8 +6,8 @@
  */
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { refusalOfFollowUpCheck } from "../core/prompt-conditions.js"
-import type { FollowUpCheck } from "../core/prompt.js"
+import { refusalOfFollowUpCheck, refusalOfSituationCheck } from "../core/prompt-conditions.js"
+import type { FollowUpCheck, SituationCheck } from "../core/prompt.js"
 import { listRizzplayFiles, readStoredRizzplay } from "../rizzplays/store.js"
 import { normalizeDomain, normalizeTargetScopes, readTargetRegistry } from "../targets/registry.js"
 import type { TargetInstructionSpec, TargetRegistry } from "../targets/types.js"
@@ -22,6 +22,7 @@ export interface AdherenceRizzSpec {
   readonly followUpCheck?: FollowUpCheck
   /** Alternative follow-up checks (satisfied when any check matches), used for built-in prompts supporting both MCP and CLI calls. */
   readonly followUpChecks?: readonly FollowUpCheck[]
+  readonly situationCheck?: SituationCheck
   readonly hasWorkUntil: boolean
 }
 
@@ -86,6 +87,12 @@ function validFollowUpCheck(candidate: unknown): FollowUpCheck | undefined {
   return refusalOfFollowUpCheck(candidate, "") === undefined ? (candidate as FollowUpCheck) : undefined
 }
 
+/** Return `situationCheck` only when valid and paired with a valid `followUpCheck`. */
+function validSituationCheck(candidate: unknown, followUpCheck: FollowUpCheck | undefined): SituationCheck | undefined {
+  if (candidate === undefined || followUpCheck === undefined) return undefined
+  return refusalOfSituationCheck(candidate, followUpCheck, "") === undefined ? (candidate as SituationCheck) : undefined
+}
+
 function addInstructionSpecs(
   catalog: Map<string, AdherenceRizzSpec>,
   instructions: readonly TargetInstructionSpec[] | undefined,
@@ -95,10 +102,12 @@ function addInstructionSpecs(
     if (!instruction.id?.trim()) continue
     const id = idOf(instruction)
     const followUpCheck = validFollowUpCheck(instruction.followUpCheck)
+    const situationCheck = validSituationCheck(instruction.situationCheck, followUpCheck)
     catalog.set(id, {
       id,
       source: "playbook",
       ...(followUpCheck ? { followUpCheck } : {}),
+      ...(situationCheck ? { situationCheck } : {}),
       hasWorkUntil: isWorkConditionUntil(instruction.until),
     })
   }
@@ -108,6 +117,7 @@ function mergeRizzplaySpec(
   catalog: Map<string, AdherenceRizzSpec>,
   id: string,
   followUpCheck: FollowUpCheck | undefined,
+  situationCheck: SituationCheck | undefined,
   hasWorkUntil: boolean,
 ): void {
   const existing = catalog.get(id)
@@ -116,15 +126,18 @@ function mergeRizzplaySpec(
       id,
       source: "rizzplay",
       ...(followUpCheck ? { followUpCheck } : {}),
+      ...(situationCheck ? { situationCheck } : {}),
       hasWorkUntil,
     })
     return
   }
   const mergedCheck = existing.followUpCheck ?? followUpCheck
+  const mergedSituation = existing.situationCheck ?? situationCheck
   catalog.set(id, {
     id,
     source: existing.source,
     ...(mergedCheck ? { followUpCheck: mergedCheck } : {}),
+    ...(mergedSituation ? { situationCheck: mergedSituation } : {}),
     hasWorkUntil: existing.hasWorkUntil || hasWorkUntil,
   })
 }
@@ -138,10 +151,12 @@ function loadPlaybookSpecs(
     if (!reminder.id?.trim()) continue
     const id = `reminder:${reminder.id}`
     const followUpCheck = validFollowUpCheck(reminder.followUpCheck)
+    const situationCheck = validSituationCheck(reminder.situationCheck, followUpCheck)
     catalog.set(id, {
       id,
       source: "playbook",
       ...(followUpCheck ? { followUpCheck } : {}),
+      ...(situationCheck ? { situationCheck } : {}),
       hasWorkUntil: false,
     })
   }
@@ -150,10 +165,12 @@ function loadPlaybookSpecs(
   for (const [skillId, entry] of Object.entries(registry.skills ?? {})) {
     const id = `skill:${skillId}`
     const followUpCheck = validFollowUpCheck(entry.followUpCheck)
+    const situationCheck = validSituationCheck(entry.situationCheck, followUpCheck)
     catalog.set(id, {
       id,
       source: "playbook",
       ...(followUpCheck ? { followUpCheck } : {}),
+      ...(situationCheck ? { situationCheck } : {}),
       hasWorkUntil: false,
     })
   }
@@ -210,26 +227,32 @@ export function loadAdherenceCatalog(options: {
     if (!stored?.rizzplay) continue
     for (const skill of stored.rizzplay.skills ?? []) {
       rizzplaySkillIds.add(skill.id)
+      const followUpCheck = validFollowUpCheck(skill.followUpCheck)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:skill:${skill.id}`,
-        validFollowUpCheck(skill.followUpCheck),
+        followUpCheck,
+        validSituationCheck(skill.situationCheck, followUpCheck),
         false,
       )
     }
     for (const reminder of stored.rizzplay.reminders ?? []) {
+      const followUpCheck = validFollowUpCheck(reminder.followUpCheck)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:reminder:${reminder.id}`,
-        validFollowUpCheck(reminder.followUpCheck),
+        followUpCheck,
+        validSituationCheck(reminder.situationCheck, followUpCheck),
         isWorkConditionUntil(reminder.until),
       )
     }
     for (const instruction of stored.rizzplay.conditionalInstructions ?? []) {
+      const followUpCheck = validFollowUpCheck(instruction.followUpCheck)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:instruction:${instruction.id}`,
-        validFollowUpCheck(instruction.followUpCheck),
+        followUpCheck,
+        validSituationCheck(instruction.situationCheck, followUpCheck),
         isWorkConditionUntil(instruction.until),
       )
     }

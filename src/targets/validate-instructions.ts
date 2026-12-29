@@ -3,7 +3,12 @@
  *
  * Extracted from `registry-validation.ts` to keep each registry validator small and focused.
  */
-import { PROMPT_CONDITIONS, refusalOfFollowUpCheck, refusalOfWindow } from "../core/prompt-conditions.js"
+import {
+  PROMPT_CONDITIONS,
+  refusalOfFollowUpCheck,
+  refusalOfSituationCheck,
+  refusalOfWindow,
+} from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import type { TargetSpec } from "./types.js"
 
@@ -100,6 +105,46 @@ function validateInstructionTrigger(trigger: unknown, ownerLabel: string): strin
   return undefined
 }
 
+/** The fields of an example; both together describe one call that names a command and a path. */
+const EXAMPLE_FIELDS = ["command", "path"]
+
+function validateInstructionExample(example: unknown, ownerLabel: string): string | undefined {
+  if (example === undefined) return undefined
+  const shape = 'write { "command": "<command>" } or { "path": "<path>" }.'
+  if (!example || typeof example !== "object" || Array.isArray(example)) {
+    return `The example of conditional instruction "${ownerLabel}" must be an object; ${shape}`
+  }
+  const entries = Object.entries(example)
+  const unknown = entries.filter(([name]) => !EXAMPLE_FIELDS.includes(name)).map(([name]) => name)
+  if (unknown.length > 0) {
+    return `The example of conditional instruction "${ownerLabel}" has the unknown field(s) ${unknown.join(", ")}; ${shape}`
+  }
+  if (entries.length === 0 || entries.some(([, value]) => typeof value !== "string" || !value.trim())) {
+    return `The example of conditional instruction "${ownerLabel}" names no command and no path; ${shape}`
+  }
+  return undefined
+}
+
+/**
+ * Check the sections of rule files from which a project handbook takes no rule (`SRQ-RIZ-089`).
+ *
+ * A quote does not stand here: `targets set` turns it into a conditional instruction, and in the
+ * registry it would never arrive.
+ */
+export function validateRuleFiles(ruleFiles: unknown, id: string): string | undefined {
+  if (ruleFiles === undefined) return undefined
+  const isText = (value: unknown) => typeof value === "string" && value.trim() !== ""
+  const isReason = (entry: unknown) => {
+    const { file, section, reason, ...others } = (entry ?? {}) as Record<string, unknown>
+    return isText(file) && isText(reason) && (section === undefined || isText(section)) && Object.keys(others).length === 0
+  }
+  if (Array.isArray(ruleFiles) && ruleFiles.every(isReason)) return undefined
+  return (
+    `The ruleFiles of the project handbook "${id}" must be a list of { "file": "<file or folder>", "section": "<the heading, for a file that has one>", "reason": "<why no rule was taken>" }. ` +
+    `A rule with a quote goes through rizzstructions targets set ${id} --stdin, which builds the conditional instruction.`
+  )
+}
+
 /** Check the conditional instructions of one scope (`general`, `<target>`, `<target>:<scope>`, or `<domain>`). */
 export function validateInstructions(
   instructions: TargetSpec["conditionalInstructions"],
@@ -121,8 +166,15 @@ export function validateInstructions(
     }
     const windowError = refusalOfWindow(instruction, `the conditional instruction "${ownerLabel}"`)
     if (windowError) return windowError
-    const followUpError = refusalOfFollowUpCheck(instruction.followUpCheck, `the conditional instruction "${ownerLabel}"`)
+    const followUpError =
+      refusalOfFollowUpCheck(instruction.followUpCheck, `the conditional instruction "${ownerLabel}"`) ??
+      refusalOfSituationCheck(instruction.situationCheck, instruction.followUpCheck, `the conditional instruction "${ownerLabel}"`)
     if (followUpError) return followUpError
+    const exampleError = validateInstructionExample(instruction.example, ownerLabel)
+    if (exampleError) return exampleError
+    if (instruction.quotedFrom !== undefined && (typeof instruction.quotedFrom !== "string" || !instruction.quotedFrom.trim())) {
+      return `The quotedFrom of conditional instruction "${ownerLabel}" must be the path of the file from which the forms are quoted.`
+    }
     if (instruction.enabled !== false) {
       const missing = validatePromptForms(instruction.forms)
       if (missing.length > 0) {

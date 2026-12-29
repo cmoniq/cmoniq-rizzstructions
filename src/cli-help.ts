@@ -64,7 +64,7 @@ Usage:
   rizzstructions telemetry [status|preview|enable|mute|disable|reset-id] [--json]
   rizzstructions feedback [--rating 1-5] [--category <cat>] [--summary <text>] [--origin human|agent_assisted] [--dry-run|--send] [--json]
   rizzstructions packs [--json]
-  rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
+  rizzstructions onboard [dir] [--id <project-id> | --check] [--config <dir>] [--json]
   rizzstructions validate [--config <dir>] [--file <path>] [--project-dir <dir>] [--check-briefs] [--json]
   rizzstructions reminder list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
   rizzstructions domain list|enable|disable|set|remove [<id>] [--config <dir>] [--json]
@@ -101,7 +101,7 @@ The lifecycle commands install rizzstructions on a machine, bring it up to date 
   uninstall    take the entry of the tool out of the registry of the tools of the machine
   --purge      remove the folder of the playbook as well
   packs        print the catalogue of the starter packs
-  onboard      inspect a project directory read-only and print exact playbook authoring and verification commands
+  onboard      inspect a directory read-only and print the guide for the handbook of its project, or the possible projects in it (--check lists what is still open; exit code 0 means nothing)
 
 Every command of the lifecycle prints a JSON document on stdout with --json; the notes of the run
 stay on stderr.

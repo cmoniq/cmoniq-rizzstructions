@@ -6,7 +6,12 @@
  * meant. The rules of the shape live here, apart from the traffic of the studio, and
  * they are the same rules whether the studio writes the file or only shows it.
  */
-import { refusalOfFollowUpCheck, refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
+import {
+  refusalOfFollowUpCheck,
+  refusalOfSituationCheck,
+  refusalOfTriggers,
+  SKILL_CONDITIONS,
+} from "../core/prompt-conditions.js"
 import { validatePromptForms } from "../core/prompt.js"
 import { refusalOfSituation } from "../core/situation.js"
 import { rizzplayReminderIds, rizzplaySkillIds } from "../rizzplays/governed-prompts.js"
@@ -20,6 +25,7 @@ import {
   VALID_PRIORITIES,
   validateFormPlaybookPaths,
   validateInstructions,
+  validateRuleFiles,
   validateNoPlaybookPaths,
 } from "./validate-instructions.js"
 
@@ -46,7 +52,9 @@ export function validateRegistryForSave(
     for (const r of reg.general.reminders) {
       if (!r || typeof r !== "object") return { ok: false, error: "Each general reminder must be an object." }
       if (!r.title?.trim()) return { ok: false, error: `General reminder "${r.id ?? "(unnamed)"}" is missing a title.` }
-      const followUpError = refusalOfFollowUpCheck(r.followUpCheck, `the reminder "${r.title}"`)
+      const followUpError =
+        refusalOfFollowUpCheck(r.followUpCheck, `the reminder "${r.title}"`) ??
+        refusalOfSituationCheck(r.situationCheck, r.followUpCheck, `the reminder "${r.title}"`)
       if (followUpError) return { ok: false, error: followUpError }
       if (r.enabled !== false) {
         const missing = validatePromptForms(r.forms)
@@ -90,7 +98,7 @@ export function validateRegistryForSave(
       if (spec.skills !== undefined && !Array.isArray(spec.skills)) {
         return { ok: false, error: `The skills of the project handbook "${id}" must be an array.` }
       }
-      const instructionError = validateInstructions(spec.conditionalInstructions, id)
+      const instructionError = validateInstructions(spec.conditionalInstructions, id) ?? validateRuleFiles(spec.ruleFiles, id)
       if (instructionError) return { ok: false, error: instructionError }
       const scopeError = validateScopes(spec, id)
       if (scopeError) return { ok: false, error: scopeError }
@@ -207,7 +215,8 @@ function validateSkillEntries(skills: TargetRegistry["skills"]): string | undefi
     const waitingError =
       refusalOfTriggers(entry.triggers, `the skill "${id}"`, SKILL_CONDITIONS) ??
       refusalOfSituation(entry, `the skill "${id}"`) ??
-      refusalOfFollowUpCheck(entry.followUpCheck, `the skill "${id}"`)
+      refusalOfFollowUpCheck(entry.followUpCheck, `the skill "${id}"`) ??
+      refusalOfSituationCheck(entry.situationCheck, entry.followUpCheck, `the skill "${id}"`)
     if (waitingError) return waitingError
   }
   return undefined

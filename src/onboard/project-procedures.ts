@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { opensAsImperative, splitSentences } from "./instruction-sentences.js"
+import { readShellCommands } from "./read-shell-commands.js"
 
 const HOOK_FOLDERS = [".husky", ".githooks"] as const
 const HOOK_NAME = /^[a-z]+(?:-[a-z]+)+$/
@@ -15,8 +16,6 @@ const RELEASE_FOLDERS = ["", "docs", ".github", "docs/contributing"] as const
 /** Also tells a release page apart from the other pages in `docs/contributing`. */
 export const RELEASE_NAME = /^releas(?:e|es|ing)(?:[-_ ](?:process|guide|checklist|steps|procedure))?\.(?:md|mdx|rst|adoc|txt)$/i
 const NUMBERED_ITEM = /^\s*\d+[.)]\s+/
-/** Shell lines that only steer a script and name no work of the project. */
-const SHELL_PLUMBING = /^(?:#|set |\. |source |exit\b|export |if |then\b|else\b|elif |fi\b|for |while |do\b|done\b|echo |cd |[{}()]|[A-Za-z_]+=)/
 
 /** One file with the commands it runs, in their order and without repeats. */
 export interface CommandSource {
@@ -50,22 +49,17 @@ function listFiles(dir: string, name: RegExp): string[] {
   }
 }
 
-function readShellCommands(script: string): string[] {
-  const lines = script.replace(/\\\r?\n\s*/g, " ").split(/\r?\n/).map((line) => line.trim())
-  return [...new Set(lines.filter((line) => line !== "" && !SHELL_PLUMBING.test(line)))]
-}
-
-/** The commands under the keys `keys` of a YAML file: `run: cmd` and the block form `run: |`. */
-function readYamlCommands(yaml: string, keys: string): string[] {
-  const keyLine = new RegExp(`^(\\s*(?:- )?)(?:${keys}):\\s*(.*)$`)
+/** The values under the key `key` of a YAML file: `run: cmd` and the block form `run: |`. */
+function readYamlValues(yaml: string, key: string): string[] {
+  const keyLine = new RegExp(`^(\\s*(?:- )?)${key}:\\s*(.*)$`)
   const lines = yaml.split(/\r?\n/)
-  const scripts: string[] = []
+  const values: string[] = []
   for (let i = 0; i < lines.length; i += 1) {
     const match = keyLine.exec(lines[i]!)
     if (!match) continue
     const [, indent, value] = match as unknown as [string, string, string]
     if (!/^[|>]/.test(value)) {
-      scripts.push(value.trim().replace(/^(["'])(.*)\1$/, "$2"))
+      values.push(value.trim().replace(/^(["'])(.*)\1$/, "$2"))
       continue
     }
     const block: string[] = []
@@ -73,9 +67,19 @@ function readYamlCommands(yaml: string, keys: string): string[] {
       i += 1
       block.push(lines[i]!)
     }
-    scripts.push(block.join("\n"))
+    values.push(block.join("\n"))
   }
-  return [...new Set(scripts.flatMap(readShellCommands))]
+  return values
+}
+
+/** The commands that the steps of a workflow or of a hook configuration run. */
+function readRunCommands(yaml: string): string[] {
+  return [...new Set(readYamlValues(yaml, "run").flatMap(readShellCommands))]
+}
+
+/** The ids of pre-commit hooks are names and no scripts, so a hook with the id `test` stays in the list. */
+function readHookConfig(yaml: string): string[] {
+  return [...new Set([...readYamlValues(yaml, "id"), ...readRunCommands(yaml)])]
 }
 
 function readReleaseSteps(page: string): string[] {
@@ -99,9 +103,9 @@ export function readProjectProcedures(projectDir: string, repoRoot: string | nul
   return {
     commitHooks: [
       ...readCommands(listIn(HOOK_FOLDERS, HOOK_NAME), readShellCommands),
-      ...readCommands(listIn([""], HOOK_CONFIG_NAME), (text) => readYamlCommands(text, "id|run")),
+      ...readCommands(listIn([""], HOOK_CONFIG_NAME), readHookConfig),
     ],
-    ciWorkflows: readCommands(listIn(WORKFLOW_FOLDERS, WORKFLOW_NAME), (text) => readYamlCommands(text, "run")),
+    ciWorkflows: readCommands(listIn(WORKFLOW_FOLDERS, WORKFLOW_NAME), readRunCommands),
     releasePages: listIn(RELEASE_FOLDERS, RELEASE_NAME)
       .map((file) => ({ path: toPath(file), steps: readReleaseSteps(readFileSync(file, "utf8")) }))
       .filter((page) => page.steps.length > 0),

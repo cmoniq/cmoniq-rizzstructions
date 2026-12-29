@@ -48,6 +48,7 @@ function conditionText(when) {
   if (when.tools) parts.push("tools: " + when.tools.join(", "));
   if (when.pathContains) parts.push("paths: " + when.pathContains.join(", "));
   if (when.commandMatches) parts.push("command: " + when.commandMatches);
+  if (when.namesPath) parts.push("names: " + when.namesPath.join(", "));
   if (when.promptMatches) parts.push("prompt: " + when.promptMatches);
   if (when.requestMatches) parts.push("reading: " + when.requestMatches);
   if (when.contractPhases) parts.push("phases: " + when.contractPhases.join(", "));

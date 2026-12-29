@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { canonicalToolName } from "../src/conditional-instructions/cli-instruction.js"
+import { canonicalToolName, speaksAt } from "../src/conditional-instructions/cli-instruction.js"
+import type { TargetInstructionSpec } from "../src/targets/types.js"
 import {
   DOCS_PATH,
   WINDOWS_DOCS_PATH,
@@ -76,6 +77,24 @@ test("an edit of an unrelated file speaks of nothing", () => {
   } finally {
     fixture.cleanup()
   }
+})
+
+test("a conditional instruction speaks for each alternative of its trigger", () => {
+  const spec: TargetInstructionSpec = {
+    id: "docs-or-build",
+    label: "docs or build",
+    on: "tool.after",
+    trigger: {
+      when: { commandMatches: "npm run build" },
+      any: [{ tools: ["edit_file"], pathContains: ["05_documentation/docs/"] }],
+      followUpAction: "Run the fast link check.",
+    },
+    forms: { full: "Run the check.", brief: "Run the check.", nudge: "Check." },
+  }
+  assert.equal(speaksAt(spec, { event: "post-tool", tool: "bash", command: "npm run build" }), true)
+  assert.equal(speaksAt(spec, { event: "post-tool", tool: "edit", path: DOCS_PATH }), true)
+  assert.equal(speaksAt(spec, { event: "post-tool", tool: "edit", path: "README.md" }), false)
+  assert.equal(speaksAt(spec, { event: "pre-tool", tool: "edit", path: DOCS_PATH }), false)
 })
 
 test("a conditional instruction that is switched off is never spoken", () => {

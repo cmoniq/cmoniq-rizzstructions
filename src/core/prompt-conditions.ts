@@ -17,11 +17,17 @@ export const PROMPT_CONDITIONS = [
   "outputMatches",
   "promptMatches",
   "requestMatches",
+  "namesPath",
   "contractPhases",
 ] as const satisfies readonly (keyof PromptCondition)[]
 
-/** The conditions of the trigger of a skill: the phase belongs to the request contract, not to the work. */
-export const SKILL_CONDITIONS: readonly string[] = PROMPT_CONDITIONS.filter((name) => name !== "contractPhases")
+/**
+ * The conditions of the trigger of a skill: the phase belongs to the request contract, not to the
+ * work, and a skill waits for a file that the work writes, not for one that the work only names.
+ */
+export const SKILL_CONDITIONS: readonly string[] = PROMPT_CONDITIONS.filter(
+  (name) => name !== "contractPhases" && name !== "namesPath",
+)
 
 /** The history-observable conditions that an optional follow-up check may name (SRQ-RIZ-044). */
 export const FOLLOW_UP_CONDITIONS = [
@@ -144,4 +150,24 @@ export function refusalOfFollowUpCheck(followUpCheck: unknown, owner: string): s
     return `The followUpCheck of ${owner} names no condition. Name at least one of: ${FOLLOW_UP_CONDITIONS.join(", ")}.`
   }
   return refusalOfConditions(entries, `the followUpCheck of ${owner}`, FOLLOW_UP_CONDITIONS)
+}
+
+/** Why a rizz is refused because of its situation check, or nothing when valid and paired with a follow-up check (SRQ-RIZ-044). */
+export function refusalOfSituationCheck(
+  situationCheck: unknown,
+  followUpCheck: unknown,
+  owner: string,
+): string | undefined {
+  if (situationCheck === undefined) return undefined
+  if (followUpCheck === undefined) {
+    return `The situationCheck of ${owner} requires a followUpCheck. Add a followUpCheck or remove situationCheck.`
+  }
+  if (!situationCheck || typeof situationCheck !== "object" || Array.isArray(situationCheck)) {
+    return `The situationCheck of ${owner} must be an object.`
+  }
+  const entries = situationCheck as Record<string, unknown>
+  if (Object.keys(entries).length === 0) {
+    return `The situationCheck of ${owner} names no condition. Name at least one of: ${FOLLOW_UP_CONDITIONS.join(", ")}.`
+  }
+  return refusalOfConditions(entries, `the situationCheck of ${owner}`, FOLLOW_UP_CONDITIONS)
 }

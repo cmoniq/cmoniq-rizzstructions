@@ -30,7 +30,13 @@ rizzstructions init --yes
 
 # 4. Verify the installation
 rizzstructions doctor --json
+
+# 5. In each project: print the guide for its handbook, write the handbook, then check what is still open
+rizzstructions onboard
+rizzstructions onboard . --check
 ```
+
+The last command ends with exit code 0 when nothing is left to do. In a folder that only holds projects, `rizzstructions onboard` lists them with their commands.
 
 Optional flags on `init`:
 - `--packs simplicity-first,testing-and-reliability` — opt into neutral craft reminders or domains.
@@ -47,7 +53,8 @@ Paste this into any coding agent to bootstrap `rizzstructions` in your environme
 ```text
 Install and initialize @cmoniq/cmoniq-rizzstructions using skills/install-rizzstructions/SKILL.md.
 Run `rizzstructions init --yes --json`, then `rizzstructions doctor --json`, and report any failing check with its remediation command.
-Once healthy, create a project handbook for this repository using `rizzstructions targets set` and verify routing with `rizzstructions targets test --json`.
+Once healthy, run `rizzstructions onboard` in this project and follow its guide.
+You are done when `rizzstructions onboard <dir> --check` ends with exit code 0, with the directory of the project in place of `<dir>`.
 ```
 
 ## Basic Recipes

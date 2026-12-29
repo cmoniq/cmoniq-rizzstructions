@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { hostStateDir } from "../config-dir.js"
 import type { ServiceDelivery } from "../service/protocol.js"
@@ -37,6 +37,11 @@ export interface SessionState {
  */
 function statePath(ide: string, sessionId: string, env: NodeJS.ProcessEnv): string {
   return join(hostStateDir(ide, env), `${sessionId.replace(/[^a-zA-Z0-9._-]/g, "_")}.json`)
+}
+
+/** Whether a hook of rizzstructions has run in the session: the first one leaves the state of the session. */
+export function hasSessionState(ide: string, sessionId: string, env: NodeJS.ProcessEnv): boolean {
+  return existsSync(statePath(ide, sessionId, env))
 }
 
 function emptyState(): SessionState {

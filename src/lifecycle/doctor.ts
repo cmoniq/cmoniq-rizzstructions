@@ -8,7 +8,7 @@ import { existsSync } from "node:fs"
 import { connect } from "node:net"
 import { dirname, join, resolve } from "node:path"
 import type { ToolUiLink } from "@cmoniq/cmoniq-config"
-import { AGENTIC_IDES, inspectIdePlugins, detectInstalledIdes, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
+import { AGENTIC_IDES, detectInstalledIdes, inspectIdePlugins, isIdeEnabledInRegistry, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir } from "../config-dir.js"
 import { readServiceAddress } from "../service/address.js"
 import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry, readSupervisorCommand } from "../service/cmoniq-tools.js"
@@ -178,11 +178,7 @@ function activeIdesForDoctor(
       }
     }
   }
-  return [...candidates].filter((ide) => {
-    if (registry.ides?.[ide]?.enabled === false) return false
-    if (entry?.ides?.[ide] === false) return false
-    return true
-  })
+  return [...candidates].filter((ide) => isIdeEnabledInRegistry(registry, ide, TOOL_NAME))
 }
 
 /** The check of the plugin slot of every enabled IDE on the machine. */

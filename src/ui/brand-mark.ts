@@ -26,6 +26,8 @@ function resolveBrandMarkPath(): string {
 
 let cachedBrandMarkSvg: string | null = null
 const cachedLockupSvg: Partial<Record<"dark" | "light", string>> = {}
+const cachedSiblingLockupSvg = new Map<string, string | null>()
+const SAFE_BRAND_SLUG = /^[a-z0-9-]+$/
 
 export function readBrandMarkSvg(): string {
   if (cachedBrandMarkSvg === null) {
@@ -60,4 +62,29 @@ export function readBrandLockupSvg(theme: "dark" | "light"): string {
   const svg = readFileSync(resolveBrandLockupPath(theme), "utf8")
   cachedLockupSvg[theme] = svg
   return svg
+}
+
+/**
+ * Load a canonical theme-reactive sibling Cmoniq tool lockup SVG (`lockups/{dark,light}/<slug>.svg`)
+ * when running inside the monorepo, falling back to `null` in standalone installs.
+ */
+export function readSiblingBrandLockupSvg(slug: string, theme: "dark" | "light"): string | null {
+  if (!SAFE_BRAND_SLUG.test(slug)) return null
+  if (slug === "rizzstructions") return readBrandLockupSvg(theme)
+  const key = `${theme}:${slug}`
+  if (cachedSiblingLockupSvg.has(key)) return cachedSiblingLockupSvg.get(key) ?? null
+  const candidates = [
+    resolve(HERE, `../../../../../05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
+    resolve(HERE, `../../../../../../05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
+    resolve(process.cwd(), `05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
+  ]
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      const svg = readFileSync(candidate, "utf8")
+      cachedSiblingLockupSvg.set(key, svg)
+      return svg
+    }
+  }
+  cachedSiblingLockupSvg.set(key, null)
+  return null
 }

@@ -38,10 +38,17 @@ rizzstructions validate --json
 # Inspect recent delivery traces
 rizzstructions trace --tail 20 --json
 
-# Check deterministic instruction adherence across session histories and archive (optionally scoped by date)
+# Check deterministic instruction adherence (`followed`, `not-followed`, `not-needed`, `unmeasurable`) across session histories and archive, plus per-author-session adherence-check results from `cmon-logging` archives (`checks` in JSON, `Adherence checks:` in text)
 rizzstructions adherence --json
 rizzstructions adherence --since 2026-12-26 --json
 ```
+
+The `Adherence checks` section (`checks` array in `--json`) reads check results from the `cmon-logging` archives (honouring `--since` and `--rizz`) and reports for each check (`check`, `rizzId`, `where`):
+
+- `failed` (`delivered` / `notDelivered`): author sessions with at least one `failed` result (even if a later retry passed), split by whether the rizz was delivered in that author session before the first counted result.
+- `passed` (`delivered` / `notDelivered`): author sessions with a `passed` result and no `failed` result, split the same way (multiple runs on one landing count once per author session).
+- `errors`: count of `error` check results (never counted as `failed`).
+- `noAuthorSession`: count of `passed`/`failed` check results without an `author_session`. `not-applicable` results are ignored.
 
 ## 2. Manage General Reminders
 
@@ -93,12 +100,18 @@ rizzstructions domain remove <id> --json
 ## 4. Manage Project Handbooks (Targets) and Skills
 
 ```bash
-# Inspect any project directory read-only (git root, nested monorepo subdir, or plain folder)
-# and print exact playbook authoring and verification commands
-# (also lists hook, CI and release procedures and proposes conditional instructions)
+# Print the read-only guide for the handbook of a project (git root, nested monorepo subdir, or plain
+# folder): its procedures, its rule files and the exact commands that write and verify.
+# A directory that only holds projects gets the list of them instead
 rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]
 
-# Upsert or remove a project handbook
+# Check what is still open: a handbook matches, its paths exist, every placeholder of the templates is
+# replaced, every section of a rule file has a quote or a reason, every quote occurs in its file, and
+# every conditional instruction arrives for its `example`; exit code 0 means that nothing is open
+rizzstructions onboard <dir> --check [--config <dir>] [--json]
+
+# Write or remove a project handbook; `targets set` replaces the whole handbook, so change a part of
+# one in the `targets.json` of the playbook and run `rizzstructions onboard <dir> --check`
 rizzstructions targets set <id> --stdin < target.json
 rizzstructions targets remove <id> --json
 
@@ -107,6 +120,16 @@ rizzstructions skill list --json
 rizzstructions skill set <id> --stdin < skill.json
 rizzstructions skill remove <id> --json
 ```
+
+A rule that the project already has goes into the list `ruleFiles` of the document, word for word and with
+one place: `{ "file": "AGENTS.md", "quote": "<the rule>", "path": "<file or folder>" }`, or `"command"` in place
+of `"path"`. `targets set` writes the conditional instruction that shows the quote there. A section without such
+a rule gets `{ "file": "AGENTS.md", "section": "<the heading>", "reason": "<why>" }`; a file without a heading,
+or a folder whose rule files hold no such rule, gets the same without `"section"`.
+
+Give every other conditional instruction of a handbook that waits for a command or a path the case at which
+it has to arrive: `"example": { "command": "npm run migrate" }` or
+`"example": { "path": "src/api/orders.ts" }`. `--check` tries the conditional instruction with it.
 
 A skill of a domain or handbook comes along with it, or it waits for its situation. Give the entry a
 `situation` ("you fix a bug") and `triggers` when only a part of the work needs the skill: the rules
@@ -117,5 +140,6 @@ command shows the situation.
 ## 5. Verification Checklist After Edits
 
 1. Run `rizzstructions validate --json` (and pass `--project-dir <dir>` when authoring or editing a project handbook to verify cited repo paths exist and post-edit hooks/briefs stay free of unfiltered whole-repo commands) and confirm `ok: true`.
-2. Run `rizzstructions targets test --text "..." --path "..." --json` to verify expected routing.
-3. For visual inspection without editing risk, launch `rizzstructions ui --view-only`.
+2. After a change of a project handbook, run `rizzstructions onboard <dir> --check` until it ends with exit code 0; every open step comes with its cause and the next command.
+3. Run `rizzstructions targets test --text "..." --path "..." --json` to verify the routing of a prompt or a path.
+4. For visual inspection without editing risk, launch `rizzstructions ui --view-only`.

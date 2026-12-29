@@ -8,7 +8,7 @@ import { saveTargetRegistry } from "../targets/save-registry.js"
 import type { TargetRegistry } from "../targets/types.js"
 import { governedPrompts } from "../rizzplays/governed-prompts.js"
 import { createRizzstructionsCockpitDiscovery } from "./cockpit-links.js"
-import { readBrandLockupSvg, readBrandMarkSvg } from "./brand-mark.js"
+import { readBrandLockupSvg, readBrandMarkSvg, readSiblingBrandLockupSvg } from "./brand-mark.js"
 import { handleRizzdecksRoute } from "./rizzdecks-routes.js"
 import { renderStudioHtml } from "./page.js"
 import { resolveScopes } from "../targets/scopes.js"
@@ -161,6 +161,19 @@ export async function startRizzstructionsUiServer(options: StartUiServerOptions)
       const theme = urlPath === "/lockup-light.svg" ? "light" : "dark"
       res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" })
       res.end(readBrandLockupSvg(theme))
+      return
+    }
+
+    const brandLockupMatch =
+      method === "GET" ? /^\/brands\/lockup-([a-z0-9-]+)-(dark|light)\.svg$/.exec(urlPath) : null
+    if (brandLockupMatch) {
+      const svg = readSiblingBrandLockupSvg(brandLockupMatch[1]!, brandLockupMatch[2] as "dark" | "light")
+      if (svg) {
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" })
+        res.end(svg)
+        return
+      }
+      sendJson(res, 404, { error: "Brand lockup not found" })
       return
     }
 

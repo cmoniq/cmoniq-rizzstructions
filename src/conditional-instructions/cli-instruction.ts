@@ -1,9 +1,11 @@
 import { matchDomainScopes, matchUseScopes, scoreDeterministicTargets } from "../classifier/identify.js"
+import { findProjectRoot } from "../core/find-project-root.js"
 import { detectMachineEnv } from "../core/machine-env.js"
 import {
   matchesEnvFilter,
-  matchesPromptCondition,
+  matchesPromptTrigger,
   priorityRank,
+  type PromptCondition,
   type PromptFacts,
   type PromptFormKind,
   type PromptPriority,
@@ -18,7 +20,7 @@ import {
   readTargetRegistry,
 } from "../targets/registry.js"
 import { promptText } from "../targets/conditional-instructions.js"
-import type { TargetInstructionSpec, TargetRegistry } from "../targets/types.js"
+import type { TargetInstructionSpec, TargetInstructionTrigger, TargetRegistry } from "../targets/types.js"
 
 /** The host event a conditional instruction evaluation is made for. */
 export type CliInstructionEvent = "pre-tool" | "post-tool" | "prompt"
@@ -104,8 +106,8 @@ export function normalizeInstructionPath(path: string): string {
   return path.replace(/\\/g, "/").toLowerCase()
 }
 
-/** What the host tells the evaluator about the moment the conditional instruction is asked for. */
-export interface CliInstructionInput {
+/** The moment at which a conditional instruction may speak. */
+export interface InstructionMoment {
   /** The host event. */
   readonly event: CliInstructionEvent
   /** The name of the tool, in the spelling of the host. */
@@ -114,10 +116,16 @@ export interface CliInstructionInput {
   readonly path?: string
   /** The command the tool runs. */
   readonly command?: string
+  /** The root of the project in which the tool runs. */
+  readonly projectDir?: string
   /** What the command printed; the empty text when it printed nothing. */
   readonly output?: string
   /** The prompt of the user. */
   readonly prompt?: string
+}
+
+/** What the host tells the evaluator about the moment the conditional instruction is asked for. */
+export interface CliInstructionInput extends InstructionMoment {
   /** The repository the work belongs to. */
   readonly repo?: string
   /** The directory the work happens in — the host tells it as the workspace of the session. */
@@ -176,27 +184,29 @@ function isEligibleForEvent(spec: TargetInstructionSpec, event: CliInstructionEv
 }
 
 /**
- * The conditional instruction with its tool names in the OpenCode spelling.
+ * The trigger of a conditional instruction with its tool names in the OpenCode spelling.
  *
  * The predicate of the plugin compares the tool of the moment with the tools the conditional instruction
  * names; both sides have to be canonical, or a conditional instruction that names `edit_file` would never
  * match a host that calls its tool `edit`.
  */
-function canonicalizeSpec(spec: TargetInstructionSpec): TargetInstructionSpec {
-  const tools = spec.trigger?.when.tools
-  if (!tools) return spec
+function canonicalizeTrigger(trigger: TargetInstructionTrigger): TargetInstructionTrigger {
+  const canonicalize = (condition: PromptCondition): PromptCondition =>
+    condition.tools ? { ...condition, tools: condition.tools.map(canonicalToolName) } : condition
   return {
-    ...spec,
-    trigger: { ...spec.trigger, when: { ...spec.trigger!.when, tools: tools.map(canonicalToolName) } },
+    ...trigger,
+    when: canonicalize(trigger.when),
+    ...(trigger.any ? { any: trigger.any.map(canonicalize) } : {}),
   }
 }
 
 /** The facts of the moment, as the conditions of a prompt read them. */
-function factsOf(input: CliInstructionInput): PromptFacts {
+function factsOf(input: InstructionMoment): PromptFacts {
   return {
     tool: input.tool ? canonicalToolName(input.tool) : undefined,
     path: input.path ? normalizeInstructionPath(input.path) : undefined,
     command: input.command ?? "",
+    ...(input.projectDir ? { projectDir: input.projectDir } : {}),
     output: input.output ?? "",
     prompt: input.prompt ?? "",
     env: detectMachineEnv(),
@@ -269,12 +279,15 @@ function collectCandidates(registry: TargetRegistry, input: CliInstructionInput,
 /**
  * Whether the conditional instruction speaks at this moment.
  *
- * A conditional instruction with a trigger waits for its condition; one without a trigger belongs to
- * its scope and speaks at the beginning of a turn, where every scope-active prompt activates.
+ * A conditional instruction with a trigger waits for one of its conditions; one without a trigger
+ * belongs to its scope and speaks at the beginning of a turn, where every scope-active prompt activates.
  */
-function speaksAt(spec: TargetInstructionSpec, event: CliInstructionEvent, facts: PromptFacts): boolean {
-  if (spec.trigger) return matchesPromptCondition(spec.trigger.when, facts)
-  return event === "prompt"
+export function speaksAt(spec: TargetInstructionSpec, moment: InstructionMoment, facts = factsOf(moment)): boolean {
+  if (spec.enabled === false) return false
+  if (!matchesEnvFilter(spec.env, facts.env)) return false
+  if (!isEligibleForEvent(spec, moment.event, facts)) return false
+  if (spec.trigger) return matchesPromptTrigger(canonicalizeTrigger(spec.trigger), facts)
+  return moment.event === "prompt"
 }
 
 /**
@@ -284,25 +297,21 @@ function speaksAt(spec: TargetInstructionSpec, event: CliInstructionEvent, facts
  * moment, and answers. It keeps no state and calls no model — a hook may run it on every
  * tool call of a session.
  *
- * The matching is the one of the engine: the same predicate (`matchesPromptCondition`) answers the
+ * The matching is the one of the engine: the same predicate (`matchesPromptTrigger`) answers the
  * question, so a conditional instruction speaks in Antigravity exactly when it speaks in OpenCode.
  */
 export function evaluateCliInstructions(input: CliInstructionInput): CliInstructionMatch[] {
   const registry = readTargetRegistry(input.configDir)
   if (!registry) return []
 
-  const facts = factsOf(input)
-  const machineEnv = facts.env
+  const projectDir = findProjectRoot(input.cwd, input.path)
+  const facts = factsOf({ ...input, ...(projectDir ? { projectDir } : {}) })
   const matches: CliInstructionMatch[] = []
-  for (const candidate of collectCandidates(registry, input, machineEnv)) {
-    if (candidate.spec.enabled === false) continue
-    if (!matchesEnvFilter(candidate.spec.env, machineEnv)) continue
-    if (!isEligibleForEvent(candidate.spec, input.event, facts)) continue
-    const spec = canonicalizeSpec(candidate.spec)
-    if (!speaksAt(spec, input.event, facts)) continue
+  for (const { scope, spec } of collectCandidates(registry, input, facts.env)) {
+    if (!speaksAt(spec, input, facts)) continue
     matches.push({
       id: spec.id,
-      scope: candidate.scope,
+      scope,
       label: spec.label,
       priority: spec.priority ?? "normal",
       form: "full",

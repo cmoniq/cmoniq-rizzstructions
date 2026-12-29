@@ -31,7 +31,8 @@ test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets,
     assert.match(html, /src="\/lockup-light\.svg"/)
     assert.match(html, /class="lc-bar-sub"/)
     assert.match(html, /id="themeToggleBtn"[^>]*class="lc-theme-toggle"/)
-    assert.match(html, /id="cockpitsAnchor" class="cockpits-anchor" hidden/)
+    assert.match(html, /id="cockpitsAnchor" class="lc-brand-switcher"/)
+    assert.match(html, /id="cockpitsMenuBtn" class="lc-brand-switcher-trigger"[^>]*disabled/)
     assert.doesNotMatch(html, /id="closeBtn"|Close Studio/)
     assert.doesNotMatch(html, /class="lc-bar-path"/)
     assert.match(html, /class="lc-disclosure config-path-disclosure"/)
@@ -44,12 +45,19 @@ test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets,
     assert.match(svgRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
     assert.match(await svgRes.text(), /<svg\b[^>]*viewBox="0 0 32 32"/)
 
-    for (const lockupPath of ["/lockup-dark.svg", "/lockup-light.svg"]) {
+    for (const lockupPath of [
+      "/lockup-dark.svg",
+      "/lockup-light.svg",
+      "/brands/lockup-wotter-dark.svg",
+      "/brands/lockup-wotter-light.svg",
+    ]) {
       const lockupRes = await fetch(`${ui.url}${lockupPath}`)
       assert.equal(lockupRes.status, 200)
       assert.match(lockupRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
       assert.match(await lockupRes.text(), /<svg\b/)
     }
+    assert.equal((await fetch(`${ui.url}/brands/lockup-nonexistent-dark.svg`)).status, 404)
+    assert.match(html, /lc-brand-switcher-row-brand/)
 
     // 2. Returns current state + auto-extracted signals
     const stateRes = await fetch(`${ui.url}/api/state`)

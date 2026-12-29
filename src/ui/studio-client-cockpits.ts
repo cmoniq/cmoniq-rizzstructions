@@ -5,7 +5,6 @@
  * Navigates in the same tab (2B); Ctrl/middle-click opens a new tab natively.
  */
 export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
-  const anchorEl = document.getElementById("cockpitsAnchor");
   const menuBtn = document.getElementById("cockpitsMenuBtn");
   const countEl = document.getElementById("cockpitsCount");
   const popoverEl = document.getElementById("cockpitsPopover");
@@ -47,29 +46,88 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
     }
   }
 
+  const SIBLING_BRAND_SLUGS = [
+    "tracehound-pro",
+    "rizzstructions",
+    "benchhound",
+    "converseal",
+    "pigeonhold",
+    "tracehound",
+    "rattorney",
+    "reqcoon",
+    "wotter",
+  ];
+
+  function resolveSiblingBrandSlug(tool, label) {
+    const rawTool = String(tool || "").trim().toLowerCase();
+    const key = rawTool + " " + String(label || "").trim().toLowerCase();
+    if (rawTool === "tracehound-ui" || rawTool === "tracehound-pro" || key.includes("tracehound pro")) {
+      return "tracehound-pro";
+    }
+    if (rawTool === "board-outbox") return "pigeonhold";
+    for (const slug of SIBLING_BRAND_SLUGS) {
+      if (rawTool === slug || key.includes(slug)) return slug;
+    }
+    return null;
+  }
+
   function makeRow(item, active) {
     const href = safeHttpHref(item.url);
     if (!href) return null;
+    const label = item.label || item.tool;
     const a = document.createElement("a");
     a.className = active ? "lc-row cockpits-row selected" : "lc-row cockpits-row";
     a.href = href;
     if (active) a.setAttribute("aria-current", "true");
+    const body = document.createElement("span");
+    body.className = "lc-row-main cockpits-row-body";
+    const slug = resolveSiblingBrandSlug(item.tool, label);
+    if (slug) {
+      const brandWrap = document.createElement("span");
+      brandWrap.className = "lc-brand-switcher-row-brand";
+      const lockup = document.createElement("span");
+      lockup.className = "lc-brand-lockup";
+      const darkImg = document.createElement("img");
+      darkImg.className = "lc-brand-lockup-img is-dark";
+      darkImg.src = "/brands/lockup-" + slug + "-dark.svg";
+      darkImg.alt = label;
+      darkImg.height = 24;
+      const lightImg = document.createElement("img");
+      lightImg.className = "lc-brand-lockup-img is-light";
+      lightImg.src = "/brands/lockup-" + slug + "-light.svg";
+      lightImg.alt = label;
+      lightImg.height = 24;
+      let fellBack = false;
+      const fallbackToText = () => {
+        if (fellBack) return;
+        fellBack = true;
+        const fallbackName = document.createElement("span");
+        fallbackName.className = "lc-row-name cockpits-row-name";
+        fallbackName.textContent = label;
+        brandWrap.replaceWith(fallbackName);
+      };
+      darkImg.addEventListener("error", fallbackToText);
+      lightImg.addEventListener("error", fallbackToText);
+      lockup.appendChild(darkImg);
+      lockup.appendChild(lightImg);
+      brandWrap.appendChild(lockup);
+      body.appendChild(brandWrap);
+    } else {
+      const name = document.createElement("span");
+      name.className = "lc-row-name cockpits-row-name";
+      name.textContent = label;
+      body.appendChild(name);
+    }
+    const host = document.createElement("span");
+    host.className = "lc-row-detail muted";
+    host.textContent = formatHost(item.url);
+    body.appendChild(host);
     const dot = document.createElement("span");
     dot.className = "lc-dot dot dot-success";
     dot.setAttribute("data-tone", "good");
     dot.setAttribute("aria-hidden", "true");
-    const body = document.createElement("span");
-    body.className = "lc-row-main cockpits-row-body";
-    const name = document.createElement("span");
-    name.className = "lc-row-name cockpits-row-name";
-    name.textContent = item.label || item.tool;
-    const host = document.createElement("span");
-    host.className = "lc-row-detail muted";
-    host.textContent = formatHost(item.url);
-    body.appendChild(name);
-    body.appendChild(host);
-    a.appendChild(dot);
     a.appendChild(body);
+    a.appendChild(dot);
     return a;
   }
 
@@ -88,12 +146,18 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
 
   function renderPopover() {
     listEl.replaceChildren();
-    const empty = available.length === 0;
-    if (anchorEl) anchorEl.hidden = empty;
-    menuBtn.hidden = empty;
+    const hasSiblings = available.length > 0;
+    menuBtn.disabled = !hasSiblings;
+    if (hasSiblings) {
+      menuBtn.title = "Switch live Cmoniq cockpit (Ctrl+K)";
+      menuBtn.setAttribute("aria-label", "Rizzstructions studio — switch live Cmoniq cockpit");
+    } else {
+      menuBtn.removeAttribute("title");
+      menuBtn.removeAttribute("aria-label");
+    }
     countEl.textContent = String(available.length);
-    countEl.hidden = empty;
-    if (empty) {
+    countEl.hidden = !hasSiblings;
+    if (!hasSiblings) {
       closePopover();
       return;
     }
@@ -153,6 +217,7 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
   }
 
   menuBtn.addEventListener("click", (evt) => {
+    if (menuBtn.disabled) return;
     evt.stopPropagation();
     const opening = popoverEl.hidden;
     popoverEl.hidden = !opening;

@@ -70,7 +70,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
     assert.ok(textRes.stdout.includes("rizzstructions targets set"))
     assert.ok(textRes.stdout.includes("rizzstructions skill set"))
     assert.ok(textRes.stdout.includes("rizzstructions validate"))
-    assert.ok(textRes.stdout.includes("rizzstructions targets test"))
+    assert.ok(textRes.stdout.includes(`rizzstructions onboard '${repo}' --check --config '${cfg}'`))
     assert.ok(textRes.stdout.includes("full") && textRes.stdout.includes("brief") && textRes.stdout.includes("nudge"))
     assert.ok(textRes.stdout.includes("followUpAction"))
     assert.ok(textRes.stdout.includes("targets/<id>/AGENTS.md"))
@@ -101,7 +101,7 @@ test("onboard inspects a git repository root, stays strictly read-only, and prin
         skillDocument: Record<string, unknown>
         targetDocument: Record<string, unknown>
       }
-      commands: { validate: string; targetsTest: string; skillSet: string; targetSet: string }
+      commands: { validate: string; check: string; skillSet: string; targetSet: string }
     }
     assert.equal(report.command, "onboard")
     assert.equal(report.projectId, "widget")
@@ -434,7 +434,7 @@ test("onboard reads the contribution guide in docs/ and prints its binding rules
       },
     ])
     const handbook = report.templates.rulesMarkdown
-    assert.ok(handbook.indexOf("use an LLM") > 0 && handbook.indexOf("use an LLM") < handbook.indexOf("## Structure"))
+    assert.ok(handbook.indexOf("`docs/CONTRIBUTING.md`") > 0 && handbook.indexOf("`docs/CONTRIBUTING.md`") < handbook.indexOf("## Structure"))
 
     const guide = (await run(["onboard", repo, "--config", work])).stdout
     assert.ok(guide.indexOf("use an LLM") > 0 && guide.indexOf("use an LLM") < guide.indexOf("## 1. Detected Project Signals"))
@@ -546,7 +546,7 @@ test("onboard filters non-binding conversational negations from CONTRIBUTING.md 
     ])
     assert.match(report.templates.rulesMarkdown, /compiled build output/i)
     const guideText = (await run(["onboard", repo, "--config", work])).stdout
-    assert.match(guideText, /distill only concrete code, test, AI-policy, and PR rules/i)
+    assert.match(guideText, /take only concrete rules \(code, tests, AI policy, pull requests\)/i)
     assert.match(guideText, /raw source or compiled output/i)
     assert.match(guideText, /read the actual contents/i)
     assert.match(guideText, /Code Idioms/i)
@@ -609,36 +609,18 @@ test("onboard lists imperative instructions, hook and CI commands and release st
       { path: "docs/release.md", steps: ["Make sure `main` is green.", "Run `npm run build && npm publish`.", "Tell the team."] },
     ])
 
-    const proposals = new Map<string, any>(report.proposedInstructions.map((p: any) => [p.instruction.id, p.instruction]))
-    const commit = proposals.get("parcel-at-git-commit")
-    assert.match("git commit -m x", new RegExp(commit.trigger.when.commandMatches))
-    assert.doesNotMatch("git commit-tree x", new RegExp(commit.trigger.when.commandMatches))
-    assert.match(commit.forms.full, /Conventional Commits/)
-    assert.match(commit.forms.full, /npm run lint/)
-    assert.deepEqual(proposals.get("parcel-at-migrations").trigger.when.pathContains, ["migrations/"])
-    assert.match(proposals.get("parcel-at-npm-publish").forms.full, /1\. Make sure `main` is green\.\n2\. [^\n]+\n3\. Tell the team\./)
-    assert.equal(proposals.has("parcel-at-npm-ci"), true, "the rule tells more than the command")
-    assert.equal(proposals.has("parcel-at-npm-run-build"), false, "a step before the release command is no release command")
-
     const guide = (await run(["onboard", repo, "--config", cfg])).stdout
-    assert.match(guide, /ask the developer first/)
+    for (const line of [...contributionGuides[0].instructions, "`npm run lint && npm test`", "Tell the team."]) assert.ok(guide.includes(line), line)
     assert.deepEqual(snapshotTree(work), before)
-
-    const { conditionalInstructions: _generic, skills: _skills, ...target } = report.templates.targetDocument
-    writeFileSync(join(cfg, "targets.json"), JSON.stringify({ version: 1, targets: {} }))
-    mkdirSync(join(cfg, "targets", "parcel"), { recursive: true })
-    writeFileSync(join(cfg, "targets", "parcel", "AGENTS.md"), report.templates.rulesMarkdown)
-    const approved = JSON.stringify({ ...target, conditionalInstructions: [...proposals.values()] })
-    const written = await run(["targets", "set", "parcel", "--config", cfg, "--stdin"], { stdin: approved })
-    assert.equal(written.status, 0, written.stderr)
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 })
 
 /** The words that make sense only in a directory with source code. */
+/** Words that speak about source code; an exit code is none. */
 const CODE_WORDS =
-  /src\/|lib\/|dist\/|packages\/|\b(?:source|code|codegen|compiled|mangling|lint\w*|build|rebuild|typecheck|monorepo|manifests?|packages?|addons?|architecture|repository|tests?|single-file)\b/i
+  /src\/|lib\/|dist\/|packages\/|\b(?:source|(?<!exit )code|codegen|compiled|mangling|lint\w*|build|rebuild|typecheck|monorepo|manifests?|packages?|addons?|architecture|repository|tests?|single-file)\b/i
 
 /** The lines of a guide that speak about source code; the line that says that none was found does not count. */
 function codeLines(guide: string): string[] {
@@ -670,7 +652,7 @@ test("onboard speaks about source code, tests and builds only where the scan fin
     for (const name of ["nothing-here", "my-notes"]) {
       const guide = await run(["onboard", join(work, name), "--config", join(work, "cfg")])
       assert.equal(guide.status, 0, guide.stderr)
-      const lines = codeLines(guide.stdout).filter((line) => !line.includes("targets test") && !line.includes("rizzstructions validate"))
+      const lines = codeLines(guide.stdout).filter((line) => !line.includes("rizzstructions validate"))
       assert.deepEqual(lines, [], `the guide of ${name} speaks about code`)
       assert.match(guide.stdout, /^- \*\*Source code:\*\* none found \(searched 3 levels down/m)
       assert.ok(guide.stdout.includes("Run every command once in this workspace before you write it down."))
@@ -684,44 +666,6 @@ test("onboard speaks about source code, tests and builds only where the scan fin
       assert.ok(guide.stdout.includes("## Architecture Gotchas"), `the guide of ${name} misses the lines about code`)
       assert.ok(guide.stdout.includes("**Single-Test Loop**"), `the guide of ${name} misses the lines about tests`)
     }
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
-})
-
-test("the commands of the guide set up a valid handbook in an empty directory", async () => {
-  const work = makeTempDir("rizz-onboard-empty-")
-  try {
-    const empty = join(work, "nothing-yet")
-    const cfg = join(work, "cfg")
-    mkdirSync(empty)
-    mkdirSync(cfg)
-    writeFileSync(join(cfg, "targets.json"), "{}\n", "utf8")
-    const res = await run(["onboard", empty, "--config", cfg, "--json"])
-    assert.equal(res.status, 0, res.stderr)
-    const report = JSON.parse(res.stdout) as {
-      projectId: string
-      templates: { rulesRelPath: string; rulesMarkdown: string; skillId: string; skillDocument: unknown; targetDocument: unknown }
-      commands: { targetsTest: string }
-    }
-    mkdirSync(join(cfg, "targets", report.projectId), { recursive: true })
-    writeFileSync(join(cfg, report.templates.rulesRelPath), report.templates.rulesMarkdown, "utf8")
-    for (const [args, document] of [
-      [["skill", "set", report.templates.skillId], report.templates.skillDocument],
-      [["targets", "set", report.projectId], report.templates.targetDocument],
-    ] as const) {
-      const written = await run([...args, "--stdin", "--config", cfg], { stdin: JSON.stringify(document) })
-      assert.equal(written.status, 0, written.stderr)
-    }
-
-    const validated = await run(["validate", "--config", cfg, "--project-dir", empty, "--json"])
-    assert.equal(validated.status, 0, validated.stdout + validated.stderr)
-
-    // The guide has no file to name here: its command tests the directory itself, and that selects the handbook.
-    assert.ok(report.commands.targetsTest.includes(`--path '${empty}'`), report.commands.targetsTest)
-    const routed = await run(["targets", "test", "--path", empty, "--config", cfg, "--json"])
-    const { develop } = JSON.parse(routed.stdout) as { develop: string[] }
-    assert.ok(develop.some((entry) => entry.startsWith(`${report.projectId} `)), JSON.stringify(develop))
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

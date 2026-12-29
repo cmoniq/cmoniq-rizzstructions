@@ -59,16 +59,26 @@ function formatHumanReport(report: AdherenceReport): string {
   const sinceSuffix = report.since ? ` since ${report.since}` : ""
   const lines: string[] = [
     `Adherence (${report.sessionsScanned} session histories in ${report.historyDir}${sinceSuffix})`,
-    `Totals: deliveries=${report.totals.deliveries} followed=${report.totals.followed} not-followed=${report.totals.notFollowed} unmeasurable=${report.totals.unmeasurable}`,
+    `Totals: deliveries=${report.totals.deliveries} followed=${report.totals.followed} not-followed=${report.totals.notFollowed} not-needed=${report.totals.notNeeded} unmeasurable=${report.totals.unmeasurable}`,
   ]
   if (report.rizzes.length === 0) {
     lines.push("No matching rizzes found.")
-    return lines.join("\n")
+  } else {
+    for (const rizz of report.rizzes) {
+      lines.push(
+        `  ${rizz.id}  deliveries=${rizz.deliveries} followed=${rizz.followed} not-followed=${rizz.notFollowed} not-needed=${rizz.notNeeded} unmeasurable=${rizz.unmeasurable} last-delivered=${formatMoment(rizz.lastDeliveredAt)} last-followed=${formatMoment(rizz.lastFollowedAt)}`,
+      )
+    }
   }
-  for (const rizz of report.rizzes) {
-    lines.push(
-      `  ${rizz.id}  deliveries=${rizz.deliveries} followed=${rizz.followed} not-followed=${rizz.notFollowed} unmeasurable=${rizz.unmeasurable} last-delivered=${formatMoment(rizz.lastDeliveredAt)} last-followed=${formatMoment(rizz.lastFollowedAt)}`,
-    )
+  if (report.checks.length === 0) {
+    lines.push("Adherence checks: none")
+  } else {
+    lines.push("Adherence checks:")
+    for (const check of report.checks) {
+      lines.push(
+        `  ${check.check} (${check.rizzId}, ${check.where})  failed-delivered=${check.failed.delivered} failed-not-delivered=${check.failed.notDelivered} passed-delivered=${check.passed.delivered} passed-not-delivered=${check.passed.notDelivered} errors=${check.errors} no-author-session=${check.noAuthorSession}`,
+      )
+    }
   }
   return lines.join("\n")
 }

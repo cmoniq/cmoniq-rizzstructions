@@ -1,3 +1,4 @@
+import { findProjectRoot } from "../core/find-project-root.js"
 import { priorityRank } from "../core/prompt.js"
 import type { ServiceDelivery, ServiceEventRequest, StatePublication } from "./protocol.js"
 
@@ -26,11 +27,13 @@ export function instructionPayload(
     input.path = facts.path
   }
   if (facts?.command) input.command = facts.command
+  const projectDir = findProjectRoot(facts?.cwd, facts?.path)
   return {
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { path: facts.path } : {}),
     ...(changedPaths.length > 0 ? { changedPaths } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
+    ...(projectDir ? { projectDir } : {}),
     ...(facts?.output !== undefined ? { output: facts.output } : {}),
     ...(facts?.prompt ? { text: facts.prompt } : {}),
     ...(Object.keys(input).length ? { input } : {}),

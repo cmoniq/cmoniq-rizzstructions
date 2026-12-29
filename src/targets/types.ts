@@ -5,6 +5,7 @@ import type {
   PromptPriority,
   PromptTrigger,
   PromptUntil,
+  SituationCheck,
 } from "../core/prompt.js"
 import type { InstructionEvent, InstructionSurface } from "../core/types.js"
 import type { SkillRegistryEntry } from "../skills/types.js"
@@ -41,6 +42,12 @@ export interface TargetMatchHints {
 /** The activation window of a conditional instruction of the registry. */
 export type TargetInstructionTrigger = PromptTrigger
 
+/** A command or a path as it occurs in the project, at which a conditional instruction has to arrive. */
+export interface InstructionExample {
+  readonly command?: string
+  readonly path?: string
+}
+
 /** Declarative per-target conditional instruction injection. */
 export interface TargetInstructionSpec {
   readonly id: string
@@ -58,10 +65,25 @@ export interface TargetInstructionSpec {
   readonly until?: PromptUntil
   /** Optional history-observable condition proving the follow-up action was carried out. */
   readonly followUpCheck?: FollowUpCheck
+  /** Optional history-observable condition showing that the situation occurred. */
+  readonly situationCheck?: SituationCheck
+  /** The command or the path with which `rizzstructions onboard --check` tries the conditional instruction. */
+  readonly example?: InstructionExample
+  /** The file of the project from which the forms are quoted word for word, relative to the project directory. */
+  readonly quotedFrom?: string
   /** The environments the prompt belongs to (for example `wsl`). */
   readonly env?: readonly string[]
   /** The three required forms of the prompt (full, brief, and nudge). */
   readonly forms: PromptForms
+}
+
+/** Why no rule was taken from a section of a rule file, or from the rule files of a folder. */
+export interface RuleFileReason {
+  /** The file or the folder, relative to the project directory. */
+  readonly file: string
+  /** The heading of the section; a folder and a file without a heading have none. */
+  readonly section?: string
+  readonly reason: string
 }
 
 export interface TargetSpec {
@@ -82,6 +104,8 @@ export interface TargetSpec {
   readonly match?: TargetMatchHints
   /** Target-specific conditional instruction injections (active only when this target is loaded). */
   readonly conditionalInstructions?: readonly TargetInstructionSpec[]
+  /** The sections of the rule files from which no rule was taken; a rule that was taken is a conditional instruction. */
+  readonly ruleFiles?: readonly RuleFileReason[]
   /**
    * The `develop` / `use` split of this target.
    *
@@ -191,6 +215,8 @@ export interface GeneralReminderSpec {
   readonly triggers?: readonly PromptCondition[]
   /** Optional history-observable condition proving the follow-up action was carried out. */
   readonly followUpCheck?: FollowUpCheck
+  /** Optional history-observable condition showing that the situation occurred. */
+  readonly situationCheck?: SituationCheck
   /** The three required forms of the reminder (full, brief, and nudge). */
   readonly forms: PromptForms
 }

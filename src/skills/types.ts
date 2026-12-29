@@ -8,7 +8,7 @@
  * every other.
  */
 
-import { PROMPT_FORM_KINDS, type FollowUpCheck, type PromptFormKind, type PromptPriority } from "../core/prompt.js"
+import { PROMPT_FORM_KINDS, type FollowUpCheck, type PromptFormKind, type PromptPriority, type SituationCheck } from "../core/prompt.js"
 
 /** The priority of a skill: which one comes first when an event has no room for every due text. */
 export type SkillPriority = PromptPriority
@@ -48,6 +48,8 @@ export interface SkillRegistryEntry {
   readonly triggers?: readonly SkillTrigger[]
   /** Optional history-observable condition proving the follow-up action of the skill was carried out. */
   readonly followUpCheck?: FollowUpCheck
+  /** Optional history-observable condition showing that the situation of the skill occurred. */
+  readonly situationCheck?: SituationCheck
   /**
    * When the agent needs the skill: the end of the sentence "You need this skill when ...".
    *

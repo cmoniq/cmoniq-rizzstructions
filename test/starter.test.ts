@@ -72,6 +72,39 @@ test("listStarterPacks exposes default breath-and-align plus 7 opt-in packs", ()
   assert.equal(packs.length, 8)
 })
 
+test("starter craft domains stay framework-agnostic and include maintainer-grade checks", () => {
+  const { registry, domainFiles } = buildStarterRegistry({
+    packs: [
+      "general-development",
+      "testing-and-reliability",
+      "requirements-engineering",
+      "technical-writing",
+      "web-design",
+    ],
+  })
+  assert.equal(validateRegistryForSave(registry).ok, true)
+
+  for (const [relPath, markdown] of Object.entries(domainFiles)) {
+    assert.doesNotMatch(markdown, /--test-isolation=|node:test/i, `${relPath} must stay runner-agnostic`)
+  }
+  for (const [id, spec] of Object.entries(registry.domains ?? {})) {
+    const summary = `${spec.rulesBrief ?? ""}\n${spec.rulesNudge ?? ""}`
+    assert.doesNotMatch(summary, /--test-isolation=|node:test/i, `${id} summaries must stay runner-agnostic`)
+  }
+
+  const genDev = domainFiles["domains/general-development/AGENTS.md"] ?? ""
+  assert.match(genDev, /public API and contract permanence/i)
+  assert.match(genDev, /sibling implementations.*build artifacts/i)
+  assert.match(genDev, /blast radius on unmodified callers/i)
+  assert.match(genDev, /links and anchors/i)
+
+  const testing = domainFiles["domains/testing-and-reliability/AGENTS.md"] ?? ""
+  assert.match(testing, /non-matching or opt-out inputs stay untouched/i)
+  assert.match(testing, /sibling patterns.*patch coverage/i)
+  assert.match(testing, /doc links and anchors/i)
+  assert.match(testing, /targeted tests while iterating/i)
+})
+
 test("defaultConfigDir reads tools.rizzstructions.playbook from cmoniq-tools.json", () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-playbook-dir-"))
   try {

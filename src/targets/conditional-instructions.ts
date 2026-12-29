@@ -1,4 +1,4 @@
-import { refusalOfFollowUpCheck, refusalOfWindow } from "../core/prompt-conditions.js"
+import { refusalOfFollowUpCheck, refusalOfSituationCheck, refusalOfWindow } from "../core/prompt-conditions.js"
 import {
   formsOrRefusal,
   matchesEnvFilter,
@@ -35,7 +35,10 @@ export function promptText(spec: TargetInstructionSpec, form: PromptFormKind): s
 function textOf(spec: TargetInstructionSpec) {
   return formsOrRefusal(() => {
     const owner = `the conditional instruction "${spec.id}"`
-    const refusal = refusalOfWindow(spec, owner) ?? refusalOfFollowUpCheck(spec.followUpCheck, owner)
+    const refusal =
+      refusalOfWindow(spec, owner) ??
+      refusalOfFollowUpCheck(spec.followUpCheck, owner) ??
+      refusalOfSituationCheck(spec.situationCheck, spec.followUpCheck, owner)
     if (refusal) throw new Error(refusal)
     return {
       full: promptText(spec, "full"),

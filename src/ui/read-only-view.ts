@@ -91,6 +91,7 @@ function conditionText(when: PromptCondition | undefined): string {
   if (when.tools?.length) parts.push("tools: " + when.tools.join(", "))
   if (when.pathContains?.length) parts.push("paths: " + when.pathContains.join(", "))
   if (when.commandMatches) parts.push("command: " + when.commandMatches)
+  if (when.namesPath?.length) parts.push("names: " + when.namesPath.join(", "))
   if (when.promptMatches) parts.push("prompt: " + when.promptMatches)
   if (when.requestMatches) parts.push("reading: " + when.requestMatches)
   if (when.contractPhases?.length) parts.push("phases: " + when.contractPhases.join(", "))

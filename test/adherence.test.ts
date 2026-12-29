@@ -245,6 +245,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 2,
       followed: 1,
       notFollowed: 1,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 3000,
       lastFollowedAt: 3000,
@@ -257,6 +258,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 0,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 1,
       lastDeliveredAt: 1000,
       lastFollowedAt: null,
@@ -269,6 +271,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 1,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 1000,
       lastFollowedAt: 1000,
@@ -281,6 +284,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 1,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 3000,
       lastFollowedAt: 3000,
@@ -293,6 +297,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 1,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 6000,
       lastFollowedAt: 6000,
@@ -305,6 +310,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 0,
       notFollowed: 1,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 1000,
       lastFollowedAt: null,
@@ -317,6 +323,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 0,
       followed: 0,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: null,
       lastFollowedAt: null,
@@ -329,6 +336,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 1,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 6000,
       lastFollowedAt: 6000,
@@ -341,6 +349,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 0,
       notFollowed: 1,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 6000,
       lastFollowedAt: null,
@@ -353,6 +362,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 1,
       followed: 0,
       notFollowed: 0,
+      notNeeded: 0,
       unmeasurable: 1,
       lastDeliveredAt: 1000,
       lastFollowedAt: null,
@@ -362,6 +372,7 @@ test("evaluates followUpCheck across live and archived histories, respects comma
       deliveries: 10,
       followed: 5,
       notFollowed: 3,
+      notNeeded: 0,
       unmeasurable: 2,
     })
   })
@@ -492,7 +503,7 @@ test("--since filters records strictly at the inclusive UTC midnight boundary an
     const report = await evaluateAdherence({ historyDir, configDir, sinceMs: cutoff, env })
     assert.equal(report.since, "2026-12-26")
     assert.equal(report.sessionsScanned, 1)
-    assert.deepEqual(report.totals, { deliveries: 1, followed: 1, notFollowed: 0, unmeasurable: 0 })
+    assert.deepEqual(report.totals, { deliveries: 1, followed: 1, notFollowed: 0, notNeeded: 0, unmeasurable: 0 })
     const runTests = report.rizzes.find((r) => r.id === "reminder:run-tests")
     assert.equal(runTests?.lastDeliveredAt, cutoff)
     assert.equal(runTests?.lastFollowedAt, cutoff)
@@ -558,6 +569,7 @@ test("classifies built-in engine prompts as source builtin and evaluates request
       deliveries: 4,
       followed: 3,
       notFollowed: 1,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 4000,
       lastFollowedAt: 3000,
@@ -570,6 +582,7 @@ test("classifies built-in engine prompts as source builtin and evaluates request
       deliveries: 4,
       followed: 3,
       notFollowed: 1,
+      notNeeded: 0,
       unmeasurable: 0,
       lastDeliveredAt: 8000,
       lastFollowedAt: 7000,
@@ -586,5 +599,134 @@ test("classifies built-in engine prompts as source builtin and evaluates request
       assert.equal(byId.get(id)?.measurable, false)
       assert.equal(byId.get(id)?.deliveries, 0)
     }
+  })
+})
+
+test("evaluates situationCheck into not-needed, not-followed, and followed (even when situationCheck never matched)", async () => {
+  await withTempWorkspace(async ({ configDir, historyDir, xdgConfig, xdgState }) => {
+    writePlaybook(configDir, {
+      skills: {
+        "validate-harness-config": {
+          brief: "Run validate_config.py.",
+          nudge: "Run validate_config.py.",
+          followUpCheck: { commandMatches: "validate_config\\.py\\b" },
+          situationCheck: { pathContains: ["02_configs/opencode/"] },
+        },
+        "no-check-skill": {
+          brief: "No check.",
+          nudge: "No check.",
+        },
+      },
+    })
+    writeRizzplay(xdgConfig, "demo", {
+      schemaVersion: 1,
+      tool: "demo",
+      version: "1.0.0",
+      sourceRizzdeck: "demo/rizzdeck.json",
+      inputHash: "sit-hash",
+      readOnly: true,
+      skills: [
+        {
+          id: "demo-sit",
+          title: "Demo situation",
+          description: "Demo",
+          always: false,
+          priority: "normal",
+          triggers: [],
+          followUpCheck: { commandMatches: "\\bdemo\\s+validate\\b" },
+          situationCheck: { pathContains: ["demo-config/"] },
+          emphasis: [],
+          forms: FORMS,
+        },
+      ],
+      reminders: [],
+      conditionalInstructions: [],
+    })
+
+    // Session 1:
+    // - Delivery 1 (at 1000): unrelated file edit, then redelivered at 3000 -> NOT-NEEDED (situation never occurred).
+    // - Delivery 2 (at 3000): edit inside 02_configs/opencode/, never validated, redelivered at 6000 -> NOT-FOLLOWED.
+    // - Delivery 3 (at 6000): validate_config.py runs WITHOUT any 02_configs/opencode/ edit -> FOLLOWED!
+    // - Delivery 4 (at 8000): unmeasurable skill -> UNMEASURABLE.
+    // - Rizzplay skill (at 8000): no demo-config/ edit before EOF -> NOT-NEEDED.
+    writeHistory(join(historyDir, "opencode__sit.jsonl"), [
+      makeRecord({ seq: 1, at: 1000, deliveries: [{ id: "skill:validate-harness-config:full", form: "full", reason: "activation", tokens: 10 }] }),
+      makeRecord({ seq: 2, at: 2000, work: { tool: "edit", path: "README.md" } }),
+      makeRecord({ seq: 3, at: 3000, deliveries: [{ id: "skill:validate-harness-config:brief", form: "brief", reason: "trigger", tokens: 8 }] }),
+      makeRecord({ seq: 4, at: 4000, work: { tool: "edit", path: "02_configs/opencode/simon-harness/opencode.json" } }),
+      makeRecord({ seq: 5, at: 5000, work: { tool: "bash", command: "npm test" } }),
+      makeRecord({ seq: 6, at: 6000, deliveries: [{ id: "skill:validate-harness-config:nudge", form: "nudge", reason: "trigger", tokens: 4 }] }),
+      makeRecord({ seq: 7, at: 7000, work: { tool: "bash", command: "python3 02_configs/opencode/simon-harness/validate_config.py" } }),
+      makeRecord({
+        seq: 8,
+        at: 8000,
+        deliveries: [
+          { id: "skill:no-check-skill:full", form: "full", reason: "activation", tokens: 10 },
+          { id: "rizzplay:demo:skill:demo-sit", form: "full", reason: "activation", tokens: 10 },
+        ],
+      }),
+    ])
+
+    const { CMONIQ_TOOLS_FILE: _toolsFile, RIZZSTRUCTIONS_CONFIG_DIR: _cfgDir, ...baseEnv } = process.env
+    const env = { ...baseEnv, XDG_CONFIG_HOME: xdgConfig, XDG_STATE_HOME: xdgState }
+    const report = await evaluateAdherence({ historyDir, configDir, env })
+    const byId = new Map(report.rizzes.map((r) => [r.id, r]))
+
+    assert.deepEqual(byId.get("skill:validate-harness-config"), {
+      id: "skill:validate-harness-config",
+      source: "playbook",
+      measurable: true,
+      deliveries: 3,
+      followed: 1,
+      notFollowed: 1,
+      notNeeded: 1,
+      unmeasurable: 0,
+      lastDeliveredAt: 6000,
+      lastFollowedAt: 6000,
+    })
+
+    assert.deepEqual(byId.get("skill:no-check-skill"), {
+      id: "skill:no-check-skill",
+      source: "playbook",
+      measurable: false,
+      deliveries: 1,
+      followed: 0,
+      notFollowed: 0,
+      notNeeded: 0,
+      unmeasurable: 1,
+      lastDeliveredAt: 8000,
+      lastFollowedAt: null,
+    })
+
+    assert.deepEqual(byId.get("rizzplay:demo:skill:demo-sit"), {
+      id: "rizzplay:demo:skill:demo-sit",
+      source: "rizzplay",
+      measurable: true,
+      deliveries: 1,
+      followed: 0,
+      notFollowed: 0,
+      notNeeded: 1,
+      unmeasurable: 0,
+      lastDeliveredAt: 8000,
+      lastFollowedAt: null,
+    })
+
+    assert.deepEqual(report.totals, {
+      deliveries: 5,
+      followed: 1,
+      notFollowed: 1,
+      notNeeded: 2,
+      unmeasurable: 1,
+    })
+
+    const cliHuman = await runCliInProcess(["adherence", "--history", historyDir, "--config", configDir], { env })
+    assert.equal(cliHuman.status, 0, cliHuman.stderr)
+    assert.match(cliHuman.stdout, /not-needed=2/)
+    assert.match(cliHuman.stdout, /skill:validate-harness-config.*followed=1 not-followed=1 not-needed=1 unmeasurable=0/)
+
+    const cliJson = await runCliInProcess(["adherence", "--history", historyDir, "--config", configDir, "--json"], { env })
+    assert.equal(cliJson.status, 0, cliJson.stderr)
+    const parsed = JSON.parse(cliJson.stdout) as { totals: { notNeeded: number } }
+    assert.equal(parsed.totals.notNeeded, 2)
   })
 })

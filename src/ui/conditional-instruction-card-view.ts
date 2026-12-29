@@ -6,9 +6,16 @@
  * It lives in its own module because the page would otherwise grow past its budget: the
  * page is one template literal, and the more code it holds, the harder it is to read.
  */
+import { SESSION_EVENTS } from "../targets/reminders.js"
+
 export const INSTRUCTION_CARD_VIEW = `
 const PRIORITIES = ["critical", "high", "normal", "low"];
 const UNTILS = ["step-end", "turn-end", "scope-end", "condition"];
+
+/** A new conditional instruction. The card has no field for the moments, so they fit every condition that the card offers. */
+function newInstruction(instructions, owner) {
+  return { id: "instruction-" + (instructions.length + 1), label: owner + " reminder", enabled: true, on: ${JSON.stringify(SESSION_EVENTS)}, priority: "normal", trigger: { when: {}, followUpAction: "" }, forms: { full: "" } };
+}
 
 /** The condition of a trigger: the moment the window of a prompt opens. */
 function triggerOf(c) {
@@ -35,6 +42,8 @@ function renderInstructionCard(c, cidx, scope) {
   if (trigger.when.promptMatches) triggerParts.push("prompt");
   if (trigger.when.requestMatches) triggerParts.push("request");
   if ((trigger.when.pathContains || []).length) triggerParts.push("paths");
+  if (trigger.when.commandMatches) triggerParts.push("command");
+  if ((trigger.when.namesPath || []).length) triggerParts.push("named paths");
   if ((trigger.when.tools || []).length) triggerParts.push("tools");
   const triggerSummary = (triggerParts.length ? triggerParts.join(", ") : "always") + (until.kind ? " · until " + until.kind : "");
   return \`

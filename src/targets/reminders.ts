@@ -1,4 +1,9 @@
-import { PROMPT_CONDITIONS, refusalOfFollowUpCheck, refusalOfTriggers } from "../core/prompt-conditions.js"
+import {
+  PROMPT_CONDITIONS,
+  refusalOfFollowUpCheck,
+  refusalOfSituationCheck,
+  refusalOfTriggers,
+} from "../core/prompt-conditions.js"
 import { formsOrRefusal, resolvePromptForms, type PromptPriority } from "../core/prompt.js"
 import { refusalOfSituation, waitForTriggers } from "../core/situation.js"
 import type { ConditionalInstruction, InstructionEvent } from "../core/types.js"
@@ -8,7 +13,7 @@ import type { GeneralReminderSpec, TargetRegistry } from "./types.js"
 export const REMINDER_OWNER = "rizzstructions"
 
 /** The events of a reminder that belongs to every session. */
-const SESSION_EVENTS: readonly InstructionEvent[] = ["prompt", "tool.after", "compaction"]
+export const SESSION_EVENTS: readonly InstructionEvent[] = ["prompt", "tool.after", "compaction"]
 
 /** The priority of the general reminders: they hold in every session. */
 export const REMINDER_PRIORITY: PromptPriority = "high"
@@ -32,7 +37,8 @@ export function refusalOfReminderSituation(reminder: GeneralReminderSpec): strin
   return (
     refusalOfTriggers(reminder.triggers, owner, PROMPT_CONDITIONS) ??
     refusalOfSituation(reminder, owner) ??
-    refusalOfFollowUpCheck(reminder.followUpCheck, owner)
+    refusalOfFollowUpCheck(reminder.followUpCheck, owner) ??
+    refusalOfSituationCheck(reminder.situationCheck, reminder.followUpCheck, owner)
   )
 }
 

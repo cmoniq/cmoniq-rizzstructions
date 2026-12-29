@@ -10,6 +10,8 @@ import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import {
   extractAllTargetSignals,
+  hasProjectHandbook,
+  hasUsageManual,
   readTargetRegistry,
   synthesizeTargetDescription,
 } from "../targets/registry.js"
@@ -17,7 +19,8 @@ import { resolveScopes } from "../targets/scopes.js"
 import type { TargetRegistry, TargetSpec } from "../targets/types.js"
 import { governedPromptSummaries, type GovernedPromptSummary } from "../rizzplays/governed-prompts.js"
 import { refuseGovernedId } from "./governance.js"
-import { printJson, readDocument, readRegistryOf, refuseMissingId, saveRegistry } from "./manage-io.js"
+import { checkRegistry, printJson, readDocument, readRegistryOf, refuseMissingId, saveRegistry } from "./manage-io.js"
+import { takeOverRules } from "./take-over-rules.js"
 
 /** The `targets` command: list, test, describe, set, remove. */
 export async function runTargetsCommand(args: readonly string[]): Promise<number> {
@@ -206,10 +209,32 @@ function setTarget(configDir: string, id: string | undefined, args: readonly str
     return 2
   }
   const next: TargetRegistry = { ...registry, targets: { ...registry.targets, [id]: spec.spec } }
+  // The shape comes first: a field of the wrong type has a refusal of its own.
+  if (!checkRegistry(next)) return 1
+  if (!holdsHandbook(spec.spec)) {
+    reportRefusal(refusalOfEmptyHandbook(id, document.document, registry.targets?.[id] !== undefined), CLI_REFUSED)
+    return 2
+  }
   const saved = saveRegistry(configDir, next)
   if (!saved.ok) return 1
   printJson({ command: "targets set", id, target: spec.spec, path: saved.path })
   return 0
+}
+
+/** Whether a document has any part of a handbook; colour, environments and match hints only say something about one. */
+function holdsHandbook(spec: TargetSpec): boolean {
+  return hasProjectHandbook(spec) || hasUsageManual(spec) || Boolean(spec.domains?.length || spec.description?.trim())
+}
+
+/** Without this refusal, an empty document or one around a handbook would replace the stored handbook with nothing. */
+function refusalOfEmptyHandbook(id: string, document: Record<string, unknown>, isStored: boolean): string {
+  return (
+    `REFUSED: the project handbook "${id}" was not written: the document holds no handbook.\n` +
+    `  The fields of the document: ${Object.keys(document).join(", ") || "none"}\n` +
+    "  A handbook has content in at least one of these fields: description, rules, skills, conditionalInstructions, mcpServers, domains, scopes, or a quote in ruleFiles.\n" +
+    `  The way out: rizzstructions targets set ${id} --stdin with the whole handbook; rizzstructions onboard <project-dir> prints one to start from.` +
+    (isStored ? `\n  To delete the stored handbook: rizzstructions targets remove ${id}` : "")
+  )
 }
 
 /** Take a target out of the registry. */
@@ -248,6 +273,11 @@ function removeTarget(configDir: string, id: string | undefined, asJson: boolean
   return 0
 }
 
+/** The way out names the whole document: a document with the corrected field alone would replace the handbook. */
+function wayOutOfField(id: string, expected: string): string {
+  return `  The way out: make the field ${expected} and run rizzstructions targets set ${id} --stdin with the whole document again.`
+}
+
 /** The target of a document, or the refusal that says why the document is not one. */
 function toTarget(id: string, document: Record<string, unknown>): { ok: true; spec: TargetSpec } | { ok: false; error: string } {
   const colour = document.colour
@@ -257,7 +287,7 @@ function toTarget(id: string, document: Record<string, unknown>): { ok: true; sp
       error:
         `REFUSED: the target was not written: its colour is not a string.\n` +
         `  The target was: "${id}"\n` +
-        `  The way out: rizzstructions targets set ${id} --json {"colour": "..."}.`,
+        wayOutOfField(id, "a string"),
     }
   }
   for (const field of ["name", "description"] as const) {
@@ -268,7 +298,7 @@ function toTarget(id: string, document: Record<string, unknown>): { ok: true; sp
         error:
           `REFUSED: the target was not written: its ${field} is not a string.\n` +
           `  The target was: "${id}"\n` +
-          `  The way out: rizzstructions targets set ${id} --json {"${field}": "..."}.`,
+          wayOutOfField(id, "a string"),
       }
     }
   }
@@ -279,7 +309,7 @@ function toTarget(id: string, document: Record<string, unknown>): { ok: true; sp
       error:
         `REFUSED: the target was not written: its skills are not a list of skill ids.\n` +
         `  The target was: "${id}"\n` +
-        `  The way out: rizzstructions targets set ${id} --json {"skills": [...]}.`,
+        wayOutOfField(id, "a list of skill ids"),
     }
   }
   const mcpServers = document.mcpServers
@@ -289,11 +319,10 @@ function toTarget(id: string, document: Record<string, unknown>): { ok: true; sp
       error:
         `REFUSED: the target was not written: its mcpServers are not a list of server names.\n` +
         `  The target was: "${id}"\n` +
-        `  The way out: rizzstructions targets set ${id} --json {"mcpServers": [...]}.`,
+        wayOutOfField(id, "a list of server names"),
     }
   }
   // The id of a target is the key it has in the registry, not a field of the target.
-  const { id: _id, ...fields } = document
-  const spec = fields as unknown as TargetSpec
-  return { ok: true, spec }
+  const { id: _id, ruleFiles, ...fields } = document
+  return takeOverRules(id, fields as unknown as TargetSpec, ruleFiles)
 }

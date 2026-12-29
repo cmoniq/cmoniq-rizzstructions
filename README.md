@@ -174,7 +174,7 @@ Browse the `rizzstructions` listing on [Glama](https://glama.ai/mcp/servers/cmon
 | :--- | :--- |
 | `rizzstructions init` / `update` / `doctor` / `uninstall` | Additive lifecycle management for playbook, tool registry, and IDE plugin slots |
 | `rizzstructions packs` / `validate` | List neutral starter packs or validate `targets.json` and playbook files |
-| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print the rules of its contribution guides, the commands of its commit hooks and CI workflows, its release steps, proposed conditional instructions for the developer to approve, and exact playbook authoring and verification commands (`--json`) |
+| `rizzstructions onboard [dir]` | Inspect any project directory read-only and print the rules of its contribution guides, the commands of its commit hooks and CI workflows, its release steps, its rule files with the rules that its handbook holds, and exact playbook authoring and verification commands; list the possible projects of a directory that is none itself; `--check` lists what is still open (`--json`) |
 | `rizzstructions reminder` / `domain` / `skill` / `targets` | Mutate and test reminders, craft domains, skills, and project handbooks (`--json`) |
 | `rizzstructions adopt` / `unadopt` | Adopt a native `SKILL.md` or Cmoniq tool's `rizzplay` (or restore standalone skills) |
 | `rizzstructions rizzplays list` / `show` | Inspect compiled read-only `rizzplay` entries from sibling tools |

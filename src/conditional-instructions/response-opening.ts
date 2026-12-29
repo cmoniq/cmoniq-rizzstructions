@@ -204,7 +204,7 @@ export function renderResponseOpening(snapshot: ContractOpeningSnapshot | undefi
     ``,
     ...closureInstruction,
     ``,
-    `4. End with a concise \`tl;dr\` at the very bottom (NEVER at the top; skip for trivial 1-line replies): closure state + 1-line session context, numbered items (\`1.\`, \`2.\`, ...), lettered \`A\`/\`B\` option tables (\`Option | Proposed action | Use if\`) for any choices, then \`---\` and \`Reply with e.g. 1A, 2B.\`.`,
+    `4. End with a concise \`tl;dr\` at the very bottom (NEVER at the top; skip for trivial 1-line replies): closure state + 1-line session context, numbered items (\`1.\`, \`2.\`, ...), lettered \`A\`/\`B\` option tables (\`Option | Proposed action | Confidence | Reason | Use if\`) for any choices — and include a confidence level and concise reason on every proposal — then \`---\` and \`Reply with e.g. 1A, 2B.\`.`,
   )
 
   return lines.join("\n")

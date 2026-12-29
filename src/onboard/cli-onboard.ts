@@ -6,7 +6,7 @@
  * project skills, and conditional instructions with all three prompt forms (`full`, `brief`, `nudge`).
  */
 import { existsSync, statSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { resolve } from "node:path"
 import { VALUE_FLAGS } from "../cli-commands.js"
 import { readFlag, tokenize } from "../cli-levels.js"
 import { defaultConfigDir } from "../config-dir.js"
@@ -14,168 +14,36 @@ import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import { printJson } from "../manage/manage-io.js"
 import { holdsSourceCode, listAuthoringRules } from "./authoring-rules.js"
+import { buildTemplates, listProjectRules, type OnboardTemplates } from "./build-templates.js"
+import { runCheckOnboarding } from "./cli-check-onboarding.js"
+import { printPossibleProjects } from "./cli-possible-projects.js"
 import { SEARCH_DEPTH, SEARCH_DIRECTORIES } from "./detect-languages.js"
+import { findPossibleProjects, showsProject } from "./find-possible-projects.js"
 import { inspectProjectDirectory, type ProjectInspection } from "./inspect.js"
+import { listRuleFiles, readMatchingHandbooks, type RuleFileList } from "./list-rule-files.js"
 import { listProcedures } from "./project-procedures.js"
-import { listProposals, proposeInstructions, type ProposedInstruction } from "./propose-instructions.js"
+import { renderRuleFiles } from "./render-rule-files.js"
+import { shellQuote } from "./shell-quote.js"
 
 const VALID_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i
-const ONBOARD_USAGE = "rizzstructions onboard [dir] [--id <project-id>] [--config <dir>] [--json]"
-/** Cross-IDE file-editing tool names matched case-insensitively across Claude Code, OpenCode, Codex, and Antigravity. */
-const ONBOARD_WRITE_TOOLS = [
-  "edit",
-  "write",
-  "multiedit",
-  "apply_patch",
-  "edit_file",
-  "write_file",
-  "replace_file_content",
-  "multi_replace_file_content",
-  "write_to_file",
-] as const
-/** Ready-to-customize playbook templates emitted by `rizzstructions onboard`. */
-export interface OnboardTemplates {
-  readonly rulesRelPath: string
-  readonly rulesAbsPath: string
-  readonly rulesMarkdown: string
-  readonly skillId: string
-  readonly skillDocument: Record<string, unknown>
-  readonly targetDocument: Record<string, unknown>
-}
+const ONBOARD_USAGE = "rizzstructions onboard [dir] [--id <project-id> | --check] [--config <dir>] [--json]"
 
 /** Exact CLI commands for authoring and verifying the project handbook. */
 export interface OnboardCommands {
   readonly skillSet: string
   readonly targetSet: string
   readonly validate: string
-  readonly targetsTest: string
+  readonly check: string
 }
 
 /** JSON report returned by `rizzstructions onboard --json`. */
-export interface OnboardReport extends ProjectInspection {
+export interface OnboardReport extends ProjectInspection, RuleFileList {
   readonly command: "onboard"
   readonly configDir: string
+  /** The rules for writing the handbook, as the printed guide lists them. */
+  readonly authoringRules: readonly string[]
   readonly templates: OnboardTemplates
   readonly commands: OnboardCommands
-  /** Proposals for the developer; `onboard` writes none of them. */
-  readonly proposedInstructions: readonly ProposedInstruction[]
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`
-}
-
-/** The parts of the handbook template that describe source code. */
-const RULES_TEMPLATE_FOR_CODE = [
-  "## Architecture Gotchas",
-  "- Document non-obvious invariants verified by reading the actual files (for example codegen, build-transform/mangling configs and which files actually hold maps, generated artifacts, build post-processing checks, runtime/package splits such as browser vs. server bundles, shared extension hooks/plugin lifecycles, or workspace dependency constraints) that source edits must keep in sync.",
-  "- State explicitly whether tests import raw source (`src/`) or compiled build output (`lib/` / `dist/`), and whether a build step must run before tests so edits are never tested against stale artifacts.",
-  "",
-  "## Code Idioms & Conventions",
-  "- Document non-obvious code-level idioms from the core entry points and addons (intentional shortcuts/hacks, hook-chaining patterns, style/type/lint boundaries, and compatibility shims) so reviewers and editors do not treat deliberate repository idioms as bugs.",
-  "- Keep changes minimal and scoped to the task; verify behavior with focused tests after edits.",
-  "",
-] as const
-/** What takes their place in a directory without source code. */
-const RULES_TEMPLATE_WITHOUT_CODE = [
-  "## Conventions",
-  "- Document the rules that no single file shows (for example where a new file belongs, how files are named, and what stays untouched).",
-  "- Keep changes minimal and scoped to the task.",
-  "",
-] as const
-
-function buildTemplates(info: ProjectInspection): OnboardTemplates {
-  const { projectId, projectDir, signals, suggestedMatch, playbook } = info
-  const rulesRelPath = `targets/${projectId}/AGENTS.md`
-  const rulesAbsPath = join(playbook.configDir, rulesRelPath)
-  const code = holdsSourceCode(info)
-  const checkPlaceholder = code
-    ? "the project's focused single-file or single-package test command"
-    : "the project's own check for a changed file"
-  const triggerPath = signals.sourceDirs[0] ? `${signals.sourceDirs[0]}/` : suggestedMatch.paths[0] ?? projectDir
-  const skillId = `${projectId}-workflow`
-
-  const rulesMarkdown = [
-    `# ${projectId} — Project Handbook`,
-    "",
-    signals.description ?? (code ? `Architecture and verification rules for ${projectId}.` : `Working rules for ${projectId}.`),
-    "",
-    ...listProjectRules(info),
-    "## Structure",
-    signals.topLevelDirs.length > 0
-      ? `- Top-level directories: ${signals.topLevelDirs.join(", ")}`
-      : `- Project root: ${projectDir}`,
-    ...(signals.manifests.length > 0 ? [`- Manifests: ${signals.manifests.join(", ")}`] : []),
-    "",
-    ...(code ? RULES_TEMPLATE_FOR_CODE : RULES_TEMPLATE_WITHOUT_CODE),
-    "## Verification",
-    ...signals.testCommands.map((command) => `- ${command}`),
-    ...(code
-      ? [
-          ...(signals.testCommands.length > 0 ? [] : ["- Document the focused build, typecheck, and test commands before editing."]),
-          "- Document the exact single-file or single-test filter command (for example `--grep`, `-k`, or a direct test path) and any runtime requirements (for example Node/Python version flags) verified against the actual workspace.",
-        ]
-      : ["- Document how a changed file is checked here, with the exact command where one exists."]),
-    "",
-  ].join("\n")
-
-  const skillDocument: Record<string, unknown> = {
-    description: code ? `Focused architecture and verification workflow for ${projectId}.` : `Working steps and checks for ${projectId}.`,
-    situation: `you edit files under ${triggerPath}`,
-    content: [
-      `# ${projectId} Workflow`,
-      "",
-      `1. Inspect relevant files under ${signals.sourceDirs.join(", ") || projectDir} before editing.`,
-      code
-        ? `2. Run focused single-file or single-package verification (${checkPlaceholder}) after code edits.`
-        : `2. Run ${checkPlaceholder} after edits.`,
-      code ? "3. Report exact commands run and observed test results." : "3. Report what you checked and what you observed.",
-      "",
-    ].join("\n"),
-    brief: `Inspect ${projectId} boundaries first, keep edits minimal, and run ${checkPlaceholder} after edits.`,
-    nudge: `${projectId}: verify edits with ${checkPlaceholder}.`,
-    priority: "normal",
-    triggers: [{ pathContains: [triggerPath] }],
-  }
-
-  const targetDocument: Record<string, unknown> = {
-    description: signals.description ?? `Project handbook for ${projectId} (${projectDir}).`,
-    colour: "info",
-    rules: rulesRelPath,
-    rulesBrief: `Follow ${code ? `${projectId} architecture boundaries` : `the rules of ${projectId}`} and verify every change with ${checkPlaceholder}.`,
-    rulesNudge: `${projectId}: run ${checkPlaceholder} before finishing.`,
-    match: {
-      paths: [...suggestedMatch.paths],
-      ...(suggestedMatch.repos.length > 0 ? { repos: [...suggestedMatch.repos] } : {}),
-      ...(suggestedMatch.keywords.length > 0 ? { keywords: [...suggestedMatch.keywords] } : {}),
-    },
-    skills: [skillId],
-    conditionalInstructions: [
-      {
-        id: `${projectId}-post-edit-verify`,
-        label: code ? `Verify ${projectId} edits with focused tests` : `Check ${projectId} edits`,
-        on: "tool.after",
-        priority: "normal",
-        trigger: {
-          when: {
-            tools: [...ONBOARD_WRITE_TOOLS],
-            pathContains: [triggerPath],
-          },
-          followUpAction: `Run ${checkPlaceholder} and confirm it passes.`,
-        },
-        until: "turn-end",
-        forms: {
-          full: code
-            ? `You edited code in ${projectId}. Run ${checkPlaceholder} (never an unfiltered whole-repo test or build loop) and report observed results.`
-            : `You edited files in ${projectId}. Run ${checkPlaceholder} and report what you observed.`,
-          brief: `Run ${checkPlaceholder} after editing ${projectId} files.`,
-          nudge: `Verify ${projectId}: ${checkPlaceholder}.`,
-        },
-      },
-    ],
-  }
-
-  return { rulesRelPath, rulesAbsPath, rulesMarkdown, skillId, skillDocument, targetDocument }
 }
 
 /** The instructions of the guides beyond the binding rules; the guide shows them, the handbook template does not. */
@@ -187,51 +55,32 @@ function listOtherInstructions(info: ProjectInspection): string[] {
   )
 }
 
-/** The rules of the project's own contribution guides; empty when the project has no guide. */
-function listProjectRules(info: ProjectInspection): string[] {
-  const guides = info.signals.contributionGuides
-  if (guides.length === 0) return []
-  return [
-    "## Rules of the project",
-    ...guides.flatMap((guide) => [
-      `Read \`${guide.path}\` in full; its sentences that read as binding:`,
-      ...(guide.bindingRules.length > 0 ? guide.bindingRules.map((rule) => `- ${rule}`) : ["- no binding rule recognised"]),
-      ...(guide.omittedRules > 0 ? [`- and ${guide.omittedRules} more in \`${guide.path}\``] : []),
-      "",
-    ]),
-  ]
-}
-
 /** Builds the complete structured onboarding report for a project directory. */
 export function buildOnboardReport(
   projectDir: string,
   options: { readonly id?: string; readonly configDir: string },
 ): OnboardReport {
   const info = inspectProjectDirectory(projectDir, options)
-  const templates = buildTemplates(info)
+  const rules = listRuleFiles(info.projectDir, readMatchingHandbooks(info.projectDir, info.playbook.configDir))
+  const templates = buildTemplates(info, rules.ruleFiles.map(({ file }) => file))
   const cfgArg = shellQuote(info.playbook.configDir)
-  const probePath = info.signals.sampleFilePath ?? info.projectDir
+  const dirArg = shellQuote(info.projectDir)
 
   const commands: OnboardCommands = {
     skillSet: `rizzstructions skill set ${templates.skillId} --config ${cfgArg} --stdin <<'JSON'\n${JSON.stringify(templates.skillDocument, null, 2)}\nJSON`,
     targetSet: `rizzstructions targets set ${info.projectId} --config ${cfgArg} --stdin <<'JSON'\n${JSON.stringify(templates.targetDocument, null, 2)}\nJSON`,
-    validate: `rizzstructions validate --config ${cfgArg} --project-dir ${shellQuote(info.projectDir)} --json`,
-    targetsTest: `rizzstructions targets test --path ${shellQuote(probePath)} --config ${cfgArg} --json`,
+    validate: `rizzstructions validate --config ${cfgArg} --project-dir ${dirArg} --json`,
+    check: `rizzstructions onboard ${dirArg} --check --config ${cfgArg}`,
   }
 
   return {
     command: "onboard",
     configDir: info.playbook.configDir,
+    authoringRules: listAuthoringRules(info, rules.ruleFiles.length > 0),
     ...info,
+    ...rules,
     templates,
     commands,
-    proposedInstructions: proposeInstructions(
-      info.projectId,
-      info.projectDir,
-      info.signals.contributionGuides,
-      info.signals.procedures,
-      ONBOARD_WRITE_TOOLS,
-    ),
   }
 }
 
@@ -250,6 +99,38 @@ function listCodeSignals(info: ProjectInspection): string[] {
   ]
 }
 
+/**
+ * The step in which the agent chooses the rules that a project already has (`SRQ-RIZ-097`).
+ *
+ * Which rule matters where takes judgement, so the guide says how to judge and the check compares
+ * what a program can compare.
+ */
+function renderRuleStep(report: OnboardReport): string[] {
+  return [
+    "### Step 3c — Choose the rules that belong to one command or one path",
+    "The project states its rules in these files:",
+    ...renderRuleFiles(report),
+    "",
+    "Read each of these files in full. For every rule that an agent can break with one command or in one file or folder, add an entry to `ruleFiles` in step 3d. The rule then reaches an agent exactly there. Give every section of a rule file an answer: one or more quotes, or a reason.",
+    "- `file` and `quote`: copy the rule word for word; `onboard --check` compares it with the file.",
+    "- `path` (a folder ends with `/`) or `command`: the place where the mistake would happen, not the command that the rule recommends. For \"Never edit the generated client, run `make client`\", the place is the path of the generated client.",
+    "- A rule with several places gets one entry for each of them. A place can hold several rules.",
+    "- Leave out the rules that hold everywhere, such as naming or style. Their file keeps them.",
+    "- For a section without such a rule, add `{ \"file\": \"<the file>\", \"section\": \"<the heading>\", \"reason\": \"<why none of its rules belongs to a command or a path>\" }`. A file without a heading needs no `section`.",
+    "- One reason with a folder as `file` and without `section` holds for every rule file in the folder, such as a folder of templates.",
+    "",
+    "These are the rules of the project itself, so take them over without asking the developer.",
+    "",
+  ]
+}
+
+/** What to offer the developer for a rule at a command that cannot be undone: the text alone may come too late. */
+const PERMISSION_PROMPT = [
+  "If a rule guards a command that cannot be undone, such as a push, a release or the deletion of data, offer the developer a permission prompt for it, because in Claude Code the text arrives together with the result of the command:",
+  "- Add `{ \"kind\": \"command\", \"resource\": \"<command>*\", \"effect\": \"ask\" }` to `entries` in `~/.config/cmoniq/agent-settings.json` and show the output of `rizzstructions ide settings plan`.",
+  "- Run `rizzstructions ide settings approve` only after the developer agrees. The prompt then holds for every project on this computer.",
+]
+
 /** Renders the human/agent-readable structured Markdown onboarding guide. */
 export function renderOnboardGuide(report: OnboardReport): string {
   const gitSummary = !report.git.isGitRepo
@@ -258,6 +139,7 @@ export function renderOnboardGuide(report: OnboardReport): string {
       ? `nested project in git repo "${report.git.repoName}" at "${report.git.relativePathFromRepoRoot}"`
       : `git repository root "${report.git.repoName}"`
 
+  const hasRuleFiles = report.ruleFiles.length > 0
   const lines: string[] = [
     `# rizzstructions Project Onboarding Guide — \`${report.projectId}\``,
     "",
@@ -272,14 +154,23 @@ export function renderOnboardGuide(report: OnboardReport): string {
     `- **Git context:** ${gitSummary}`,
     ...listCodeSignals(report),
     `- **Existing docs/conventions:** ${report.signals.docs.length > 0 ? report.signals.docs.join(", ") : "none detected"}`,
+    `- **Rule files:** ${report.ruleFiles.length > 0 ? `${report.ruleFiles.length} (step 3c)` : "none"}`,
     `- **Top-level directories:** ${report.signals.topLevelDirs.length > 0 ? report.signals.topLevelDirs.join(", ") : "none"}`,
     `- **Playbook config dir:** \`${report.configDir}\` (targets.json=${report.playbook.targetsJsonExists ? "present" : "missing"}, registered=${report.playbook.targetAlreadyRegistered ? "yes" : "no"})`,
     "",
     "## 2. Authoring Rules",
-    ...listAuthoringRules(report),
+    ...report.authoringRules.map((rule) => `- ${rule}`),
     "",
     "## 3. Exact Playbook Write Commands",
     "",
+    ...(report.playbook.targetAlreadyRegistered
+      ? [
+          `**Stop: the playbook already holds a handbook \`${report.projectId}\`. The commands below replace it as a whole, with its rules and its skill.**`,
+          `- If it belongs to this project, leave them out: run \`${report.commands.check}\` and correct only what it lists.`,
+          `- If it belongs to another project, choose another id: \`rizzstructions onboard ${shellQuote(report.projectDir)} --id <project-id>\`.`,
+          "",
+        ]
+      : []),
     `### Step 3a — Write project handbook rules at \`${report.templates.rulesAbsPath}\``,
     "```markdown",
     report.templates.rulesMarkdown.trimEnd(),
@@ -290,93 +181,80 @@ export function renderOnboardGuide(report: OnboardReport): string {
     report.commands.skillSet,
     "```",
     "",
-    "### Step 3c — Register the project handbook and conditional instructions",
+    ...(hasRuleFiles ? renderRuleStep(report) : []),
+    `### Step ${hasRuleFiles ? "3d" : "3c"} — Register the project handbook and conditional instructions`,
     "```bash",
     report.commands.targetSet,
     "```",
     "",
-    ...listProposals(report.proposedInstructions),
     "## 4. Exact Verification Commands (run both before finishing)",
     "```bash",
     report.commands.validate,
-    report.commands.targetsTest,
+    report.commands.check,
     "```",
     `- \`validate --json\` must return \`"ok": true\`.`,
-    `- \`targets test --json\` must list \`${report.projectId}\` under \`develop\`.`,
+    "- `onboard --check` must end with exit code 0. It lists every step that is still open, with the cause and the next command.",
+    ...(hasRuleFiles ? ["", ...PERMISSION_PROMPT] : []),
   ]
   return lines.join("\n")
 }
 
-/** Runs `rizzstructions onboard [dir] [--id <id>] [--config <dir>] [--json]`. */
+function refuse(reason: string): number {
+  reportRefusal(`REFUSED: ${reason}\n  Usage: ${ONBOARD_USAGE}`, CLI_REFUSED)
+  return 2
+}
+
+/** Runs `rizzstructions onboard`: the guide of a directory, its check, or the possible projects below it. */
 export async function runOnboardCommand(args: readonly string[]): Promise<number> {
   const tokens = tokenize(args, VALUE_FLAGS)
   const positional = tokens.filter((t) => t.kind === "word").map((t) => t.text)
   if (positional.length > 1) {
-    reportRefusal(
-      `REFUSED: onboard accepts at most one project directory, got ${positional.length}: ${positional.join(", ")}.\n` +
-        `  Usage: ${ONBOARD_USAGE}`,
-      CLI_REFUSED,
-    )
-    return 2
+    return refuse(`onboard accepts at most one project directory, got ${positional.length}: ${positional.join(", ")}.`)
   }
-
-  const idFlagIdx = args.indexOf("--id")
-  if (idFlagIdx >= 0 && (idFlagIdx + 1 >= args.length || args[idFlagIdx + 1]!.startsWith("-"))) {
-    reportRefusal(`REFUSED: --id requires a project handbook id.\n  Usage: ${ONBOARD_USAGE}`, CLI_REFUSED)
-    return 2
+  const lacksValue = (flag: string): boolean => {
+    const index = args.indexOf(flag)
+    return index >= 0 && (index + 1 >= args.length || args[index + 1]!.startsWith("-"))
   }
-  const configFlagIdx = args.indexOf("--config")
-  if (configFlagIdx >= 0 && (configFlagIdx + 1 >= args.length || args[configFlagIdx + 1]!.startsWith("-"))) {
-    reportRefusal(`REFUSED: --config requires a directory path.\n  Usage: ${ONBOARD_USAGE}`, CLI_REFUSED)
-    return 2
-  }
+  if (lacksValue("--id")) return refuse("--id requires a project handbook id.")
+  if (lacksValue("--config")) return refuse("--config requires a directory path.")
 
   const explicitId = readFlag(args, "--id")
   if (explicitId !== undefined && !VALID_ID_PATTERN.test(explicitId)) {
-    reportRefusal(
-      `REFUSED: invalid project handbook id "${explicitId}" (must match ${VALID_ID_PATTERN.source}).\n` +
-        `  Usage: ${ONBOARD_USAGE}`,
-      CLI_REFUSED,
-    )
-    return 2
+    return refuse(`invalid project handbook id "${explicitId}" (must match ${VALID_ID_PATTERN.source}).`)
+  }
+  const checks = args.includes("--check")
+  if (checks && explicitId !== undefined) {
+    return refuse(`--check reads the handbooks that match the directory; leave out --id ${explicitId}.`)
   }
 
   const rawDir = positional[0] ?? process.cwd()
   const targetDir = resolve(rawDir)
   if (!existsSync(targetDir)) {
-    reportRefusal(
-      `REFUSED: project directory does not exist: ${rawDir}\n` +
-        `  Resolved path: ${targetDir}\n` +
-        `  Usage: ${ONBOARD_USAGE}`,
-      CLI_REFUSED,
-    )
-    return 2
+    return refuse(`project directory does not exist: ${rawDir}\n  Resolved path: ${targetDir}`)
   }
-  let isDir = false
-  try {
-    isDir = statSync(targetDir).isDirectory()
-  } catch {
-    isDir = false
-  }
-  if (!isDir) {
-    reportRefusal(
-      `REFUSED: target path is not a directory: ${rawDir}\n` +
-        `  Resolved path: ${targetDir}\n` +
-        `  Usage: ${ONBOARD_USAGE}`,
-      CLI_REFUSED,
-    )
-    return 2
+  if (!statSync(targetDir).isDirectory()) {
+    return refuse(`target path is not a directory: ${rawDir}\n  Resolved path: ${targetDir}`)
   }
 
-  const configDir = readFlag(args, "--config") ?? defaultConfigDir()
+  const asJson = args.includes("--json")
+  const givenConfig = readFlag(args, "--config")
+  const configDir = givenConfig ? resolve(givenConfig) : defaultConfigDir()
+  const configFlag = givenConfig ? ` --config ${shellQuote(configDir)}` : ""
+  if (checks) return runCheckOnboarding({ projectDir: targetDir, configDir, configFlag }, asJson)
+  if (explicitId === undefined && !showsProject(targetDir)) {
+    const paths = findPossibleProjects(targetDir)
+    if (paths.length > 0) {
+      const rules = listRuleFiles(targetDir, readMatchingHandbooks(targetDir, configDir))
+      printPossibleProjects(targetDir, paths, rules, configFlag, asJson)
+      return 0
+    }
+  }
+
   const report = buildOnboardReport(targetDir, {
     ...(explicitId ? { id: explicitId } : {}),
     configDir,
   })
-  if (args.includes("--json")) {
-    printJson(report)
-    return 0
-  }
-  printResult(renderOnboardGuide(report))
+  if (asJson) printJson(report)
+  else printResult(renderOnboardGuide(report))
   return 0
 }

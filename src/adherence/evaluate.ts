@@ -18,6 +18,15 @@ import {
   type AdherenceRizzSource,
   type AdherenceRizzSpec,
 } from "./catalog.js"
+import {
+  evaluateCheckResults,
+  parseSinceDate,
+  recordSessionDelivery,
+  type CheckAdherenceSummary,
+  type SessionDeliveryIndex,
+} from "./check-results.js"
+
+export { parseSinceDate }
 
 /** Thrown when a history directory named by `--history` (or an unreadable default dir) cannot be opened. */
 export class AdherenceDirectoryError extends Error {
@@ -40,6 +49,7 @@ export interface RizzAdherenceSummary {
   readonly deliveries: number
   readonly followed: number
   readonly notFollowed: number
+  readonly notNeeded: number
   readonly unmeasurable: number
   readonly lastDeliveredAt: number | null
   readonly lastFollowedAt: number | null
@@ -55,8 +65,10 @@ export interface AdherenceReport {
     readonly deliveries: number
     readonly followed: number
     readonly notFollowed: number
+    readonly notNeeded: number
     readonly unmeasurable: number
   }
+  readonly checks: readonly CheckAdherenceSummary[]
 }
 
 /** Inputs to `evaluateAdherence`. */
@@ -65,34 +77,11 @@ export interface EvaluateAdherenceOptions {
   /** True when the caller explicitly passed `--history <dir>` so missing paths fail with exit code 2. */
   readonly explicitHistoryDir?: boolean
   readonly configDir?: string
+  readonly cmonLogDir?: string
   readonly rizzId?: string
   /** Inclusive lower bound (UTC epoch ms); records with `record.at < sinceMs` are excluded. */
   readonly sinceMs?: number
   readonly env?: NodeJS.ProcessEnv
-}
-
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-
-/**
- * Parse a strict `YYYY-MM-DD` UTC calendar date into its inclusive `00:00:00.000Z` epoch timestamp,
- * returning `undefined` for malformed or non-existent calendar dates (such as `2026-02-30`).
- */
-export function parseSinceDate(raw: string): number | undefined {
-  const match = ISO_DATE_RE.exec(raw.trim())
-  if (!match) return undefined
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  const ms = Date.UTC(year, month - 1, day)
-  const check = new Date(ms)
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== month - 1 ||
-    check.getUTCDate() !== day
-  ) {
-    return undefined
-  }
-  return ms
 }
 
 interface MutableStats {
@@ -102,9 +91,15 @@ interface MutableStats {
   deliveries: number
   followed: number
   notFollowed: number
+  notNeeded: number
   unmeasurable: number
   lastDeliveredAt: number | null
   lastFollowedAt: number | null
+}
+
+interface PendingDelivery {
+  readonly at: number
+  situationMatched: boolean
 }
 
 function isNonWithdrawalDelivery(delivery: InjectionDelivery): boolean {
@@ -123,18 +118,24 @@ function isSpecMeasurable(spec: AdherenceRizzSpec | undefined): boolean {
   return spec !== undefined && (followUpChecksOf(spec).length > 0 || spec.hasWorkUntil)
 }
 
+function matchesWorkCheckInRecord(
+  check: NonNullable<AdherenceRizzSpec["followUpCheck"]>,
+  record: InjectionStepRecord,
+): boolean {
+  const work = record.work
+  if (!work) return false
+  return matchesPromptCondition(check, {
+    tool: work.tool,
+    path: work.path,
+    command: work.command,
+    env: [],
+  })
+}
+
 function matchesSpecInRecord(spec: AdherenceRizzSpec, record: InjectionStepRecord): boolean {
   const checks = followUpChecksOf(spec)
   if (checks.length > 0) {
-    const work = record.work
-    if (!work) return false
-    const facts = {
-      tool: work.tool,
-      path: work.path,
-      command: work.command,
-      env: [],
-    }
-    return checks.some((check) => matchesPromptCondition(check, facts))
+    return checks.some((check) => matchesWorkCheckInRecord(check, record))
   }
   if (!spec.hasWorkUntil) return false
   return record.transitions.some(
@@ -143,6 +144,21 @@ function matchesSpecInRecord(spec: AdherenceRizzSpec, record: InjectionStepRecor
       transition.kind === "deactivated" &&
       transition.reason === "until",
   )
+}
+
+function recordUnfollowedOutcome(
+  id: string,
+  openDelivery: PendingDelivery,
+  catalog: ReadonlyMap<string, AdherenceRizzSpec>,
+  stats: Map<string, MutableStats>,
+): void {
+  const entry = ensureStats(stats, id, catalog)
+  const spec = catalog.get(id)
+  if (spec?.situationCheck && !openDelivery.situationMatched) {
+    entry.notNeeded += 1
+  } else {
+    entry.notFollowed += 1
+  }
 }
 
 function collectHistoryFiles(historyDir: string, explicitHistoryDir: boolean): string[] {
@@ -201,6 +217,7 @@ function ensureStats(
     deliveries: 0,
     followed: 0,
     notFollowed: 0,
+    notNeeded: 0,
     unmeasurable: 0,
     lastDeliveredAt: null,
     lastFollowedAt: null,
@@ -214,9 +231,10 @@ async function scanSessionFile(
   filePath: string,
   catalog: ReadonlyMap<string, AdherenceRizzSpec>,
   stats: Map<string, MutableStats>,
+  sessionDeliveries: SessionDeliveryIndex,
   sinceMs?: number,
 ): Promise<boolean> {
-  const pending = new Map<string, { readonly at: number }>()
+  const pending = new Map<string, PendingDelivery>()
   let matchedRecord = false
   let stream: ReturnType<typeof createReadStream>
   try {
@@ -231,16 +249,20 @@ async function scanSessionFile(
     for await (const line of reader) {
       const record = parseLine(line)
       if (!record) continue
+      const delivered = record.deliveries.filter(isNonWithdrawalDelivery)
+      for (const delivery of delivered) {
+        recordSessionDelivery(sessionDeliveries, record.session, canonicalRizzId(delivery.id), record.at)
+      }
       if (sinceMs !== undefined && record.at < sinceMs) continue
       matchedRecord = true
 
-      const delivered = record.deliveries.filter(isNonWithdrawalDelivery)
       const redeliveredIds = new Set(delivered.map((delivery) => canonicalRizzId(delivery.id)))
 
       // 1. A new non-withdrawal delivery closes the previous follow-up window before this record.
       for (const id of redeliveredIds) {
-        if (!pending.has(id)) continue
-        ensureStats(stats, id, catalog).notFollowed += 1
+        const openDelivery = pending.get(id)
+        if (!openDelivery) continue
+        recordUnfollowedOutcome(id, openDelivery, catalog, stats)
         pending.delete(id)
       }
 
@@ -257,6 +279,10 @@ async function scanSessionFile(
           entry.lastFollowedAt =
             entry.lastFollowedAt === null ? openDelivery.at : Math.max(entry.lastFollowedAt, openDelivery.at)
           pending.delete(id)
+          continue
+        }
+        if (spec.situationCheck && !openDelivery.situationMatched && matchesWorkCheckInRecord(spec.situationCheck, record)) {
+          openDelivery.situationMatched = true
         }
       }
 
@@ -272,10 +298,11 @@ async function scanSessionFile(
           entry.unmeasurable += 1
           continue
         }
-        if (pending.has(id)) {
-          entry.notFollowed += 1
+        const existingOpen = pending.get(id)
+        if (existingOpen) {
+          recordUnfollowedOutcome(id, existingOpen, catalog, stats)
         }
-        pending.set(id, { at: record.at })
+        pending.set(id, { at: record.at, situationMatched: false })
       }
     }
   } catch (error) {
@@ -285,9 +312,9 @@ async function scanSessionFile(
     reader.close()
   }
 
-  // 4. Unmatched deliveries at end of session history are classified as not-followed.
-  for (const id of pending.keys()) {
-    ensureStats(stats, id, catalog).notFollowed += 1
+  // 4. Unmatched deliveries at end of session history are classified as not-needed or not-followed.
+  for (const [id, openDelivery] of pending.entries()) {
+    recordUnfollowedOutcome(id, openDelivery, catalog, stats)
   }
   return sinceMs === undefined || matchedRecord
 }
@@ -302,11 +329,19 @@ export async function evaluateAdherence(options: EvaluateAdherenceOptions): Prom
     ensureStats(stats, spec.id, catalog)
   }
 
+  const sessionDeliveries: SessionDeliveryIndex = new Map()
   let sessionsScanned = 0
   for (const file of files) {
-    const scanned = await scanSessionFile(file, catalog, stats, options.sinceMs)
+    const scanned = await scanSessionFile(file, catalog, stats, sessionDeliveries, options.sinceMs)
     if (scanned) sessionsScanned += 1
   }
+  const checks = evaluateCheckResults({
+    sessionDeliveries,
+    rizzId: options.rizzId,
+    sinceMs: options.sinceMs,
+    cmonLogDir: options.cmonLogDir,
+    env: options.env,
+  })
 
   const targetFilter = options.rizzId !== undefined ? canonicalRizzId(options.rizzId) : undefined
   const rizzes: RizzAdherenceSummary[] = [...stats.values()]
@@ -319,6 +354,7 @@ export async function evaluateAdherence(options: EvaluateAdherenceOptions): Prom
       deliveries: entry.deliveries,
       followed: entry.followed,
       notFollowed: entry.notFollowed,
+      notNeeded: entry.notNeeded,
       unmeasurable: entry.unmeasurable,
       lastDeliveredAt: entry.lastDeliveredAt,
       lastFollowedAt: entry.lastFollowedAt,
@@ -329,9 +365,10 @@ export async function evaluateAdherence(options: EvaluateAdherenceOptions): Prom
       deliveries: acc.deliveries + entry.deliveries,
       followed: acc.followed + entry.followed,
       notFollowed: acc.notFollowed + entry.notFollowed,
+      notNeeded: acc.notNeeded + entry.notNeeded,
       unmeasurable: acc.unmeasurable + entry.unmeasurable,
     }),
-    { deliveries: 0, followed: 0, notFollowed: 0, unmeasurable: 0 },
+    { deliveries: 0, followed: 0, notFollowed: 0, notNeeded: 0, unmeasurable: 0 },
   )
 
   return {
@@ -340,5 +377,6 @@ export async function evaluateAdherence(options: EvaluateAdherenceOptions): Prom
     sessionsScanned,
     rizzes,
     totals,
+    checks,
   }
 }

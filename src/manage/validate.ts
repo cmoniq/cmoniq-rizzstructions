@@ -15,6 +15,7 @@ import { findBriefsMissingCommands } from "../lifecycle/brief-command-check.js"
 import { CLI_REFUSED } from "../logging/events.js"
 import { printResult, reportRefusal } from "../logging/output.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
+import { SCOPED_COMMAND_HINT } from "./find-whole-repo-command.js"
 import { printJson } from "./manage-io.js"
 import { validateHandbookHygiene } from "./validate-handbook-hygiene.js"
 
@@ -144,23 +145,28 @@ function validateText(
       : undefined
   if (hygiene && !hygiene.ok) {
     const parts: string[] = []
+    const waysOut: string[] = []
     if (hygiene.missingPaths.length > 0) {
+      waysOut.push("cite full paths that exist in the project, for example packages/<pkg>/src/...")
       parts.push(
         `missing repo paths (${hygiene.missingPaths.length}): ${hygiene.missingPaths.map((m) => `${m.path} [${m.owner}]`).join(", ")}`,
       )
     }
     if (hygiene.postEditBloat.length > 0) {
+      waysOut.push(SCOPED_COMMAND_HINT)
       parts.push(
         `whole-repo commands in post-edit hooks/briefs (${hygiene.postEditBloat.length}): ${hygiene.postEditBloat.map((b) => `"${b.matched}" in ${b.owner}.${b.field}`).join(", ")}`,
       )
     }
     const error = parts.join("; ")
+    const wayOut = waysOut.join("; ")
     if (asJson) {
       printJson({
         command: "validate",
         path,
         ok: false,
         error,
+        wayOut,
         missingPaths: hygiene.missingPaths,
         postEditBloat: hygiene.postEditBloat,
       })
@@ -168,7 +174,7 @@ function validateText(
     reportRefusal(
       `REFUSED: handbook hygiene check failed against ${hygiene.projectDir}.\n` +
         `  The cause was: ${error}\n` +
-        "  The way out: cite full existing repo-relative paths (e.g. packages/<pkg>/src/...) and replace unfiltered whole-repo commands in tool.after hooks or brief/nudge forms with scoped single-file or single-package commands.",
+        `  The way out: ${wayOut}`,
       CLI_REFUSED,
     )
     return 1

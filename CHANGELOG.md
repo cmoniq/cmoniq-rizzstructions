@@ -2,6 +2,35 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.14.0 - 2026-12-29
+
+### Added
+
+- `rizzstructions init` names `rizzstructions onboard` as the next step for each project.
+- `rizzstructions onboard <dir> --check` lists what is still open in the setup of a project, with the cause and the next command. It ends with exit code 0 when nothing is open.
+- The check names every section of a rule file for which the handbook holds neither a quote nor a reason, so no section is skipped unnoticed.
+- The rules that a project already has arrive when they matter. `rizzstructions onboard` lists the rule files of the project, such as `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`. `rizzstructions targets set` takes a rule from them as a quote with a command or a path, and an agent then sees the quote, word for word, at that command or path. In Antigravity no text can arrive there.
+- The condition `namesPath` for conditional instructions and reminders: the work names a file or folder of the project, in a tool call or in a shell command.
+- In a folder that only holds projects, `rizzstructions onboard` lists them.
+- `rizzstructions adherence` reports `not-needed` when the situation of an instruction never occurred (`situationCheck`), and shows the results of the check scripts that rizzdecks declare.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.10.0`, `@cmoniq/cmoniq-ide-adapter` `^0.16.0`, and `@cmoniq/cmoniq-rizzler` `^0.7.0`.
+- Move cockpit navigation links into the left brand switcher in the Studio web UI.
+- Make starter craft domains framework-agnostic with explicit maintainer checks.
+
+### Removed
+
+- `rizzstructions onboard` no longer proposes conditional instructions, and its JSON no longer has the field `proposedInstructions`. The text search behind it found too few of the rules. Now the agent reads the rule files and chooses.
+
+### Fixed
+
+- The Studio offers only moments that really occur for a new instruction.
+- `rizzstructions validate --project-dir` accepts short texts that only describe a test command, and names a command to write instead of one it refuses.
+- `rizzstructions targets set` refuses a document that holds no handbook, such as `{}`, and leaves the stored handbook as it is. Until now, the document replaced it.
+- Honor disabled IDEs from `cmoniq-tools.json` in `init`, `update`, and `doctor`.
+
 ## 0.13.0 - 2026-12-28
 
 ### Added

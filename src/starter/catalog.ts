@@ -68,22 +68,45 @@ export const OPT_IN_DOMAINS: Readonly<Record<string, StarterDomainTemplate>> = {
     spec: {
       description: "Cross-project software architecture, KISS/YAGNI, and maintainable code boundaries.",
       rules: "domains/general-development/AGENTS.md",
-      rulesBrief: "Prefer proven tools over bespoke glue, keep boundaries reversible, favour clarity over cleverness, and design CLIs with machine-readable --json output.",
-      rulesNudge: "Keep code clear, reversible, and boring; prefer proven tools and --json CLIs.",
+      rulesBrief:
+        "Prefer proven tools over bespoke glue, keep boundaries reversible, favour clarity over cleverness, guard public API/export boundaries and unmodified callers, and design CLIs with machine-readable --json output.",
+      rulesNudge: "Keep code clear, reversible, and boring; guard public exports, unmodified callers, and --json CLIs.",
       match: { keywords: ["architecture", "refactor", "build vs buy", "cli design"] },
     },
-    rulesMarkdown: `# General Development Craft\n\n- Prefer well-maintained, tested tools over bespoke glue.\n- Keep dependencies boring and reversible behind thin boundaries.\n- Optimize for clarity over cleverness: explicit failure modes and small cohesive modules.\n- Build user-facing CLIs with machine-readable \`--json\` output on stdout and diagnostics on stderr.\n`,
+    rulesMarkdown: [
+      "# General Development Craft",
+      "",
+      "- Prefer well-maintained, tested tools over bespoke glue.",
+      "- Keep dependencies boring and reversible behind thin boundaries.",
+      "- Optimize for clarity over cleverness: explicit failure modes and small cohesive modules.",
+      "- Guard public API and contract permanence: keep new helpers private until a public contract is needed, avoid hooking internal third-party APIs, and treat exported symbols, CLI flags, and config keys as long-term surface.",
+      "- Inspect sibling implementations, package exports, and emitted build artifacts whenever touching shared helpers, entry points, or public exports.",
+      "- Check blast radius on unmodified callers and default paths: keep default/off paths low-overhead, restore mutated global state in `finally`, and verify links and anchors when editing documentation.",
+      "- Build user-facing CLIs with machine-readable `--json` output on stdout and diagnostics on stderr.",
+      "",
+    ].join("\n"),
   },
   "testing-and-reliability": {
     id: "testing-and-reliability",
     spec: {
       description: "Fast deterministic tests, boundary coverage, and reproduction-first bugfixes.",
       rules: "domains/testing-and-reliability/AGENTS.md",
-      rulesBrief: "Reproduce bugs with a failing test before fixing; test real contracts and negative paths in hermetic temp fixtures; never weaken assertions to force green.",
-      rulesNudge: "Reproduce before fixing; test boundaries and refusal paths hermetically.",
+      rulesBrief:
+        "Reproduce bugs with a failing test before fixing; test real contracts, negative-path invariance, sibling parity, and patch branch coverage in hermetic fixtures; run targeted tests while iterating and the full suite pre-commit; never weaken assertions to force green.",
+      rulesNudge:
+        "Reproduce before fixing; verify negative-path invariance, patch branch coverage, and sibling parity hermetically.",
       match: { keywords: ["unit test", "bugfix", "repro", "flaky", "regression"] },
     },
-    rulesMarkdown: `# Testing & Reliability Craft\n\n- Reproduce reported bugs with a minimal failing test before editing production code.\n- Test contracts, boundary inputs, and refusal paths in hermetic temporary workspaces.\n- Keep suites fast and low-CPU: run targeted tests while iterating, share an in-process tier (\`--test-isolation=none\`) with in-process CLI calls and cached fixtures where hermetic, and reserve \`--test-isolation=process\` plus real binary/stdin smoke tests for process-boundary suites.\n- Avoid flaky sleeps and ambient state; never weaken assertions to force tests green.\n`,
+    rulesMarkdown: [
+      "# Testing & Reliability Craft",
+      "",
+      "- Reproduce reported bugs with a minimal failing test before editing production code.",
+      "- Test contracts, boundary inputs, and negative paths in hermetic temporary workspaces — explicitly verify that non-matching or opt-out inputs stay untouched (no unintended mutations or side effects).",
+      "- Audit sibling patterns and every new branch in your diff so patch coverage covers error, fallback, and edge paths without leaving dead branches; verify doc links and anchors when updating docs.",
+      "- Keep iteration fast and clean: run targeted tests while iterating and the full affected suite once before committing; keep ad-hoc scratch probes outside the repository tree or remove them before finishing.",
+      "- Avoid flaky sleeps and ambient state; never weaken assertions to force tests green.",
+      "",
+    ].join("\n"),
   },
   "requirements-engineering": {
     id: "requirements-engineering",

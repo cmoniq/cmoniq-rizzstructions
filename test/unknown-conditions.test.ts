@@ -22,11 +22,12 @@ const EVERY_CONDITION = {
   outputMatches: "failed",
   promptMatches: "deploy",
   requestMatches: "\\bbugs?\\b",
+  namesPath: ["src/"],
   contractPhases: ["validated"],
 }
 
-/** The conditions of the trigger of a skill: the phase belongs to the request contract, not to the work. */
-const { contractPhases: _phase, ...EVERY_CONDITION_OF_A_SKILL } = EVERY_CONDITION
+/** The conditions of the trigger of a skill: the phase belongs to the request contract, and a skill waits for paths with `pathContains`. */
+const { contractPhases: _phase, namesPath: _named, ...EVERY_CONDITION_OF_A_SKILL } = EVERY_CONDITION
 
 /** The window of a conditional instruction whose trigger holds these conditions. */
 const openedBy = (when: unknown, any?: unknown) => ({ trigger: { when, ...(any ? { any } : {}), followUpAction: "Read the first failure." } })
@@ -227,4 +228,130 @@ test("a rizz of a compiled rizzplay that names an unknown condition never speaks
   assert.deepEqual(refused.map(({ ruleId }) => ruleId).sort(), ["rizzplay:shop:instruction:newer", "rizzplay:shop:reminder:newer", "rizzplay:shop:skill:newer"])
   for (const { reason } of refused) assert.match(reason ?? "", /"focus"/)
   for (const { detail } of undeliveredInstructions(refused, [], [], new Set())) assert.match(detail, /The way out: update rizzstructions .*shop/)
+})
+
+test("situationCheck accepts only tools, pathContains, and commandMatches, and requires followUpCheck across playbook rizzes", () => {
+  const validFollowUp = { commandMatches: "validate_config\\.py" }
+  const validSituation = { tools: ["edit"], pathContains: ["02_configs/opencode/"], commandMatches: "opencode" }
+  const targets: readonly (readonly [string, (situationCheck: unknown, withFollowUp?: boolean) => object])[] = [
+    [
+      "conditional instruction",
+      (situationCheck, withFollowUp = true) =>
+        PLACES["the general layer"]!({
+          id: "ci-sit",
+          label: "CI Sit",
+          on: "tool.after",
+          forms: FORMS,
+          ...(withFollowUp ? { followUpCheck: validFollowUp } : {}),
+          situationCheck,
+        }),
+    ],
+    [
+      "reminder",
+      (situationCheck, withFollowUp = true) => ({
+        general: {
+          reminders: [
+            {
+              id: "rem-sit",
+              title: "Rem Sit",
+              forms: FORMS,
+              ...(withFollowUp ? { followUpCheck: validFollowUp } : {}),
+              situationCheck,
+            },
+          ],
+        },
+      }),
+    ],
+    [
+      "disabled reminder",
+      (situationCheck, withFollowUp = true) => ({
+        general: {
+          reminders: [
+            {
+              id: "rem-sit-off",
+              title: "Rem Sit Off",
+              enabled: false,
+              forms: FORMS,
+              ...(withFollowUp ? { followUpCheck: validFollowUp } : {}),
+              situationCheck,
+            },
+          ],
+        },
+      }),
+    ],
+    [
+      "skill",
+      (situationCheck, withFollowUp = true) => ({
+        skills: {
+          "shop-workflow": {
+            brief: "B.",
+            nudge: "N.",
+            ...(withFollowUp ? { followUpCheck: validFollowUp } : {}),
+            situationCheck,
+          },
+        },
+      }),
+    ],
+  ]
+
+  for (const [label, build] of targets) {
+    assert.equal(refusalOf(build(validSituation, true)), "", `${label} accepts valid situationCheck with followUpCheck`)
+    assert.match(refusalOf(build(validSituation, false)), /followUpCheck/, `${label} refuses situationCheck without followUpCheck`)
+    assert.match(refusalOf(build({})), /names no condition/, `${label} refuses empty situationCheck`)
+    assert.match(refusalOf(build("02_configs/")), /must be an object/, `${label} refuses non-object situationCheck`)
+    for (const disallowed of ["outputMatches", "promptMatches", "requestMatches", "contractPhases", "pathContain"]) {
+      const refusal = refusalOf(build({ [disallowed]: disallowed === "contractPhases" ? ["validated"] : "x" }))
+      assert.match(refusal, new RegExp(`"${disallowed}"`), `${label} refuses ${disallowed}: ${refusal}`)
+    }
+    assert.match(refusalOf(build({ tools: [] })), /empty list/, `${label} refuses empty tools list`)
+    assert.match(refusalOf(build({ pathContains: [""] })), /empty word/, `${label} refuses empty word`)
+    assert.match(refusalOf(build({ commandMatches: "" })), /empty pattern/, `${label} refuses empty pattern`)
+    assert.match(refusalOf(build({ commandMatches: "bad(" })), /no regular expression/, `${label} refuses invalid regex`)
+  }
+})
+
+test("a rizz of a compiled rizzplay with an invalid situationCheck or without followUpCheck never speaks, and the others do", async () => {
+  const validFollowUp = { commandMatches: "npm test" }
+  const validSituation = { pathContains: ["src/"] }
+  const skill = { title: "A skill", description: "A skill.", always: false, priority: "normal", emphasis: [], forms: { ...FORMS, full: "The skill." } }
+  const reminder = { title: "A reminder", situation: "you run the tests", priority: "normal", forms: { ...FORMS, full: "The reminder." } }
+  const instruction = { title: "An instruction", on: "tool.after", priority: "normal", forms: FORMS }
+  const rizzplay = {
+    skills: [
+      { ...skill, id: "no-followup", triggers: [{ commandMatches: "npm test" }], situationCheck: validSituation },
+      { ...skill, id: "bad-cond", triggers: [{ commandMatches: "npm test" }], followUpCheck: validFollowUp, situationCheck: { outputMatches: "x" } },
+      { ...skill, id: "good", triggers: [{ commandMatches: "npm test" }], followUpCheck: validFollowUp, situationCheck: validSituation },
+    ],
+    reminders: [
+      { ...reminder, id: "no-followup", triggers: [{ commandMatches: "npm test" }], situationCheck: validSituation },
+      { ...reminder, id: "bad-empty", triggers: [{ commandMatches: "npm test" }], followUpCheck: validFollowUp, situationCheck: { pathContains: [] } },
+      { ...reminder, id: "good", triggers: [{ commandMatches: "npm test" }], followUpCheck: validFollowUp, situationCheck: validSituation },
+    ],
+    conditionalInstructions: [
+      { ...instruction, id: "no-followup", ...openedBy({ commandMatches: "npm test" }), situationCheck: validSituation },
+      { ...instruction, id: "bad-regex", ...openedBy({ commandMatches: "npm test" }), followUpCheck: validFollowUp, situationCheck: { commandMatches: "bad(" } },
+      { ...instruction, id: "good", ...openedBy({ commandMatches: "npm test" }), followUpCheck: validFollowUp, situationCheck: validSituation },
+    ],
+  } as unknown as Rizzplay
+  const engine = new RizzstructionsEngine()
+  for (const prompt of compileRizzplayPrompts(rizzplay, "shop")) engine.register(prompt)
+
+  const spoken = await engine.evaluate("s1", "tool.after", { tool: "bash", command: "npm test", output: "ok" }, { pushTranscript: () => {} })
+
+  assert.deepEqual(
+    spoken.map(({ ruleId }) => ruleId).sort(),
+    ["rizzplay:shop:instruction:good", "rizzplay:shop:reminder:good", "rizzplay:shop:skill:good"],
+  )
+  const refused = engine.getTrace("s1").filter(({ action }) => action === "error")
+  assert.deepEqual(
+    refused.map(({ ruleId }) => ruleId).sort(),
+    [
+      "rizzplay:shop:instruction:bad-regex",
+      "rizzplay:shop:instruction:no-followup",
+      "rizzplay:shop:reminder:bad-empty",
+      "rizzplay:shop:reminder:no-followup",
+      "rizzplay:shop:skill:bad-cond",
+      "rizzplay:shop:skill:no-followup",
+    ],
+  )
 })

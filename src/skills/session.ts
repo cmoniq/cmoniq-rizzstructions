@@ -1,5 +1,10 @@
 import { readSkillBody, resolveSessionSkill } from "./registry.js"
-import { refusalOfFollowUpCheck, refusalOfTriggers, SKILL_CONDITIONS } from "../core/prompt-conditions.js"
+import {
+  refusalOfFollowUpCheck,
+  refusalOfSituationCheck,
+  refusalOfTriggers,
+  SKILL_CONDITIONS,
+} from "../core/prompt-conditions.js"
 import { PromptFormValidationError } from "../core/prompt.js"
 import { declaredScopes } from "./declared-scopes.js"
 import { situationOf, waitingSkills, type WaitingSkill } from "./skill-list.js"
@@ -212,7 +217,12 @@ export function resolveSessionSkills(
     if (!body) continue
     const wrongTrigger =
       refusalOfTriggers(registry.skills?.[entry.id]?.triggers, `the skill "${entry.id}"`, SKILL_CONDITIONS) ??
-      refusalOfFollowUpCheck(registry.skills?.[entry.id]?.followUpCheck, `the skill "${entry.id}"`)
+      refusalOfFollowUpCheck(registry.skills?.[entry.id]?.followUpCheck, `the skill "${entry.id}"`) ??
+      refusalOfSituationCheck(
+        registry.skills?.[entry.id]?.situationCheck,
+        registry.skills?.[entry.id]?.followUpCheck,
+        `the skill "${entry.id}"`,
+      )
     if (wrongTrigger) {
       refused.push({ id: entry.id, cause: wrongTrigger })
       continue

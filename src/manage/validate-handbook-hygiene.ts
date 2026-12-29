@@ -2,13 +2,14 @@
  * Deterministic handbook hygiene checks for `rizzstructions validate --project-dir <dir>`:
  *   1. Repo-path existence check: verifies backticked repo-relative paths cited in project
  *      handbooks (`AGENTS.md`) and attached skills actually exist under `projectDir`.
- *   2. Post-edit bloat check: refuses unfiltered whole-repo build/test/lint commands inside
+ *   2. Post-edit bloat check: refuses commands that build, test or lint the whole repository inside
  *      `rulesBrief`, `rulesNudge`, skill short forms, and `tool.after` conditional instructions.
  */
 import { existsSync, readFileSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { skillBodyCandidates } from "../skills/registry.js"
 import type { TargetRegistry, TargetSpec } from "../targets/types.js"
+import { findWholeRepoCommand } from "./find-whole-repo-command.js"
 
 /** One cited path in a handbook or skill that does not exist in `projectDir`. */
 export interface MissingPathFinding {
@@ -68,26 +69,6 @@ const GENERATED_DIR_PREFIX = /^(?:dist|build|out|target|coverage|node_modules|\.
 const PACKAGE_OUTPUT_PREFIX = /^(?:packages|apps|libs|crates|modules|services)\/[^/]+\/(?:lib|dist|build|out|target)(?:\/|$)/
 const PLACEHOLDER_PATTERN = /(?:X\.Y\.Z|\bfoo\b|\bbar\b|\bxyz\b|^path\/to\/|\.\.\/)/
 
-/** A token immediately following a command that indicates a scoped flag, `-- <arg>`, path, or filename argument. */
-const SCOPED_ARG = String.raw`(?:\s+(?:--\s+\S|--?\w|['"<./]|[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]*|[a-zA-Z0-9._-]+\.(?:[cm]?[jt]sx?|py|rs|go|java|kt|rb|php)))`
-
-/** Cross-ecosystem unfiltered whole-repo commands that trigger edit-verify bloat loops in hooks/briefs. */
-const WHOLE_REPO_BLOAT_PATTERNS: readonly RegExp[] = [
-  new RegExp(String.raw`\b(?:npm|pnpm)\s+test\b(?!${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`\byarn\s+test\b(?!${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`\b(?:npm|pnpm)\s+run\s+(?:build|lint|check)\b(?!:|${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`\byarn\s+(?:build|lint|check)\b(?!:|${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`(?<![A-Z0-9_]+=\S+\s)\bmake\s+(?:test|lint|check)\b(?!-|${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`\bpytest\b(?!${SCOPED_ARG})`, "i"),
-  new RegExp(String.raw`\bcargo\s+(?:test|check|clippy)\b(?!${SCOPED_ARG})`, "i"),
-  /\bgo\s+test\s+\.\/\.\.\.(?!\s+-run\b)/i,
-  /\b(?:\.\/mvnw|mvn)\s+(?:test|verify)\b(?!\s+-D(?:test|it\.test)=)/i,
-  /\b(?:\.\/gradlew|gradle)\s+(?:test|check)\b(?!\s+--tests\b)/i,
-]
-
-/** Sentences or clauses forbidding a command ("never run ...", "avoid ...") are not imperatives. */
-const NEGATION_CLAUSE = /\b(?:never|do\s+not|don't|avoid|instead\s+of|rather\s+than)\b[^.!;\n]{0,120}/gi
-
 /** Reads `package.json` `exports` subpaths (e.g. `preact/hooks`) so package imports aren't flagged as missing files. */
 function readPackageExportSpecifiers(projectDir: string): ReadonlySet<string> {
   const pkgPath = join(projectDir, "package.json")
@@ -135,14 +116,16 @@ export function extractCitedRepoPaths(markdown: string, packageExports: Readonly
   return [...found].sort()
 }
 
-function findBloatMatch(text: string | undefined): string | null {
-  if (typeof text !== "string" || !text.trim()) return null
-  const stripped = text.replace(NEGATION_CLAUSE, " ")
-  for (const pattern of WHOLE_REPO_BLOAT_PATTERNS) {
-    const m = pattern.exec(stripped)
-    if (m) return m[0]
-  }
-  return null
+/** The end of a file name such as `index.ts`; the end of a version such as `release/2.0` is none. */
+const FILE_EXTENSION = /\.[A-Za-z][A-Za-z0-9]{0,9}$/
+
+/**
+ * Whether a cited text has to be a path of the project: it names a file, or its first folder is there.
+ * Other names have a slash as well: `linux/amd64`, `Europe/Berlin`, `refs/heads/main`, a model.
+ */
+function namesProjectPath(cited: string, roots: readonly string[]): boolean {
+  const [first = cited] = cited.split("/")
+  return FILE_EXTENSION.test(cited) || roots.some((root) => existsSync(join(root, first)))
 }
 
 function targetAppliesToProject(id: string, spec: TargetSpec, projectDir: string): boolean {
@@ -169,14 +152,27 @@ function selectTargetsForProject(
   return matched.length > 0 ? matched : entries
 }
 
+/** What the hygiene check reads. */
+export interface HandbookHygieneOptions {
+  readonly configDir: string
+  readonly projectDir: string
+  /** The handbooks to check; without it, the ones whose hints name the directory, else all. */
+  readonly targetIds?: readonly string[]
+  /** The root of the repository around the directory: a cited path may be relative to it as well. */
+  readonly repositoryRoot?: string
+}
+
 /** Runs deterministic repo-path and post-edit-bloat checks for targets matching `projectDir`. */
 export function validateHandbookHygiene(
   registry: TargetRegistry,
-  options: { readonly configDir: string; readonly projectDir: string },
+  options: HandbookHygieneOptions,
 ): HandbookHygieneReport {
   const projectDir = resolve(options.projectDir)
   const packageExports = readPackageExportSpecifiers(projectDir)
-  const targets = selectTargetsForProject(registry, projectDir)
+  const targets = options.targetIds
+    ? Object.entries(registry.targets ?? {}).filter(([id]) => options.targetIds!.includes(id))
+    : selectTargetsForProject(registry, projectDir)
+  const pathRoots = [projectDir, ...(options.repositoryRoot ? [resolve(options.repositoryRoot)] : [])]
   const missingPaths: MissingPathFinding[] = []
   const postEditBloat: PostEditBloatFinding[] = []
   const seenMissing = new Set<string>()
@@ -184,8 +180,9 @@ export function validateHandbookHygiene(
 
   const checkMarkdown = (owner: string, markdown: string): void => {
     for (const candidate of extractCitedRepoPaths(markdown, packageExports)) {
+      if (!namesProjectPath(candidate, pathRoots)) continue
       checkedPaths += 1
-      if (!existsSync(join(projectDir, candidate))) {
+      if (!pathRoots.some((root) => existsSync(join(root, candidate)))) {
         const key = `${owner}::${candidate}`
         if (!seenMissing.has(key)) {
           seenMissing.add(key)
@@ -196,8 +193,8 @@ export function validateHandbookHygiene(
   }
 
   const checkImperative = (owner: string, field: string, text: string | undefined): void => {
-    const hit = findBloatMatch(text)
-    if (hit) postEditBloat.push({ owner, field, matched: hit })
+    const matched = findWholeRepoCommand(text ?? "")
+    if (matched) postEditBloat.push({ owner, field, matched })
   }
 
   for (const [id, spec] of targets) {
