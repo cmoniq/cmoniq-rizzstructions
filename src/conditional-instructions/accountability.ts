@@ -208,12 +208,14 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
           ? "Needed by an active request?"
           : "Does an active request need this change? If none does, undo it and state the consideration in the reply instead."
         const check = `newly modified file(s): ${paths.map(compactPathLabel).join(", ")}. ${question}`
+        const compactCheck = `Post-edit check — ${check}`
         return {
           forms: {
-            full: `Accountability check — ${check}`,
-            brief: `Post-edit check — ${check}`,
-            nudge: `Post-edit check — ${check}`,
+            full: isRepeatInTurn ? compactCheck : `Accountability check — ${check}`,
+            brief: compactCheck,
+            nudge: compactCheck,
           },
+          ...(isRepeatInTurn ? { compact: true } : {}),
           summary: `Post-edit check (${paths.length} new file(s)).`,
         }
       },

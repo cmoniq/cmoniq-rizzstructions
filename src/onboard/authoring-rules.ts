@@ -4,7 +4,11 @@
  * A rule about source code, tests, builds or contribution guides stands in the guide only when the
  * scan found what the rule speaks about, so that the guide fits every kind of directory.
  */
+import { ROOM_AT_PROMPT, ROOM_AT_TOOL_CALL } from "../tools/fill-message.js"
 import type { ProjectInspection } from "./inspect.js"
+
+const PROMPT_ROOM_LABEL = ROOM_AT_PROMPT.toLocaleString("en-US")
+const TOOL_CALL_ROOM_LABEL = ROOM_AT_TOOL_CALL.toLocaleString("en-US")
 
 /** True when the scan found source code; the lines about code, tests and builds depend on it. */
 export function holdsSourceCode(info: ProjectInspection): boolean {
@@ -25,11 +29,11 @@ const READING_RULES_WITHOUT_CODE = [
 
 const CHECK_RULES_FOR_CODE = [
   "Keep post-edit verification rules (`tool.after` hooks, `rulesBrief`, `rulesNudge`, and skill short forms) strictly scoped to narrow single-file or single-package tests and single-file linters — **never** instruct agents to run unfiltered whole-monorepo commands (`npm test`, `yarn test`, `npm run build`, `yarn build`, `make test`, `make lint`, or full site builds) inside a post-edit hook or short form. `validate --project-dir` enforces both zero missing cited paths and zero whole-repo post-edit bloat.",
-  "Keep context tight: target **3–5 KB** for `AGENTS.md` (dense verified invariants and exact commands, no prose filler) and **<= 1 KB** for `<project>-workflow` skill `content` (4–6 actionable edit-verify steps referencing the conventions without duplicating `AGENTS.md` tables or paths).",
+  `Keep context tight: aim for **3–5 KB** for \`AGENTS.md\` (soft target for dense verified invariants and exact commands, not a hard validation ceiling — do not loop trimming a concise file just to cross 5 KB; downstream prompt delivery caps one message at **${PROMPT_ROOM_LABEL} bytes** at prompts and **${TOOL_CALL_ROOM_LABEL} bytes** at tool calls, falling back to \`rulesBrief\` above that) and **<= 1 KB** (soft target) for \`<project>-workflow\` skill \`content\` (4–6 actionable edit-verify steps referencing the conventions without duplicating \`AGENTS.md\` tables or paths).`,
 ]
 const CHECK_RULES_WITHOUT_CODE = [
   "Keep a check after an edit (`tool.after`, `rulesBrief`, `rulesNudge` and the short forms) to the changed file. `validate --project-dir` refuses a handbook that cites a path that does not exist.",
-  "Keep context tight: at most **5 KB** for `AGENTS.md` and **1 KB** for the skill `content`; a small directory needs far less.",
+  `Keep context tight: aim for **<= 5 KB** for \`AGENTS.md\` and **<= 1 KB** for the skill \`content\` as soft targets (not a hard validation ceiling — a small directory needs far less; downstream delivery caps one message at **${PROMPT_ROOM_LABEL} bytes** at prompts and **${TOOL_CALL_ROOM_LABEL} bytes** at tool calls, falling back to \`rulesBrief\` above that).`,
 ]
 
 /** Lists the rules for writing the handbook, the skill and the conditional instructions of the project. */

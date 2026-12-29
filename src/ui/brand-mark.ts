@@ -66,7 +66,8 @@ export function readBrandLockupSvg(theme: "dark" | "light"): string {
 
 /**
  * Load a canonical theme-reactive sibling Cmoniq tool lockup SVG (`lockups/{dark,light}/<slug>.svg`)
- * when running inside the monorepo, falling back to `null` in standalone installs.
+ * from the monorepo when present, falling back to `design-system/brands/lockup-<slug>-{dark,light}.svg`
+ * shipped inside standalone builds.
  */
 export function readSiblingBrandLockupSvg(slug: string, theme: "dark" | "light"): string | null {
   if (!SAFE_BRAND_SLUG.test(slug)) return null
@@ -77,6 +78,9 @@ export function readSiblingBrandLockupSvg(slug: string, theme: "dark" | "light")
     resolve(HERE, `../../../../../05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
     resolve(HERE, `../../../../../../05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
     resolve(process.cwd(), `05_documentation/00_site/static/img/brand-marks/lockups/${theme}/${slug}.svg`),
+    resolve(HERE, `../../design-system/brands/lockup-${slug}-${theme}.svg`),
+    resolve(HERE, `../../../design-system/brands/lockup-${slug}-${theme}.svg`),
+    resolve(HERE, `../../../../design-system/brands/lockup-${slug}-${theme}.svg`),
   ]
   for (const candidate of candidates) {
     if (existsSync(candidate)) {

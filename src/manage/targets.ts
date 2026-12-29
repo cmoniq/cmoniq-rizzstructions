@@ -4,6 +4,9 @@
  * The command reads the registry, answers with the targets it holds, and writes the
  * registry back through the shared save path when it changes a target.
  */
+import { existsSync, statSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, join, resolve } from "node:path"
 import { readFlag, readMultiFlag } from "../cli-levels.js"
 import { defaultConfigDir } from "../config-dir.js"
 import { CLI_REFUSED } from "../logging/events.js"
@@ -106,8 +109,66 @@ function printGoverned(prompts: readonly GovernedPromptSummary[]): void {
   }
 }
 
+const TARGETS_TEST_USAGE =
+  "rizzstructions targets test [--text <prompt>] [--path <file>] [--project-dir <dir>] [--repo <name>] [--config <dir>] [--json]"
+
+/**
+ * Resolves relative `--path` inputs against `baseDir` so they match absolute `match.paths` hints
+ * while preserving absolute inputs and partial-fragment matching.
+ */
+function resolveTestPaths(rawPaths: readonly string[], baseDir: string): string[] {
+  const out: string[] = []
+  const add = (value: string): void => {
+    if (value && !out.includes(value)) out.push(value)
+  }
+  for (const raw of rawPaths) {
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    if (isAbsolute(trimmed)) {
+      add(trimmed)
+      continue
+    }
+    if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+      const expanded = trimmed === "~" ? homedir() : join(homedir(), trimmed.slice(2))
+      add(expanded)
+      add(trimmed)
+      continue
+    }
+    add(resolve(baseDir, trimmed))
+    add(trimmed)
+  }
+  return out
+}
+
 /** The scopes the registry resolves for a piece of work. */
 function testTargets(configDir: string, args: readonly string[], asJson: boolean): number {
+  const projectDirFlagIdx = args.indexOf("--project-dir")
+  if (
+    projectDirFlagIdx >= 0 &&
+    (projectDirFlagIdx + 1 >= args.length || args[projectDirFlagIdx + 1]!.startsWith("-"))
+  ) {
+    reportRefusal(
+      "REFUSED: --project-dir requires an existing directory path.\n" +
+        `  Usage: ${TARGETS_TEST_USAGE}`,
+      CLI_REFUSED,
+    )
+    return 2
+  }
+  const rawProjectDir = readFlag(args, "--project-dir")
+  let baseDir = process.cwd()
+  if (rawProjectDir !== undefined) {
+    const resolvedDir = resolve(rawProjectDir)
+    if (!existsSync(resolvedDir) || !statSync(resolvedDir).isDirectory()) {
+      reportRefusal(
+        `REFUSED: --project-dir is not an existing directory: ${rawProjectDir}\n` +
+          `  Resolved path: ${resolvedDir}\n` +
+          `  Usage: ${TARGETS_TEST_USAGE}`,
+        CLI_REFUSED,
+      )
+      return 2
+    }
+    baseDir = resolvedDir
+  }
   const read = readRegistryOf(configDir)
   if (!read.ok) {
     reportRefusal(read.error, CLI_REFUSED)
@@ -115,7 +176,7 @@ function testTargets(configDir: string, args: readonly string[], asJson: boolean
   }
   const registry = read.registry
   const text = readFlag(args, "--text") ?? ""
-  const paths = readMultiFlag(args, "--path")
+  const paths = resolveTestPaths(readMultiFlag(args, "--path"), baseDir)
   const repo = readFlag(args, "--repo")
   const scopes = resolveScopes(registry, configDir, { text, paths, repo })
   const develop = scopes.handbooks.map((h) => `${h.id} (${h.role} · ${h.reasons.join(", ")})`)

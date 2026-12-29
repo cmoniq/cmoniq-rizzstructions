@@ -88,8 +88,8 @@ export const LEVELS: LevelNode = {
         {
           name: "test",
           summary: "show the target that a text would choose",
-          usage: '--text <prompt> [--path <file>] [--repo <name>] [--config <dir>] [--json]',
-          flags: ["--text", "--path", "--repo", "--config", "--json"],
+          usage: '--text <prompt> [--path <file>] [--project-dir <dir>] [--repo <name>] [--config <dir>] [--json]',
+          flags: ["--text", "--path", "--project-dir", "--repo", "--config", "--json"],
           children: [],
         },
         {

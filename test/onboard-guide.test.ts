@@ -91,3 +91,19 @@ test("the guide lets the agent choose the rules, with the entries that targets s
     assert.doesNotMatch(plain.stdout, /ruleFiles|Step 3d|permission prompt/)
   })
 })
+
+test("SRQ-RIZ-077: authoring rules clarify soft AGENTS.md size targets and exact downstream message byte ceilings", async () => {
+  await withGuidedTool(async (machine, dir) => {
+    machine.put({ "notes/monday.md": "# Monday\n" })
+    for (const directory of [dir, join(machine.home, "notes")]) {
+      const { authoringRules } = await readJson<GuideReport>(machine, ["onboard", directory])
+      const sizeRule = authoringRules.find((rule) => rule.includes("AGENTS.md") && /5 KB/i.test(rule))
+      assert.ok(sizeRule, `expected AGENTS.md size guidance rule in: ${JSON.stringify(authoringRules)}`)
+      assert.match(sizeRule, /soft target/i, "must clearly state that 3–5 KB / <= 5 KB is a soft target")
+      assert.match(sizeRule, /not a hard/i, "must clarify it is not a hard validation ceiling")
+      assert.doesNotMatch(sizeRule, /\bat most \*\*5 KB\*\*/i, "must not contradict soft-target wording with 'at most 5 KB'")
+      assert.match(sizeRule, /7,500 bytes/, "must state the exact downstream prompt delivery ceiling")
+      assert.match(sizeRule, /9,500 bytes/, "must state the exact downstream tool-call delivery ceiling")
+    }
+  })
+})

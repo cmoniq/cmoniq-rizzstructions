@@ -37,8 +37,8 @@ import { RuleCache } from "./rule-cache.js"
 import { undeliveredInstructions } from "./missing.js"
 import { publishedFailures } from "./published-failures.js"
 import { registryDeliveries } from "./registry-deliveries.js"
-import { openEventOutcomes } from "./event-outcome.js"
-import { MomentLog } from "./moment-log.js"
+import { openEventOutcomes, type EventHttpContext } from "./event-outcome.js"
+import { MomentLog, type MomentListener } from "./moment-log.js"
 import { writeHistory } from "./history-writer.js"
 import type { HistoryStore } from "./history-store.js"
 import type { ModelAccess } from "./model-access.js"
@@ -218,6 +218,11 @@ export class ServiceSessions {
     return this.momentLog.momentsOf(program, after)
   }
 
+  /** Subscribe to moments appended for a program (used by `GET /moments?follow=true`). */
+  subscribeMoments(program: string, listener: MomentListener): () => void {
+    return this.momentLog.subscribe(program, listener)
+  }
+
   /** The failures the publishers of this session reported as the state of their namespace. */
   private failures(session: ServiceSession): ServiceMissing[] {
     const key = sessionKey(session)
@@ -232,7 +237,7 @@ export class ServiceSessions {
    * do on their own. The instructions that need the state of the session are the rules of the
    * engine, and they see the state the programs published.
    */
-  async evaluate(request: ServiceEventRequest): Promise<ServiceEventAnswer> {
+  async evaluate(request: ServiceEventRequest, http?: EventHttpContext): Promise<ServiceEventAnswer> {
     const key = sessionKey(request)
     const engine = this.engine(request)
     const observeOnly = request.observeOnly === true
@@ -242,7 +247,7 @@ export class ServiceSessions {
       flushCompaction && !request.moments.includes("compaction")
         ? { ...request, moments: ["compaction", ...request.moments] }
         : request
-    const outcomes = openEventOutcomes(effectiveRequest)
+    const outcomes = openEventOutcomes(effectiveRequest, http)
     const configDir = request.configDir ?? this.options.configDir
     const registry = readTargetRegistry(configDir)
     await this.ruleCache.registerRules(engine, registry, configDir, request.program)

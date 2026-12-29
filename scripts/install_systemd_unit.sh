@@ -19,7 +19,7 @@ readonly KNOWN_ARGS="--config <dir>, --host <h>, --port <p>, --view-only, --unit
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tool_root="$(cd "${script_dir}/.." && pwd)"
-source "${script_dir}/../../lib/service_unit_owner.sh"
+source "${script_dir}/service_unit_owner.sh"
 
 config_dir=""
 host="${DEFAULT_HOST}"

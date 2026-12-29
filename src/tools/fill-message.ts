@@ -18,8 +18,8 @@ import type { ServiceDelivery, ServiceMissing } from "../service/protocol.js"
  * preview. The other tools share the message: at a tool call they take up to 344 characters, at a
  * prompt up to 2,234 (99 % and 95 % of the messages of 20 to 25 December 2026).
  */
-const ROOM_AT_TOOL_CALL = 9_500
-const ROOM_AT_PROMPT = 7_500
+export const ROOM_AT_TOOL_CALL = 9_500
+export const ROOM_AT_PROMPT = 7_500
 
 /** What is said when the list of the missing instructions is longer than a message. */
 const LONG_REPORT = "Too many instructions are missing to name them in a message. Run `rizzstructions doctor`."

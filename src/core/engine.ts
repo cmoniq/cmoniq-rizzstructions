@@ -277,6 +277,7 @@ export class RizzstructionsEngine {
           brief: forms.brief,
           summary: rendered?.summary ?? text.slice(0, 160),
           detail: rendered?.detail,
+          ...(rendered?.compact ? { compact: true } : {}),
           at: now,
         }
         delivered.push(record)

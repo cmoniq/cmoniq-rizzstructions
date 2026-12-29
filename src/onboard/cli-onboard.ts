@@ -116,6 +116,7 @@ function renderRuleStep(report: OnboardReport): string[] {
     "- `path` (a folder ends with `/`) or `command`: the place where the mistake would happen, not the command that the rule recommends. For \"Never edit the generated client, run `make client`\", the place is the path of the generated client.",
     "- A rule with several places gets one entry for each of them. A place can hold several rules.",
     "- Leave out the rules that hold everywhere, such as naming or style. Their file keeps them.",
+    "- Leave out self-referential command tautologies that only tell the caller to run the command itself without a constraint, flag, or caveat, and include the preceding sentence in `quote` whenever the rule depends on it for context.",
     "- For a section without such a rule, add `{ \"file\": \"<the file>\", \"section\": \"<the heading>\", \"reason\": \"<why none of its rules belongs to a command or a path>\" }`. A file without a heading needs no `section`.",
     "- One reason with a folder as `file` and without `section` holds for every rule file in the folder, such as a folder of templates.",
     "",

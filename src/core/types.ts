@@ -28,6 +28,8 @@ export interface InstructionRendered {
   readonly forms: PromptForms
   readonly detail?: string
   readonly summary?: string
+  /** When true, the rendered delivery is a compact repeat nudge and omits section wrapper framing. */
+  readonly compact?: boolean
 }
 
 /** The context of one moment of a session. */
@@ -112,6 +114,8 @@ export interface DeliveredInstruction {
   /** The brief form, for a text that no message can hold. */
   readonly brief?: string
   readonly detail?: string
+  /** When true, the rendered delivery is a compact repeat nudge and omits section wrapper framing. */
+  readonly compact?: boolean
   readonly at: number
 }
 

@@ -40,6 +40,38 @@ function syncEmbedPaneChrome() {
   if (openFull) openFull.href = buildFullStudioUrl();
 }
 
+function readActiveStudioTheme() {
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+function stripStudioThemeQueryParam() {
+  try {
+    const parsed = new URL(window.location.href);
+    if (!parsed.searchParams.has("theme")) return;
+    parsed.searchParams.delete("theme");
+    const qs = parsed.searchParams.toString();
+    const next = (parsed.pathname || "/") + (qs ? "?" + qs : "") + (parsed.hash || "");
+    history.replaceState(null, "", next);
+  } catch {
+    /* optional history cleanup */
+  }
+}
+
+function syncStudioCockpitThemeLinks(theme) {
+  const nextTheme = theme === "light" ? "light" : "dark";
+  if (typeof document.querySelectorAll !== "function") return;
+  for (const anchor of document.querySelectorAll("a[data-cockpit-link]")) {
+    try {
+      const parsed = new URL(anchor.href);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+      parsed.searchParams.set("theme", nextTheme);
+      anchor.href = parsed.toString();
+    } catch {
+      /* ignore malformed anchors */
+    }
+  }
+}
+
 function applyStudioTheme(theme) {
   const next = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
@@ -49,6 +81,7 @@ function applyStudioTheme(theme) {
     toggle.setAttribute("aria-checked", isDark ? "true" : "false");
     toggle.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
   }
+  syncStudioCockpitThemeLinks(next);
   window.dispatchEvent(new CustomEvent("rizz-theme-change", { detail: { theme: next } }));
 }
 
@@ -58,6 +91,12 @@ function applyStudioTheme(theme) {
     const queryTheme = new URLSearchParams(window.location.search || "").get("theme");
     if (queryTheme === "light" || queryTheme === "dark") {
       saved = queryTheme;
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, queryTheme);
+      } catch {
+        /* ignore storage failures */
+      }
+      stripStudioThemeQueryParam();
     } else {
       const stored = localStorage.getItem(THEME_STORAGE_KEY);
       if (stored === "light" || stored === "dark") saved = stored;
@@ -68,7 +107,7 @@ function applyStudioTheme(theme) {
   applyStudioTheme(saved);
   syncEmbedPaneChrome();
   document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const current = readActiveStudioTheme();
     const next = current === "dark" ? "light" : "dark";
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);

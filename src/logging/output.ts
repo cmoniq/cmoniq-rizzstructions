@@ -1,6 +1,9 @@
 import {
   correlationKeysFromEnv,
+  currentContext,
+  newTraceId,
   outgoingHeaders,
+  sanitizeTraceId,
   withContext,
   type LogFields,
   type Logger,
@@ -57,11 +60,13 @@ export function reportRunStart(command: string, fields: LogFields = {}): void {
  * The headers that carry the trace of this run to the service.
  *
  * The trace travels in the `traceparent` and the keys of the session in the `baggage`, so
- * that the lines of the service carry the trace of the caller.
+ * that the lines of the service carry the trace of the caller without requiring the client
+ * to open an archive file of its own.
  */
-export function traceHeaders(logger: Logger, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function traceHeaders(logger: Logger | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const keys = correlationKeysFromEnv(env)
-  const headers = withContext({ cmon_trace: logger.traceId, ...keys }, () => outgoingHeaders())
+  const traceId = logger?.traceId ?? currentContext().cmon_trace ?? sanitizeTraceId(env.cmon_trace) ?? newTraceId()
+  const headers = withContext({ cmon_trace: traceId, ...keys }, () => outgoingHeaders())
   return definedHeaders(headers)
 }
 

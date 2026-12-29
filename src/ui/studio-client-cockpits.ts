@@ -29,6 +29,10 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
       if (typeof isEmbeddedPane === "function" && isEmbeddedPane() && !parsed.searchParams.has("embed")) {
         parsed.searchParams.set("embed", "pane");
       }
+      const theme = typeof readActiveStudioTheme === "function"
+        ? readActiveStudioTheme()
+        : (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+      parsed.searchParams.set("theme", theme);
       if (parsed.pathname === "") parsed.pathname = "/";
       return parsed.toString();
     } catch {
@@ -78,6 +82,7 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
     const a = document.createElement("a");
     a.className = active ? "lc-row cockpits-row selected" : "lc-row cockpits-row";
     a.href = href;
+    a.setAttribute("data-cockpit-link", "1");
     if (active) a.setAttribute("aria-current", "true");
     const body = document.createElement("span");
     body.className = "lc-row-main cockpits-row-body";

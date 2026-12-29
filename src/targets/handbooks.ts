@@ -19,7 +19,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { defaultWrapText } from "./helpers.js"
-import { createRizzstructionsLogger } from "../logging/logger.js"
+import { createScopedStepLogger } from "../logging/logger.js"
 import {
   extractAllTargetSignals,
   extractDomainSignals,
@@ -60,9 +60,12 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
     timeoutMs: options.timeoutMs,
   }
   const wrapText = options.wrapText ?? defaultWrapText
-  // The events of the project handbooks go into the archive of the program; a directory
-  // that the caller names holds the archive of that delivery.
-  const logger = createRizzstructionsLogger(options.logDir ? { logDir: options.logDir } : {})
+  // Defer archive creation until something is logged inside a session context so constructing
+  // the tool in per-event hooks never writes empty or plugin-ready timestamped archives (t-93b8e4).
+  const logger = createScopedStepLogger({
+    ...(options.logDir ? { logDir: options.logDir } : {}),
+    ...(options.env ? { env: options.env } : {}),
+  })
 
   const registry = readTargetRegistry(configDir)
 
@@ -70,10 +73,6 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
     logger.info("the registry of the targets is not there", { event: "rizzstructions.registry.absent", path: join(configDir, "targets.json") })
     return { handle: async () => ({}) }
   }
-
-  const targetNames = Object.keys(registry.targets ?? {})
-  const targetList = targetNames.length ? targetNames.join(", ") : "(none)"
-  const alwaysSkills = [...(registry.general?.alwaysSkills ?? [])]
 
   const ctx: HandbookContext = {
     options,
@@ -149,8 +148,6 @@ export function createProjectHandbooks(options: ProjectHandbooksOptions): Projec
     domains,
     identification,
   })
-
-  logger.info("the plugin of the project handbooks is ready", { event: "rizzstructions.plugin.ready", targets: targetList, general_always: alwaysSkills.join("|") })
 
   /**
    * Answer the events of the delivery.

@@ -7,7 +7,7 @@
  * signals of the work, the client of the service and the sessions.
  */
 
-import type { Logger } from "@cmoniq/cmoniq-logging"
+import type { ScopedStepLogger } from "../logging/logger.js"
 import type { ServiceClientOptions } from "../service/client.js"
 import type { ProjectHandbooksOptions } from "./handbook-types.js"
 import type { SessionStates } from "./handbook-session.js"
@@ -23,7 +23,7 @@ export interface HandbookContext {
   /** The way the texts of the badge are wrapped. */
   readonly wrapText: (text: string) => string[]
   /** The logger of the delivery. */
-  readonly logger: Logger
+  readonly logger: ScopedStepLogger
   /** The registry of the project handbooks, the usage manuals and the craft domains. */
   readonly registry: TargetRegistry
   /** The directory the registry and the rules of the project handbooks live in. */

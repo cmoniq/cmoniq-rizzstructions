@@ -36,6 +36,8 @@ describe("rizzstructions Studio ?embed=pane, #rizzdeck/#skill deep links, and di
     const runShell = async (href: string, innerWidth: number) => {
       const url = new URL(href)
       const attrs = new Map<string, string>()
+      const stored = new Map<string, string>()
+      const replacedUrls: string[] = []
       const openFull = { href: "" }
       const calls: string[] = []
       const rizzdecks = { scopeFilter: "all", pendingDeepLink: null as string | null, tools: null as unknown }
@@ -66,8 +68,15 @@ describe("rizzstructions Studio ?embed=pane, #rizzdeck/#skill deep links, and di
           },
           getElementById: (id: string) => (id === "openFullLink" ? openFull : id === "app" ? { innerHTML: "" } : null),
         },
-        localStorage: { getItem: () => null, setItem: () => {} },
-        history: { replaceState: () => {} },
+        localStorage: {
+          getItem: () => null,
+          setItem: (k: string, v: string) => stored.set(k, v),
+        },
+        history: {
+          replaceState: (_s: unknown, _t: string, nextUrl?: string) => {
+            if (typeof nextUrl === "string") replacedUrls.push(nextUrl)
+          },
+        },
         applyTabState: () => {},
         studioTabContent: () => "",
         bindEvents: () => {},
@@ -84,12 +93,14 @@ describe("rizzstructions Studio ?embed=pane, #rizzdeck/#skill deep links, and di
       }
       vm.runInNewContext(STUDIO_CLIENT_SHELL, sandbox)
       await Promise.resolve()
-      return { sandbox, attrs, openFull, calls, rizzdecks, skillsState }
+      return { sandbox, attrs, stored, replacedUrls, openFull, calls, rizzdecks, skillsState }
     }
 
     const deckPane = await runShell("http://127.0.0.1:4174/?embed=pane&theme=light#rizzdeck=communication", 520)
     assert.equal(deckPane.attrs.get("data-embed"), "pane")
     assert.equal(deckPane.attrs.get("data-theme"), "light")
+    assert.equal(deckPane.stored.get("rizzstructions-studio-theme"), "light")
+    assert.equal(deckPane.replacedUrls[0], "/?embed=pane#rizzdeck=communication")
     assert.equal(deckPane.openFull.href, "http://127.0.0.1:4174/?theme=light#rizzdeck=communication")
     assert.equal(deckPane.sandbox.activeTab, "rizzdecks")
     assert.equal(deckPane.rizzdecks.pendingDeepLink, "communication")

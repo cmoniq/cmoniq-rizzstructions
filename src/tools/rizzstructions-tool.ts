@@ -1,16 +1,16 @@
 import { collectDue, deliveryKey, fillMessage } from "./fill-message.js"
 import { createHash } from "node:crypto"
-import { currentContext } from "@cmoniq/cmoniq-logging"
 import type { Action, ActionReport, Event, Tool, ToolEventContext } from "@cmoniq/cmoniq-ide-adapter"
 import { factsOfCall } from "./call-facts.js"
 import { toolBeforeOutcome } from "./focus-refusal.js"
 import { localDeliveries } from "./local-deliveries.js"
+import { ASK_FIELDS, recordHookAskOutcome } from "./log-ask-outcome.js"
 import { stripContextMarks } from "../core/context-marks.js"
 import { outputForMatching } from "../core/matched-output.js"
 import { estimateTokens } from "../core/prompt.js"
 import { ASK_SUBJECT } from "../logging/events.js"
-import { createRizzstructionsLogger, optionalLogger } from "../logging/logger.js"
-import { askServiceForMoments, publishServiceState } from "../service/client.js"
+import { createRizzstructionsLogger } from "../logging/logger.js"
+import { askServiceForMoments, publishServiceState, SLOW_SERVICE_CALL_MS } from "../service/client.js"
 import { isCmoniqToolEnabled } from "../service/cmoniq-tools.js"
 import { MISSING_SERVICE_DETAIL } from "../service/missing.js"
 import {
@@ -69,8 +69,10 @@ export interface RizzstructionsToolOptions {
     detail?: string,
     label?: string,
   ) => void
-  /** The directory the ask trace is written to; omitted or `null` writes no file. */
+  /** The directory the ask trace is written to; omitted writes failures/slow runs to the session archive, `null` writes no file. */
   readonly logDir?: string | null
+  /** Threshold in milliseconds above which a successful hook ask logs a slow-call warning. */
+  readonly slowCallMs?: number
 }
 
 /** The state of the service of the machine, as the program shows it. */
@@ -82,9 +84,6 @@ export interface RizzstructionsServiceState {
   /** The reasons of the instructions that are missing. */
   readonly missing: readonly string[]
 }
-
-/** The fields of the outcome line of an ask of the service. */
-const ASK_FIELDS = ["session", "moments", "state", "deliveries", "tokens", "missing"] as const
 
 /** Cap on suppressed program prompt ids remembered within a single user turn (SRQ-RIZ-085). */
 const MAX_IGNORED_PROMPT_IDS = 64
@@ -242,17 +241,13 @@ async function handleEvent(
   if (!observeOnly) moments = withMissedCompaction(event.kind, moments, state)
 
   const overrides = { configDir, ...facts }
-  const sessionHostActive = options.logDir === undefined && !optionalLogger() && Boolean(currentContext().cmon_session)
-  const ownedLogger = options.logDir
-    ? createRizzstructionsLogger({ logDir: options.logDir, console: false, env })
-    : sessionHostActive
-      ? createRizzstructionsLogger({ console: false, env })
-      : undefined
-  let call = ownedLogger?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
+  const silentLogs = options.logDir === null
+  const slowThreshold = options.slowCallMs ?? SLOW_SERVICE_CALL_MS
+  const explicitLogger =
+    typeof options.logDir === "string" ? createRizzstructionsLogger({ logDir: options.logDir, console: false, env }) : undefined
+  const call = explicitLogger?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
 
-  // The service of the machine decides what is due. When it cannot be reached, the tool
-  // falls back to the deterministic evaluation of the registry and tells that the
-  // instructions of the state are missing.
+  // The service of the machine decides what is due; on failure, fall back to deterministic evaluation.
   const startedAt = Date.now()
   const { answer } = await askServiceForMoments(
     {
@@ -264,19 +259,20 @@ async function handleEvent(
       overrides,
       configDir,
     },
-    { env, logger: ownedLogger },
+    { env, logger: explicitLogger, slowCallMs: slowThreshold, silent: silentLogs },
   )
   const waitMs = Date.now() - startedAt
-  if (!call && options.logDir === undefined) {
-    call = optionalLogger()?.outcomeLine(ASK_SUBJECT, ASK_FIELDS)
-  }
 
   const reachable = Boolean(answer && isEventAnswer(answer))
   noteCompaction(moments, reachable, state)
   if (observeOnly) {
-    // An IDE that says nothing after a compaction lost its context all the same.
     if (event.kind === "compaction.after") writeSessionState(event.ide, event.sessionId, state, env)
-    ownedLogger?.close(0)
+    recordHookAskOutcome({
+      call: undefined, silentLogs: silentLogs || Boolean(explicitLogger), env, sessionId: event.sessionId,
+      moments, reachable, waitMs, slowThreshold, deliveries: 0, tokens: 0,
+      missingReasons: reachable ? [] : ["service-unreachable"],
+    })
+    explicitLogger?.close(0)
     return []
   }
 
@@ -343,19 +339,11 @@ async function handleEvent(
     waitMs,
     missing: missingReasons,
   })
-  if (call) {
-    call.set({
-      session: event.sessionId,
-      moments: moments.join(","),
-      state: reachable ? "reachable" : "unreachable",
-      deliveries: fresh.length,
-      tokens: estimateTokens(context),
-      missing: missingReasons.join(","),
-    })
-    if (reachable) call.end("answered")
-    else call.end("fallback", { level: "WARN", message: `the service did not answer the session ${event.sessionId}` })
-  }
-  ownedLogger?.close(0)
+  recordHookAskOutcome({
+    call, silentLogs, env, sessionId: event.sessionId, moments, reachable, waitMs, slowThreshold,
+    deliveries: fresh.length, tokens: estimateTokens(context), missingReasons,
+  })
+  explicitLogger?.close(0)
 
   const actions: Action[] = []
   if (event.kind === "compaction.before") {

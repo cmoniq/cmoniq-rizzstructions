@@ -91,15 +91,18 @@ export async function registryDeliveries(
           // The engine does not carry the priority of a rule in its answer: the rules of the
           // session do.
           const rule = engine.listRules().find((entry) => entry.id === instruction.ruleId)
+          const isCompact = instruction.compact === true && instruction.form !== "withdrawal"
           const delivery: ServiceDelivery = {
             id: instruction.ruleId,
             owner: instruction.owner,
             label: instruction.label,
-            form: instruction.form,
+            form: isCompact ? "nudge" : instruction.form,
             text:
               instruction.form === "withdrawal"
                 ? terraformSection(instruction.ruleId, instruction.label.toUpperCase(), instruction.label)
-                : contextSectionText(originOf(instruction), instruction.label.toUpperCase(), instruction.text),
+                : isCompact
+                  ? instruction.text
+                  : contextSectionText(originOf(instruction), instruction.label.toUpperCase(), instruction.text),
             ...(instruction.brief ? { brief: instruction.brief } : {}),
             ...(rule?.source ? { source: rule.source } : {}),
             ...(rule?.priority ? { priority: rule.priority } : {}),

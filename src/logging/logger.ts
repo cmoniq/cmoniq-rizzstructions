@@ -1,4 +1,4 @@
-import { createLogger, type Logger, type LoggerOptions } from "@cmoniq/cmoniq-logging"
+import { createLogger, currentContext, type LogFields, type Logger, type LoggerOptions } from "@cmoniq/cmoniq-logging"
 
 /** The name of rizzstructions in the archive and in the names of the events. */
 const PROGRAM_NAME = "rizzstructions"
@@ -56,4 +56,67 @@ export function setLogger(logger: Logger | undefined): void {
 export function closeLogger(exitCode?: number): void {
   current?.close(exitCode)
   current = undefined
+}
+
+/**
+ * Runs one log write against a logger without eagerly creating archives on startup or
+ * pinning a warm hook daemon's process-wide logger to a single session archive.
+ *
+ * - Explicit `logger` or `logDir`: writes through that target directly.
+ * - Active `cmon_session` context (SRQ-CLG-015): opens the session's shared archive for this
+ *   write and closes immediately so parallel sessions in one daemon never mix archives.
+ * - Existing process logger (`optionalLogger()`): reuses it when no session override applies.
+ * - Standalone fallback (e.g. failure outside a session): creates and closes a run archive.
+ */
+export function withScopedLogger<T>(
+  options: { readonly logger?: Logger; readonly logDir?: string; readonly env?: NodeJS.ProcessEnv },
+  write: (logger: Logger) => T,
+): T {
+  if (options.logger) return write(options.logger)
+  const sessionKey = currentContext().cmon_session
+  if (!options.logDir && !sessionKey && current) return write(current)
+  const scoped = createRizzstructionsLogger({
+    console: false,
+    ...(options.logDir ? { logDir: options.logDir } : {}),
+    ...(options.env ? { env: options.env } : {}),
+  })
+  try {
+    return write(scoped)
+  } finally {
+    scoped.close(0)
+  }
+}
+
+/**
+ * Minimal logging handle for hook tools (`project-handbooks`) that defers file creation until
+ * an entry is actually logged and routes session-scoped entries into the active `cmon_session`
+ * archive instead of creating one timestamped archive per hook process.
+ */
+export interface ScopedStepLogger {
+  info(message: string, fields?: LogFields): void
+  warn(message: string, fields?: LogFields): void
+  error(message: string | Error, fields?: LogFields): void
+}
+
+export function createScopedStepLogger(options: {
+  readonly logDir?: string
+  readonly env?: NodeJS.ProcessEnv
+}): ScopedStepLogger {
+  let explicitDirLogger: Logger | undefined
+  const run = (fn: (logger: Logger) => void): void => {
+    if (options.logDir) {
+      explicitDirLogger ??= createRizzstructionsLogger({
+        logDir: options.logDir,
+        ...(options.env ? { env: options.env } : {}),
+      })
+      fn(explicitDirLogger)
+      return
+    }
+    withScopedLogger({ env: options.env }, fn)
+  }
+  return {
+    info: (message, fields) => run((logger) => logger.info(message, fields)),
+    warn: (message, fields) => run((logger) => logger.warn(message, fields)),
+    error: (message, fields) => run((logger) => logger.error(message, fields)),
+  }
 }

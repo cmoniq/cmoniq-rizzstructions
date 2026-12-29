@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
-import { withRequestContext } from "@cmoniq/cmoniq-logging"
+import { currentContext, withContext, withRequestContext } from "@cmoniq/cmoniq-logging"
 import { SERVICE_STARTED, SERVICE_STOPPED } from "../logging/events.js"
 import { reportNote } from "../logging/output.js"
 import { clearServiceAddress, serviceStateDir, writeServiceAddress } from "./address.js"
@@ -10,14 +10,11 @@ import { claimedTaskFromContractState, corsHeaders, handleHistoryRoute } from ".
 import { openHistory } from "./open-history.js"
 import { modelAccessOf } from "./model-access.js"
 import { readBody } from "./read-body.js"
-import type {
-  MachineStatePublication,
-  ServiceAnswer,
-  ServiceEventRequest,
-  ServiceIdentificationRequest,
-  StatePublication,
-} from "./protocol.js"
+import type { ServiceAnswer } from "./protocol.js"
+import { isEventRequest, isIdentificationRequest, isMachinePublication, isPublication } from "./request-guards.js"
 import { openRequestOutcome, type RequestOutcome } from "./request-outcome.js"
+import { handleEventPostRequest } from "./handle-event-post.js"
+import { openMomentStream } from "./stream-moments.js"
 import { ServiceSessions } from "./sessions.js"
 
 /**
@@ -121,53 +118,6 @@ function answer(
   send(response, status, body)
 }
 
-/** Is the body of a request a publication of state? */
-function isPublication(value: unknown): value is StatePublication {
-  if (!value || typeof value !== "object") return false
-  const body = value as Partial<StatePublication>
-  return (
-    typeof body.program === "string" &&
-    typeof body.session === "string" &&
-    typeof body.namespace === "string" &&
-    body.program !== "" &&
-    body.session !== ""
-  )
-}
-
-function isMachinePublication(value: unknown): value is MachineStatePublication {
-  if (!value || typeof value !== "object") return false
-  const body = value as Partial<MachineStatePublication>
-  return typeof body.program === "string" && body.program !== "" && body.scope === "machine" && typeof body.namespace === "string" && body.namespace !== ""
-}
-
-/** Is the body of a request a moment of a session? */
-function isEventRequest(value: unknown): value is ServiceEventRequest {
-  if (!value || typeof value !== "object") return false
-  const body = value as Partial<ServiceEventRequest>
-  return (
-    typeof body.program === "string" &&
-    typeof body.session === "string" &&
-    Array.isArray(body.moments) &&
-    body.program !== "" &&
-    body.session !== ""
-  )
-}
-
-/** Is the body of a request an identification of a piece of work? */
-function isIdentificationRequest(value: unknown): value is ServiceIdentificationRequest {
-  if (!value || typeof value !== "object") return false
-  const body = value as Partial<ServiceIdentificationRequest>
-  const hasWork = typeof body.workText === "string" && body.workText !== ""
-  const hasTool = typeof body.tool === "string" && body.tool !== ""
-  return (
-    typeof body.program === "string" &&
-    typeof body.session === "string" &&
-    body.program !== "" &&
-    body.session !== "" &&
-    (hasWork || hasTool)
-  )
-}
-
 /**
  * Start the service of the machine.
  *
@@ -195,6 +145,12 @@ export async function startRizzstructionsService(
     ...(history ? { history } : {}),
   })
   const startedAt = new Date().toISOString()
+  /** Active `/moments?follow=true` SSE stream teardowns, closed promptly on `service.close()`. */
+  const momentStreams = new Set<() => void>()
+
+  /** Ensures service log lines carry `cmon_session` even when a caller sent no W3C baggage header. */
+  const withSessionContext = <T>(program: string, session: string, fn: () => T): T =>
+    currentContext().cmon_session ? fn() : withContext({ cmon_session: `${program}:${session}` }, fn)
 
   const server = createServer((request, response) => {
     // The lines of the service carry the trace of the caller: the headers of the request
@@ -206,6 +162,17 @@ export async function startRizzstructionsService(
     const url = request.url ?? "/"
     const method = request.method ?? "GET"
     const route = url.split("?")[0] ?? "/"
+    if (method === "POST" && route === "/event") {
+      await handleEventPostRequest(request, response, {
+        sessions,
+        isEventRequest,
+        withSessionContext,
+        send,
+        answer,
+        refuse,
+      })
+      return
+    }
     // One outcome line per request: the line is written when the request ends, with the
     // status of the answer — a request that was refused is that line.
     using outcome = openRequestOutcome(method, route)
@@ -251,7 +218,16 @@ export async function startRizzstructionsService(
         const query = new URL(url, "http://localhost").searchParams
         const program = query.get("program") ?? ""
         const after = Number(query.get("after") ?? "0")
-        answer(outcome, response, 200, sessions.momentsOf(program, Number.isFinite(after) ? after : 0))
+        const parsedAfter = Number.isFinite(after) ? after : 0
+        const follow =
+          query.get("follow") === "true" || String(request.headers.accept ?? "").includes("text/event-stream")
+        if (follow) {
+          outcome.set({ status: 200 })
+          outcome.end("answered")
+          openMomentStream({ response, sessions, program, after: parsedAfter, activeStreams: momentStreams })
+          return
+        }
+        answer(outcome, response, 200, sessions.momentsOf(program, parsedAfter))
         return
       }
       if (history) {
@@ -312,22 +288,7 @@ export async function startRizzstructionsService(
           return
         }
         sessions.publish(body)
-        return answer(outcome, response, 200, { ok: true })
-      }
-      if (url === "/event") {
-        if (!isEventRequest(body)) {
-          refuse(
-            outcome,
-            response,
-            400,
-            "bad-request",
-            "a moment needs the program, the session and the moments that happened.\n" +
-              "The way out: send the program, the session and the moments in the body of the request.",
-          )
-          return
-        }
-        answer(outcome, response, 200, await sessions.evaluate(body))
-        return
+        return withSessionContext(body.program, body.session, () => answer(outcome, response, 200, { ok: true }))
       }
       if (url === "/identify") {
         if (!isIdentificationRequest(body)) {
@@ -341,7 +302,8 @@ export async function startRizzstructionsService(
           )
           return
         }
-        answer(outcome, response, 200, await sessions.identify(body))
+        const identified = await withSessionContext(body.program, body.session, () => sessions.identify(body))
+        withSessionContext(body.program, body.session, () => answer(outcome, response, 200, identified))
         return
       }
       refuse(
@@ -388,6 +350,7 @@ export async function startRizzstructionsService(
     sessions,
     closed,
     close: async () => {
+      for (const stop of [...momentStreams]) stop()
       await new Promise<void>((resolve) => server.close(() => resolve()))
       if (options.announce !== false) clearServiceAddress(env)
       reportNote("the service of the machine stops", SERVICE_STOPPED, { url })

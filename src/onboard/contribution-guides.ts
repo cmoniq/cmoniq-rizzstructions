@@ -4,7 +4,12 @@
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { isInstruction, splitSentences } from "./instruction-sentences.js"
+import {
+  isCommandTautology,
+  isInstruction,
+  needsPrecedingContext,
+  splitSentenceGroups,
+} from "./instruction-sentences.js"
 import { RELEASE_NAME } from "./project-procedures.js"
 
 const GUIDE_FOLDERS = ["", "docs", ".github"] as const
@@ -32,23 +37,72 @@ export interface ContributionGuide {
   readonly instructions: readonly string[]
 }
 
+type RuleBucket = "ai" | "binding" | "instruction"
+
+const BUCKET_PRIORITY: Readonly<Record<RuleBucket, number>> = {
+  ai: 3,
+  binding: 2,
+  instruction: 1,
+}
+
+interface ExtractedRule {
+  bucket: RuleBucket
+  text: string
+}
+
+function classifySentence(sentence: string): RuleBucket | undefined {
+  if (AI_WORDING.test(sentence)) return "ai"
+  if (NON_BINDING_CONVERSATIONAL.test(sentence) || isCommandTautology(sentence)) return undefined
+  if (BINDING_WORDING.test(sentence)) return "binding"
+  if (isInstruction(sentence)) return "instruction"
+  return undefined
+}
+
+function extractGuideRules(pageText: string): ExtractedRule[] {
+  const extracted: ExtractedRule[] = []
+  for (const group of splitSentenceGroups(pageText)) {
+    let previousEntry: { readonly index: number; readonly rule: ExtractedRule } | undefined
+    for (let i = 0; i < group.length; i += 1) {
+      const sentence = group[i]!
+      const bucket = classifySentence(sentence)
+      if (!bucket) {
+        previousEntry = undefined
+        continue
+      }
+      if (i > 0 && needsPrecedingContext(sentence)) {
+        if (previousEntry && previousEntry.index === i - 1) {
+          // Merge anaphoric follow-ups into the immediately preceding extracted rule to avoid duplication.
+          previousEntry.rule.text = `${previousEntry.rule.text} ${sentence}`
+          if (BUCKET_PRIORITY[bucket] > BUCKET_PRIORITY[previousEntry.rule.bucket]) {
+            previousEntry.rule.bucket = bucket
+          }
+          previousEntry = { index: i, rule: previousEntry.rule }
+          continue
+        }
+        const rule: ExtractedRule = { bucket, text: `${group[i - 1]!} ${sentence}` }
+        extracted.push(rule)
+        previousEntry = { index: i, rule }
+        continue
+      }
+      const rule: ExtractedRule = { bucket, text: sentence }
+      extracted.push(rule)
+      previousEntry = { index: i, rule }
+    }
+  }
+  return extracted
+}
+
 function readGuide(projectDir: string, guidePath: string): ContributionGuide {
-  const sentences = splitSentences(readFileSync(guidePath, "utf8"))
-  const aboutAi = sentences.filter((sentence) => AI_WORDING.test(sentence))
-  const otherBinding = sentences.filter(
-    (sentence) => !AI_WORDING.test(sentence) && BINDING_WORDING.test(sentence) && !NON_BINDING_CONVERSATIONAL.test(sentence),
-  )
+  const extracted = extractGuideRules(readFileSync(guidePath, "utf8"))
+  const aboutAi = extracted.filter((entry) => entry.bucket === "ai").map((entry) => entry.text)
+  const otherBinding = extracted.filter((entry) => entry.bucket === "binding").map((entry) => entry.text)
+  const otherInstructions = extracted.filter((entry) => entry.bucket === "instruction").map((entry) => entry.text)
   const rules = [...aboutAi, ...otherBinding]
   return {
     path: relative(projectDir, guidePath).replace(/\\/g, "/"),
     bindingRules: rules.slice(0, MAX_RULES_PER_GUIDE),
     omittedRules: Math.max(0, rules.length - MAX_RULES_PER_GUIDE),
-    instructions: [
-      ...rules.slice(MAX_RULES_PER_GUIDE),
-      ...sentences.filter(
-        (sentence) => !rules.includes(sentence) && isInstruction(sentence) && !NON_BINDING_CONVERSATIONAL.test(sentence),
-      ),
-    ],
+    instructions: [...rules.slice(MAX_RULES_PER_GUIDE), ...otherInstructions],
   }
 }
 

@@ -42,6 +42,24 @@ export const PROCESS_ISOLATED_TESTS = new Set([
 
 const ISOLATED_CONCURRENCY = 4
 
+/**
+ * Node 24 accepts `--test-isolation=<mode>`, while Node 22 only exposes
+ * `--experimental-test-isolation=<mode>` (and rejects `--test-isolation` with exit 9).
+ */
+let cachedIsolationFlag
+function resolveTestIsolationFlag() {
+  if (cachedIsolationFlag !== undefined) return cachedIsolationFlag
+  for (const candidate of ["--test-isolation", "--experimental-test-isolation"]) {
+    const probe = spawnSync(process.execPath, [`${candidate}=none`, "-e", ""], { stdio: "ignore" })
+    if (!probe.error && probe.status === 0) {
+      cachedIsolationFlag = candidate
+      return cachedIsolationFlag
+    }
+  }
+  cachedIsolationFlag = null
+  return cachedIsolationFlag
+}
+
 function parseArgs(argv) {
   const importFlags = []
   let mode = "all"
@@ -137,10 +155,21 @@ function main() {
     return 0
   }
 
+  const isolationFlag = resolveTestIsolationFlag()
+  if (isolationFlag === null) {
+    const files =
+      mode === "in-process"
+        ? inProcess
+        : mode === "isolated"
+          ? isolated
+          : [...inProcess, ...isolated]
+    return runTier("process-fallback", [`--test-concurrency=${ISOLATED_CONCURRENCY}`], importFlags, files)
+  }
+
   if (mode === "all" || mode === "in-process") {
     const code = runTier(
       "in-process",
-      ["--test-isolation=none", "--test-concurrency=1"],
+      [`${isolationFlag}=none`, "--test-concurrency=1"],
       importFlags,
       inProcess,
     )
@@ -150,7 +179,7 @@ function main() {
   if (mode === "all" || mode === "isolated") {
     const code = runTier(
       "isolated",
-      ["--test-isolation=process", `--test-concurrency=${ISOLATED_CONCURRENCY}`],
+      [`${isolationFlag}=process`, `--test-concurrency=${ISOLATED_CONCURRENCY}`],
       importFlags,
       isolated,
     )

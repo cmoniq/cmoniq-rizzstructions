@@ -29,8 +29,22 @@ export const EVENT_FIELDS = [
   "tokens",
 ] as const
 
+/** The HTTP request fields carried on the single event outcome line when served over HTTP. */
+const HTTP_REQUEST_FIELDS = ["method", "route", "status"] as const
+
+/** Optional HTTP request context merged into the event outcome line to avoid duplicate request lines. */
+export interface EventHttpContext {
+  readonly method: string
+  readonly route: string
+  readonly status: number
+  /** Reports how many event outcome lines were emitted for this request. */
+  readonly onWritten?: (count: number) => void
+}
+
 /** The outcome lines of the moments of a request. */
 export interface EventOutcomes {
+  /** Number of per-moment outcome lines opened for this request. */
+  readonly count: number
   /** Ends the line of every moment and writes it. */
   end(input: EventOutcomeEnd): void
 }
@@ -57,13 +71,15 @@ interface EventOutcomeEnd {
 }
 
 /** Opens the outcome line of every moment of a request. */
-export function openEventOutcomes(request: ServiceEventRequest): EventOutcomes {
+export function openEventOutcomes(request: ServiceEventRequest, http?: EventHttpContext): EventOutcomes {
   const logger = getLogger()
+  const fields = http ? [...EVENT_FIELDS, ...HTTP_REQUEST_FIELDS] : EVENT_FIELDS
   const lines = request.moments.map((moment) => ({
     moment,
-    line: logger.outcomeLine(EVENT_SUBJECT, EVENT_FIELDS),
+    line: logger.outcomeLine(EVENT_SUBJECT, fields),
   }))
   return {
+    count: lines.length,
     end(input: EventOutcomeEnd): void {
       const step = stepOf(input.engine, input.key)
       const identifiedBy = resolveIdentifiedBy({
@@ -86,9 +102,11 @@ export function openEventOutcomes(request: ServiceEventRequest): EventOutcomes {
           identified_by: identifiedBy,
           deliveries: deliveries.length,
           tokens: tokensOf(deliveries),
+          ...(http ? { method: http.method, route: http.route, status: http.status } : {}),
         })
         entry.line.end("answered")
       }
+      http?.onWritten?.(lines.length)
     },
   }
 }
