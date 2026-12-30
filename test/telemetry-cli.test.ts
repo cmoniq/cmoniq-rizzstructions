@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import test from "node:test"
@@ -120,7 +120,10 @@ test("rizzstructions serve exits 0 on SIGTERM even after its dist/build-* direct
   mkdirSync(configDir, { recursive: true })
   cpSync(join(pkgRoot, "dist", "src"), join(buildDir, "src"), { recursive: true })
   writeFileSync(join(workDir, "package.json"), JSON.stringify({ type: "module", version: "0.0.0-test" }), "utf8")
-  symlinkSync(resolve(pkgRoot, "../../node_modules"), join(workDir, "node_modules"))
+  const nodeModules = existsSync(join(pkgRoot, "node_modules", "@cmoniq"))
+    ? join(pkgRoot, "node_modules")
+    : resolve(pkgRoot, "../../node_modules")
+  symlinkSync(nodeModules, join(workDir, "node_modules"))
   writeFileSync(join(configDir, "targets.json"), JSON.stringify({ version: 1, targets: {}, domains: {}, skills: {} }), "utf8")
 
   const env: NodeJS.ProcessEnv = {
