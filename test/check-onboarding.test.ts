@@ -219,7 +219,7 @@ test("the check lists every open step at once, with its cause and the next comma
     const causes = openSteps.map((step) => step.cause)
     assert.ok(causes[0]!.startsWith("target:tool (targets/tool/AGENTS.md) names it"), causes[0])
     const correction = `; correct the trigger or the example in ${join(machine.playbook, "targets.json")}`
-    assert.ok(causes[1]!.endsWith(`add "example": { "command": "…" } or { "path": "…" } to it in ${join(machine.playbook, "targets.json")}`), causes[1])
+    assert.ok(causes[1]!.endsWith(`add "example": { "command": "…" }, { "path": "…" } or { "text": "…" } to it in ${join(machine.playbook, "targets.json")}`), causes[1])
     assert.equal(causes[2], `its trigger waits for commandMatches "go test"; tried with the command "go build ./..."${correction}`)
     assert.ok(causes[3]!.endsWith(`tried with the command "./gradlew test", which is read as "gradlew test"${correction}`), causes[3])
     assert.equal(causes[4], `its trigger waits for tools ["bash"]; tried with the path "cmd/main.go"${correction}`)
@@ -295,6 +295,41 @@ test("the check tries what a command or a path can bring, and names the rest wit
   })
 })
 
+test("the check tries a written text where git can tell what was written, and elsewhere names what can never arrive", async () => {
+  const waits = { trigger: { when: { addsText: "panic(" }, followUpAction: "Read." } }
+  const instructions = [
+    instruction("written", { ...waits, example: { text: "\tpanic(err)" } }),
+    instruction("other-letters", { ...waits, example: { text: "Panic(" } }),
+    instruction("before-the-call", { ...waits, on: "tool.before", example: { text: "panic(" } }),
+    instruction("text-or-command", {
+      trigger: { when: { addsText: "panic(" }, any: [{ commandMatches: "go vet" }], followUpAction: "Read." },
+      example: { command: "go vet ./..." },
+    }),
+  ]
+  await withMachine(async (machine) => {
+    const dir = await setUpTool(machine, instructions)
+    const playbook = join(machine.playbook, "targets.json")
+    const elsewhere = await check(machine, dir)
+    assert.deepEqual(elsewhere.arriving, ["text-or-command"])
+    assert.deepEqual(
+      elsewhere.openSteps.map(({ step, summary }) => `${step}: ${summary}`),
+      ["written", "other-letters", "before-the-call"].map((id) => `instruction: The conditional instruction "${id}" can never arrive.`),
+    )
+    const { cause } = elsewhere.openSteps[0]!
+    assert.ok(cause.startsWith(`it waits until "panic(" is written into a file, and only git can tell which lines were written, but ${dir} is in no git repository;`), cause)
+    assert.ok(cause.includes(`replace it in ${playbook}: name the command or the path at which its rule matters, or write a reason`), cause)
+
+    machine.put({ "tool/.git/": "" })
+    const inRepository = await check(machine, dir)
+    assert.deepEqual(inRepository.arriving, ["written", "text-or-command"])
+    const correction = `; correct the trigger or the example in ${playbook}`
+    assert.deepEqual(inRepository.openSteps.map((step) => step.cause), [
+      `its trigger waits for addsText "panic("; tried with the written text "Panic("${correction}`,
+      `it speaks on tool.before, and a written text is known only at tool.after; tried with the written text "panic("${correction}`,
+    ])
+  })
+})
+
 test("a path counts as existing from the project directory and from the root of its repository", async () => {
   await withMachine(async (machine) => {
     machine.put({ ".git/": "", "shared/rules.md": "" })
@@ -360,23 +395,24 @@ test("the check names the step that activates the hooks until one has run, and t
   })
 })
 
-test("an example names a command or a path, and targets set keeps it", async () => {
+test("an example names a command, a path or a written text, and targets set keeps it", async () => {
   const withExample = (example: unknown) => [instruction("one", { trigger: { when: { pathContains: ["a/"] }, followUpAction: "Read." }, example: example as never })]
-  for (const example of [{ command: "go test" }, { path: "a/b.go" }, { command: "go test", path: "a/b.go" }, undefined]) {
+  for (const example of [{ command: "go test" }, { path: "a/b.go" }, { text: "panic(" }, { command: "go test", path: "a/b.go" }, undefined]) {
     assert.equal(validateInstructions(withExample(example), "tool"), undefined, JSON.stringify(example))
   }
   for (const [example, message] of [
     ["go test", /must be an object/],
     [["go test"], /must be an object/],
     [null, /must be an object/],
-    [{}, /names no command and no path/],
-    [{ command: " " }, /names no command and no path/],
-    [{ path: 5 }, /names no command and no path/],
+    [{}, /names no command, no path and no text/],
+    [{ command: " " }, /names no command, no path and no text/],
+    [{ path: 5 }, /names no command, no path and no text/],
+    [{ text: "" }, /names no command, no path and no text/],
     [{ comand: "go test" }, /has the unknown field\(s\) comand/],
   ] as const) {
     const error = validateInstructions(withExample(example), "tool") ?? ""
     assert.match(error, message)
-    assert.match(error, /write \{ "command": "<command>" \} or \{ "path": "<path>" \}\.$/)
+    assert.match(error, /write \{ "command": "<command>" \}, \{ "path": "<path>" \} or \{ "text": "<written text>" \}\.$/)
   }
 
   await withMachine(async (machine) => {

@@ -1,5 +1,6 @@
 /**
- * Finds the sections of a rule file that the project handbook does not answer yet (`SRQ-RIZ-101`).
+ * Reads the sections of a rule file, and finds the ones that the project handbook does not answer yet
+ * (`SRQ-RIZ-101`).
  *
  * A section is the text from one Markdown heading to the next one of any level. A heading without a
  * text is no section, the text before the first heading belongs to the first heading, and headings
@@ -16,10 +17,21 @@ export type SectionName = string | undefined
 /** What a reader sees in a line: a text, a line of a code block, or nothing. */
 type LineKind = "text" | "code" | "nothing"
 
+/** A section with the lines that a reader sees in it, the heading included. */
+export interface Section {
+  readonly section: SectionName
+  /** The lines outside of code blocks. */
+  readonly text: readonly string[]
+  /** The lines of the code blocks. */
+  readonly code: readonly string[]
+}
+
 /** The lines from one heading to the next, the heading included. */
 interface Piece {
   readonly section: SectionName
   readonly lines: string[]
+  readonly text: string[]
+  readonly code: string[]
   hasText: boolean
 }
 
@@ -41,13 +53,19 @@ function toName(heading: string): string {
   return toOneLine(heading.replace(COMMENT, " ")).replace(/^#{1,6} /, "").replace(/ #+$/, "")
 }
 
+/** The section that a reason names, in the form in which the sections of a file are named. */
+export function toSectionName(written: SectionName): SectionName {
+  return written === undefined ? undefined : toName(written)
+}
+
 /** The number of lines in the block of settings at the top of a file: `---`, a first key, and `---` again. */
 function countFrontMatter(lines: readonly string[]): number {
   if (lines[0]!.trimEnd() !== "---" || !/^[\w-]+\s*:/.test(lines[1] ?? "")) return 0
   return lines.findIndex((line, index) => index > 0 && line.trimEnd() === "---") + 1
 }
 
-function readKinds(lines: readonly string[]): LineKind[] {
+/** What a reader sees in each line of a rule file. */
+export function readLineKinds(lines: readonly string[]): LineKind[] {
   const frontMatter = countFrontMatter(lines)
   const lastCommentEnd = lines.map((line) => line.includes(COMMENT_END)).lastIndexOf(true)
   let fence: string | undefined
@@ -80,19 +98,32 @@ function readHeadings(lines: readonly string[], kinds: readonly LineKind[]): Sec
   })
 }
 
+const startPiece = (section: SectionName): Piece => ({ section, lines: [], text: [], code: [], hasText: false })
+
 function splitAtHeadings(text: string): Piece[] {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/)
-  const kinds = readKinds(lines)
+  const kinds = readLineKinds(lines)
   const headings = readHeadings(lines, kinds)
-  const pieces: Piece[] = [{ section: headings.find((heading) => heading !== undefined), lines: [], hasText: false }]
+  const pieces = [startPiece(headings.find((heading) => heading !== undefined))]
   lines.forEach((line, index) => {
     const heading = headings[index]
-    if (heading !== undefined) pieces.push({ section: heading, lines: [], hasText: false })
+    if (heading !== undefined) pieces.push(startPiece(heading))
     const piece = pieces.at(-1)!
     piece.lines.push(line)
+    if (kinds[index] === "text") piece.text.push(line.replace(COMMENT, ""))
+    if (kinds[index] === "code") piece.code.push(line)
     if (heading === undefined && kinds[index] !== "nothing" && WORD.test(line)) piece.hasText = true
   })
   return pieces
+}
+
+/** The sections of a rule file in their order; headings with the same name are one section. */
+export function listSections(text: string): Section[] {
+  const pieces = splitAtHeadings(text)
+  return [...new Set(pieces.map(({ section }) => section))].map((section) => {
+    const own = pieces.filter((piece) => piece.section === section)
+    return { section, text: own.flatMap((piece) => piece.text), code: own.flatMap((piece) => piece.code) }
+  })
 }
 
 /**
@@ -108,7 +139,7 @@ export function findOpenSections(text: string, quotes: readonly string[], reason
   let end = 0
   const places = pieces.map(({ section }, index) => ({ section, start: end, end: (end += words[index]!.length + 1) }))
 
-  const answered = new Set(reasons.map((name) => (name === undefined ? undefined : toName(name))))
+  const answered = new Set(reasons.map(toSectionName))
   for (const quote of quotes.map(toOneLine).filter((line) => line !== "")) {
     for (let at = whole.indexOf(quote); at >= 0; at = whole.indexOf(quote, at + 1)) {
       for (const place of places) if (at < place.end && at + quote.length > place.start) answered.add(place.section)

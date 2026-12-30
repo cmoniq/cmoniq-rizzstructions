@@ -24,34 +24,34 @@ export const BASE_REGISTRY: TargetRegistry = {
   targets: {
     board: {
       colour: "error",
-      description: "Odroid board `homelab-host` (192.0.2.10).",
+      description: "Homelab board `homelab-host` (192.0.2.10).",
       match: { hosts: ["192.0.2.10"] },
     },
   },
 }
 
 export const SCOPED_REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions", "marvin-requirements", "communicate-with-marvin", "use-rattorney", "legacy-skill"),
+  skills: skillEntriesOf("follow-simons-conventions", "maple-requirements", "communicate-with-maple", "use-rattorney", "legacy-skill"),
   general: { alwaysSkills: ["follow-simons-conventions"] },
   targets: {
-    marvin: {
+    maple: {
       colour: "accent",
-      description: "Marvin — the personal assistant.",
+      description: "Maple — the personal assistant.",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md", rulesBrief: "Follow Marvin development conventions.", rulesNudge: "Marvin dev rules.",
-          skills: ["marvin-requirements"],
-          match: { paths: ["configs/personal-hermes-stack"], keywords: ["radicale"] },
+          rules: "targets/maple/AGENTS.md", rulesBrief: "Follow Maple development conventions.", rulesNudge: "Maple dev rules.",
+          skills: ["maple-requirements"],
+          match: { paths: ["configs/personal-assistant-stack"], keywords: ["radicale"] },
           conditionalInstructions: [
-            { id: "marvin-instruction", label: "marvin rules", on: "prompt", forms: { full: "Keep the Marvin rules.", brief: "Keep the Marvin rules.", nudge: "Keep the Marvin rules." } },
+            { id: "maple-instruction", label: "maple rules", on: "prompt", forms: { full: "Keep the Maple rules.", brief: "Keep the Maple rules.", nudge: "Keep the Maple rules." } },
           ],
         },
         use: {
-          rules: "targets/marvin/USE.md", rulesBrief: "Reach Marvin over the bridge API.", rulesNudge: "Use Marvin bridge.",
-          skills: ["communicate-with-marvin"],
-          match: { keywords: ["ping marvin"] },
+          rules: "targets/maple/USE.md", rulesBrief: "Reach Maple over the bridge API.", rulesNudge: "Use Maple bridge.",
+          skills: ["communicate-with-maple"],
+          match: { keywords: ["ping maple"] },
           conditionalInstructions: [
-            { id: "marvin-use-instruction", label: "marvin tool", on: "prompt", forms: { full: "Reach Marvin over the bridge.", brief: "Reach Marvin over the bridge.", nudge: "Reach Marvin over the bridge." } },
+            { id: "maple-use-instruction", label: "maple tool", on: "prompt", forms: { full: "Reach Maple over the bridge.", brief: "Reach Maple over the bridge.", nudge: "Reach Maple over the bridge." } },
           ],
         },
       },

@@ -323,7 +323,7 @@ test("a click on a marker asks for the injection it stands for", () => {
 test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook while preserving scope grouping and scope hue", () => {
   const { swimlane, canvas, clicked } = timelineSandbox()
   const scopes = {
-    projectHandbooks: ["simon-workbench", "rizzstructions"],
+    projectHandbooks: ["my-workspace", "rizzstructions"],
     usageManuals: ["board"],
     craftDomains: ["testing"],
   }
@@ -337,12 +337,12 @@ test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook whi
       moment: "prompt",
       scopes,
       activePrompts: [
-        { id: "rule:target:simon-workbench", scope: "target:simon-workbench", priority: "high", windowState: "scope" },
+        { id: "rule:target:my-workspace", scope: "target:my-workspace", priority: "high", windowState: "scope" },
         { id: "reminder:general-1", scope: "", priority: "high", windowState: "scope" },
       ],
       transitions: [],
       deliveries: [
-        { id: "rule:target:simon-workbench", scope: "target:simon-workbench", form: "full", reason: "activation", tokens: 60 },
+        { id: "rule:target:my-workspace", scope: "target:my-workspace", form: "full", reason: "activation", tokens: 60 },
         { id: "reminder:general-1", scope: "", form: "full", reason: "activation", tokens: 20 },
       ],
     },
@@ -375,13 +375,13 @@ test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook whi
       moment: "post-tool",
       scopes,
       activePrompts: [
-        // Arrives AFTER rizzstructions, yet must group with simon-workbench (and bare scope name matches target: prefix).
-        { id: "simon-workbench:ci-late", scope: "simon-workbench", priority: "normal", windowState: "triggered" },
+        // Arrives AFTER rizzstructions, yet must group with my-workspace (and bare scope name matches target: prefix).
+        { id: "my-workspace:ci-late", scope: "my-workspace", priority: "normal", windowState: "triggered" },
         { id: "rizzstructions:ci-follow", scope: "target:rizzstructions", priority: "normal", windowState: "triggered" },
       ],
       transitions: [],
       deliveries: [
-        { id: "simon-workbench:ci-late", scope: "simon-workbench", form: "brief", reason: "trigger", tokens: 15 },
+        { id: "my-workspace:ci-late", scope: "my-workspace", form: "brief", reason: "trigger", tokens: 15 },
         { id: "rizzstructions:ci-follow", scope: "target:rizzstructions", form: "nudge", reason: "trigger", tokens: 8 },
       ],
     },
@@ -392,8 +392,8 @@ test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook whi
     lanes.map((lane) => [lane.id, lane.kind, lane.handbook]),
     [
       ["reminder:general-1", "general", ""],
-      ["rule:target:simon-workbench", "projectHandbook", "simon-workbench"],
-      ["simon-workbench:ci-late", "projectHandbook", "simon-workbench"],
+      ["rule:target:my-workspace", "projectHandbook", "my-workspace"],
+      ["my-workspace:ci-late", "projectHandbook", "my-workspace"],
       ["rule:target:rizzstructions", "projectHandbook", "rizzstructions"],
       ["rizzstructions:ci-follow", "projectHandbook", "rizzstructions"],
       ["rule:use:board", "usageManual", ""],
@@ -406,14 +406,14 @@ test("TST-RIZ-058: project-handbook lanes are grouped by individual handbook whi
     groups.map((group) => [group.key, group.kind, group.handbook, group.count]),
     [
       ["general", "general", "", 1],
-      ["projectHandbook:simon-workbench", "projectHandbook", "simon-workbench", 2],
+      ["projectHandbook:my-workspace", "projectHandbook", "my-workspace", 2],
       ["projectHandbook:rizzstructions", "projectHandbook", "rizzstructions", 2],
       ["usageManual", "usageManual", "", 1],
       ["craftDomain", "craftDomain", "", 1],
     ],
   )
 
-  assert.ok(canvas.labels.some((label) => label.includes("simon-workbench")), `expected simon-workbench group label: ${canvas.labels.join(", ")}`)
+  assert.ok(canvas.labels.some((label) => label.includes("my-workspace")), `expected my-workspace group label: ${canvas.labels.join(", ")}`)
   assert.ok(canvas.labels.some((label) => label.includes("rizzstructions")), `expected rizzstructions group label: ${canvas.labels.join(", ")}`)
 
   const handbookRects = canvas.rects.filter((rect) => rect.fill.includes("hsla(152,"))

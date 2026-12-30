@@ -131,9 +131,10 @@ async function publishContract(service: RizzstructionsService, session: string):
       session,
       namespace: "contract",
       value: {
-        phase: "validated",
+        phase: "working",
         isChatOnly: false,
-        requests: [{ meaning: "the service of the machine", outcome: "completed", thread: ["r1"] }],
+        requests: [{ meaning: "the service of the machine", outcome: "in progress", thread: ["r1"] }],
+        activeRequests: [{ meaning: "the service of the machine", phase: "working" }],
         settled: [],
       },
     }),
@@ -158,12 +159,28 @@ test("the tool of Claude Code takes the deliveries of the service", async () => 
     )
 
     const context = output?.hookSpecificOutput?.additionalContext ?? ""
-    assert.match(context, /section rizzstructions\.instruction response-opening/)
-    assert.match(context, /the service of the machine/)
     // The deterministic instruction of the registry comes from the service as well.
     assert.match(context, /section rizzstructions\.instruction harness:validate-after-edit/)
     // The service answered: nothing is missing.
     assert.doesNotMatch(context, /missing=/)
+  } finally {
+    await service.close()
+    fixture.cleanup()
+  }
+})
+
+test("SRQ-RIZ-040: Claude Code gets the card of the published requests with the next message", async () => {
+  const fixture = writeFixture()
+  const service = await startRizzstructionsService({ configDir: fixture.configDir, port: 0, announce: false, env: fixture.env })
+  try {
+    const message = { hook_event_name: "UserPromptSubmit", session_id: "s3", prompt: "please land the fix" }
+    const before = await hook(fixture, message, service.url)
+    assert.doesNotMatch(before.stdout, /accountability-card/)
+    await publishContract(service, "s3")
+    const { output } = await hook(fixture, message, service.url)
+    const context = output?.hookSpecificOutput?.additionalContext ?? ""
+    assert.match(context, /section rizzstructions\.instruction accountability-card/)
+    assert.match(context, /the service of the machine/)
   } finally {
     await service.close()
     fixture.cleanup()

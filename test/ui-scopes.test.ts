@@ -36,11 +36,11 @@ test("the studio saves a target with both scopes atomically and keeps the CSRF g
       skills: { ...SCOPED_REGISTRY.skills, ...skillEntriesOf("new-skill", "moved-skill") },
       targets: {
         ...SCOPED_REGISTRY.targets,
-        marvin: {
-          ...SCOPED_REGISTRY.targets!.marvin,
+        maple: {
+          ...SCOPED_REGISTRY.targets!.maple,
           scopes: {
-            develop: { ...SCOPED_REGISTRY.targets!.marvin.scopes!.develop!, skills: ["marvin-requirements", "new-skill"] },
-            use: { ...SCOPED_REGISTRY.targets!.marvin.scopes!.use!, skills: ["communicate-with-marvin", "moved-skill"] },
+            develop: { ...SCOPED_REGISTRY.targets!.maple.scopes!.develop!, skills: ["maple-requirements", "new-skill"] },
+            use: { ...SCOPED_REGISTRY.targets!.maple.scopes!.use!, skills: ["communicate-with-maple", "moved-skill"] },
           },
         },
       },
@@ -53,9 +53,9 @@ test("the studio saves a target with both scopes atomically and keeps the CSRF g
     assert.equal(saved.status, 200)
 
     const onDisk = JSON.parse(readFileSync(join(dir, "targets.json"), "utf8")) as TargetRegistry
-    assert.deepEqual(onDisk.targets?.marvin?.scopes?.develop?.skills, ["marvin-requirements", "new-skill"])
-    assert.deepEqual(onDisk.targets?.marvin?.scopes?.use?.skills, ["communicate-with-marvin", "moved-skill"])
-    assert.equal(onDisk.targets?.marvin?.scopes?.use?.rules, "targets/marvin/USE.md")
+    assert.deepEqual(onDisk.targets?.maple?.scopes?.develop?.skills, ["maple-requirements", "new-skill"])
+    assert.deepEqual(onDisk.targets?.maple?.scopes?.use?.skills, ["communicate-with-maple", "moved-skill"])
+    assert.equal(onDisk.targets?.maple?.scopes?.use?.rules, "targets/maple/USE.md")
     // The project handbook that knows nothing about scopes keeps the flat form.
     assert.equal(onDisk.targets?.legacy?.skills?.[0], "legacy-skill")
     assert.equal(onDisk.targets?.legacy?.scopes, undefined)
@@ -87,26 +87,26 @@ test("the dry-run of the studio resolves the develop scope and every matched use
     }
 
     // Deterministic develop match + matched use overlay of another project handbook.
-    const both = await dryRun("check configs/personal-hermes-stack/config.yaml and ask rattorney")
-    assert.deepEqual(both.handbooks.map((h) => h.id), ["marvin"])
+    const both = await dryRun("check configs/personal-assistant-stack/config.yaml and ask rattorney")
+    assert.deepEqual(both.handbooks.map((h) => h.id), ["maple"])
     assert.equal(both.handbooks[0]?.role, "nested")
     assert.deepEqual(both.useTargets.map((u) => u.id), ["rattorney"])
     assert.equal(both.useTargets[0]?.source, "match")
     assert.equal(both.winner, undefined)
 
     // The use scope matches on its own, without a develop scope.
-    const matched = await dryRun("ping marvin")
+    const matched = await dryRun("ping maple")
     assert.deepEqual(matched.handbooks, [])
-    assert.deepEqual(matched.useTargets.map((u) => u.id), ["marvin"])
+    assert.deepEqual(matched.useTargets.map((u) => u.id), ["maple"])
     assert.equal(matched.useTargets[0]?.source, "match")
 
     // Multiple matched overlays join together.
-    const multi = await dryRun("ping marvin and ask rattorney")
-    assert.deepEqual(multi.useTargets.map((u) => u.id), ["marvin", "rattorney"])
+    const multi = await dryRun("ping maple and ask rattorney")
+    assert.deepEqual(multi.useTargets.map((u) => u.id), ["maple", "rattorney"])
     assert.equal(multi.useTargets[0]?.source, "match")
 
     // A project handbook without a use scope never joins the overlays.
-    const legacy = await dryRun("legacy set with the word marvin in it")
+    const legacy = await dryRun("legacy set with the word maple in it")
     assert.equal(legacy.useTargets.every((u) => u.id !== "legacy"), true)
   } finally {
     await ui.close()

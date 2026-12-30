@@ -1,5 +1,5 @@
 /**
- * Builds the conditional instruction of a rule that a project already has (`SRQ-RIZ-089`).
+ * Builds the conditional instruction of a rule that a project already has (`SRQ-RIZ-089`, `SRQ-RIZ-100`).
  *
  * The agent reads the rule files and decides which rule matters where. It names the file, the rule
  * word for word and one place; the trigger, the example and the three forms follow from that.
@@ -8,10 +8,11 @@ import type { PromptCondition } from "../core/prompt.js"
 import { executedCommandsOf } from "../service/run-commands.js"
 import type { TargetInstructionSpec } from "./types.js"
 
-/** The place at which a rule matters, as a person writes it: a command, or a file or folder. */
+/** The place at which a rule matters, as a person writes it: a command, a file or folder, or a text that is written. */
 export type RulePlace =
-  | { readonly command: string; readonly path?: undefined }
-  | { readonly path: string; readonly command?: undefined }
+  | { readonly command: string; readonly path?: undefined; readonly text?: undefined }
+  | { readonly path: string; readonly command?: undefined; readonly text?: undefined }
+  | { readonly text: string; readonly command?: undefined; readonly path?: undefined }
 
 /** A rule as it stands in a file of the project. */
 export type QuotedRule = { readonly file: string; readonly quote: string } & RulePlace
@@ -63,6 +64,35 @@ function findPath(written: string): FoundPlace {
   return { condition: { namesPath: [path.replace(HOME, "")] }, place: { path } }
 }
 
+/** The text stays as it is written: a space at its start can tell ` as any` from `has any`. */
+function findText(text: string): FoundPlace {
+  if (/[\r\n]/.test(text)) {
+    return { fault: `the text ${JSON.stringify(text)} holds a line break; write a part of it that stands in one line` }
+  }
+  return { condition: { addsText: text }, place: { text } }
+}
+
+function findPlace(place: RulePlace): FoundPlace {
+  if (place.command !== undefined) return findCommand(place.command)
+  return place.path !== undefined ? findPath(place.path) : findText(place.text)
+}
+
+/** How the instruction speaks about its place, and the moment at which it speaks. */
+function describePlace({ command, path, text }: RulePlace, file: string) {
+  if (text !== undefined) {
+    return {
+      on: ["tool.after"] as const,
+      label: `Rule of ${file} on the text "${text}"`,
+      followUpAction: `You have just written "${text}" into a file. Check it against this rule of \`${file}\`.`,
+    }
+  }
+  return {
+    on: ["tool.before"] as const,
+    label: `Rule of ${file} ${command !== undefined ? `at ${command}` : `for ${path}`}`,
+    followUpAction: `Follow this rule of \`${file}\`.`,
+  }
+}
+
 const toSlug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
 
 /** Of two conditional instructions with one id only one would arrive, and two places can give one slug. */
@@ -83,18 +113,19 @@ export function buildRuleInstruction(
   rule: QuotedRule,
   takenIds: ReadonlySet<string>,
 ): { readonly instruction: TargetInstructionSpec } | { readonly fault: string } {
-  const found = rule.command !== undefined ? findCommand(rule.command) : findPath(rule.path)
+  const found = findPlace(rule)
   if ("fault" in found) return found
-  const { command, path } = found.place
+  const { place } = found
+  const { on, label, followUpAction } = describePlace(place, rule.file)
   return {
     instruction: {
-      id: toFreeId(command ?? path!, takenIds),
-      label: `Rule of ${rule.file} ${command !== undefined ? `at ${command}` : `for ${path}`}`,
+      id: toFreeId(Object.values(place)[0], takenIds),
+      label,
       quotedFrom: rule.file,
-      on: ["tool.before"],
+      on,
       priority: "normal",
-      trigger: { when: found.condition, followUpAction: `Follow this rule of \`${rule.file}\`.` },
-      example: command !== undefined ? { command } : { path: path! },
+      trigger: { when: found.condition, followUpAction },
+      example: place,
       until: "step-end",
       forms: { full: rule.quote, brief: rule.quote, nudge: rule.quote },
     },

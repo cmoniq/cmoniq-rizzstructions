@@ -5,12 +5,12 @@ import test from "node:test"
 import { PLACEHOLDERS } from "../src/onboard/build-templates.js"
 import { followGuide, makeOnboardingMachine, readJson, type OnboardingMachine, type RuleFileEntry } from "./fixtures/onboarding-machine.js"
 
-/** The list of the rule files (`SRQ-RIZ-097`) and the open steps of their rules (`SRQ-RIZ-098`, `SRQ-RIZ-101`). */
+/** The list of the rule files (`SRQ-RIZ-097`) and the open steps of their rules (`SRQ-RIZ-098`, `SRQ-RIZ-101`, `SRQ-RIZ-102`). */
 
 interface Listed {
   readonly ruleFiles: readonly {
     readonly file: string
-    readonly rules: readonly { readonly id: string; readonly quote: string; readonly command?: string; readonly path?: string }[]
+    readonly rules: readonly { readonly id: string; readonly quote: string; readonly command?: string; readonly path?: string; readonly text?: string }[]
     readonly reasons: readonly { readonly section?: string; readonly folder?: string; readonly reason: string }[]
   }[]
   readonly ruleFilesOfOtherHandbooks?: Readonly<Record<string, readonly string[]>>
@@ -19,12 +19,13 @@ interface Listed {
 
 const LOCK_RULE = "Never edit `Cargo.lock` by hand;\n  run `cargo update` instead."
 const RELEASE_RULE = "Ask the owner before you run `cargo publish`."
+const ERROR_RULE = "Never call `unwrap()`; return the error to the caller."
 
 /** A crate with rules in two folders, and a guide without a rule that has a place. */
 const CRATE: Readonly<Record<string, string>> = {
   "crate/.git/": "",
   "crate/Cargo.toml": "",
-  "crate/AGENTS.md": `# Rules\n\n## Dependencies\n\n- ${LOCK_RULE}\n\n## Release\n\n- ${RELEASE_RULE}\n`,
+  "crate/AGENTS.md": `# Rules\n\n## Dependencies\n\n- ${LOCK_RULE}\n\n## Release\n\n- ${RELEASE_RULE}\n\n## Errors\n\n- ${ERROR_RULE}\n`,
   "crate/CONTRIBUTING.md": "# Contributing\n\nBe kind.\n\n## Questions\n\nOpen an issue.\n",
   "crate/docs/a/AGENTS.md": "# A\n\nWrite short sentences.\n",
   "crate/docs/b/AGENTS.md": "# B\n\nWrite short sentences.\n",
@@ -36,6 +37,10 @@ const ENTRIES: readonly RuleFileEntry[] = [
   { file: "CONTRIBUTING.md", section: "Contributing", reason: "It asks for kindness, which has no place." },
   { file: "CONTRIBUTING.md", section: "Questions", reason: "It says where to ask." },
   { file: "docs/", reason: "They speak about style only." },
+  { file: "AGENTS.md", quote: ERROR_RULE, text: ".unwrap()" },
+  // Work leaves every git repository with these two commands, and no rule speaks about them.
+  { command: "git commit", reason: "No rule speaks about a commit." },
+  { command: "git push", reason: "No rule speaks about a push." },
 ]
 
 /** The step for a section without an answer. */
@@ -43,6 +48,7 @@ const open = (section: string, file: string) => `The section "${section}" of "${
 const ALL_OPEN = [
   open("Dependencies", "AGENTS.md"),
   open("Release", "AGENTS.md"),
+  open("Errors", "AGENTS.md"),
   open("Contributing", "CONTRIBUTING.md"),
   open("Questions", "CONTRIBUTING.md"),
   open("A", "docs/a/AGENTS.md"),
@@ -87,6 +93,7 @@ test("the guide and the check list every rule file with its quotes, places and r
         rules: [
           { id: "rule-cargo-lock", quote: ENTRIES[0]!.quote, path: "Cargo.lock" },
           { id: "rule-cargo-publish", quote: RELEASE_RULE, command: "cargo publish" },
+          { id: "rule-unwrap", quote: ERROR_RULE, text: ".unwrap()" },
         ],
         reasons: [],
       },
@@ -103,6 +110,7 @@ test("the guide and the check list every rule file with its quotes, places and r
         "- `AGENTS.md`",
         '  - at `Cargo.lock`: "Never edit `Cargo.lock` by hand; run `cargo update` instead."',
         `  - at the command \`cargo publish\`: "${RELEASE_RULE}"`,
+        `  - at the text \`.unwrap()\`: "${ERROR_RULE}"`,
         '  - no rule taken from "Questions": It says where to ask.',
         "- `docs/a/AGENTS.md`",
         "  - no rule taken from the files in `docs/`: They speak about style only.",
@@ -142,6 +150,29 @@ test("every section without an answer is an open step, and an answer closes only
     // The printed check names the shared cause once, after the last step that has it.
     const { stdout } = await machine.run(["onboard", dir, "--check"])
     assert.equal(stdout.split('add to "ruleFiles"').length - 1, 1, stdout)
+  })
+})
+
+test("a rule with a text is an open step for as long as the directory is in no git repository", async () => {
+  await withCrate(async (machine, dir) => {
+    await followGuide(machine, dir, { complete: fill, ruleFiles: ENTRIES })
+    assert.deepEqual((await check(machine, dir)).openSteps, [])
+    rmSync(join(dir, ".git"), { recursive: true })
+    const { openSteps } = await check(machine, dir)
+    assert.deepEqual(openSteps.map(({ step, summary }) => [step, summary]), [["instruction", 'The conditional instruction "rule-unwrap" can never arrive.']])
+    assert.match(openSteps[0]!.cause, /it waits until "\.unwrap\(\)" is written into a file, .* is in no git repository/)
+  })
+})
+
+test("the answer for an open section can be a text only where git can tell what was written", async () => {
+  await withCrate(async (machine, dir) => {
+    await followGuide(machine, dir, { complete: fill, ruleFiles: [] })
+    const readCause = async () => (await check(machine, dir)).openSteps.find(({ step }) => step === "section")!.cause
+    assert.match(await readCause(), /"command" for a rule at a command or with "text" for a rule about a text .*belongs to a path, a command or a text>"/)
+    rmSync(join(dir, ".git"), { recursive: true })
+    const withoutGit = await readCause()
+    assert.match(withoutGit, /"command" for a rule at a command, or .*belongs to a path or a command>"/)
+    assert.doesNotMatch(withoutGit, /"text"/)
   })
 })
 
@@ -190,7 +221,7 @@ test("a quote that its file does not hold is an open step: invented, changed, or
     rmSync(join(dir, "AGENTS.md"))
     const gone = (await check(machine, dir)).openSteps
     // The text of the handbook names the file as well.
-    assert.deepEqual(gone.map(({ step }) => step), ["path", "quote", "quote"])
+    assert.deepEqual(gone.map(({ step }) => step), ["path", "quote", "quote", "quote"])
     for (const { cause } of gone.slice(1)) assert.match(cause, /crate has no file "AGENTS\.md".*name the file that holds the rule now, or leave the rule out/)
   })
 })

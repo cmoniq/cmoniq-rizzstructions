@@ -57,7 +57,6 @@ export const BUILTIN_ADHERENCE_SPECS: readonly AdherenceRizzSpec[] = [
   },
   { id: "accountability-card", source: "builtin", hasWorkUntil: false },
   { id: "post-edit-mirror", source: "builtin", hasWorkUntil: false },
-  { id: "response-opening", source: "builtin", hasWorkUntil: false },
   { id: "chain-propagation-instruction", source: "builtin", hasWorkUntil: false },
   { id: "quota-advice", source: "builtin", hasWorkUntil: false },
   { id: "stale-mcp-server", source: "builtin", hasWorkUntil: false },

@@ -70,6 +70,11 @@ export interface PromptCondition {
    * call, or anywhere in a shell command. The names are compared as a whole (`names-path.ts`).
    */
   readonly namesPath?: readonly string[]
+  /**
+   * The text that has to stand in a line which the tool call added to a file of a git repository.
+   * It is read literally, in upper and lower case as it is written (`added-lines.ts`).
+   */
+  readonly addsText?: string
   /** The pattern the output of the command has to match. */
   readonly outputMatches?: string
   /** The pattern the prompt of the user has to match. */
@@ -115,6 +120,8 @@ export interface PromptFacts {
   /** Project files written by the call (for example a shell command) when the tool carries no path of its own. */
   readonly changedPaths?: readonly string[]
   readonly command?: string
+  /** The lines that the call added to the files of its git repository; missing when git was not asked. */
+  readonly addedLines?: readonly string[]
   /** The root of the project in which the work happens, when the project is a git repository. */
   readonly projectDir?: string
   /** What the command printed; the empty text when it printed nothing. */
@@ -259,6 +266,10 @@ export function matchesPromptCondition(condition: PromptCondition | undefined, f
     if (!executed.some((command) => matchesPattern(pattern, command))) return false
   }
   if (condition.namesPath && !namesOneOf(condition.namesPath, facts)) return false
+  if (condition.addsText !== undefined) {
+    const text = condition.addsText
+    if (!(facts.addedLines ?? []).some((line) => line.includes(text))) return false
+  }
   if (condition.outputMatches) {
     const output = facts.output ?? ""
     if (!matchesPattern(condition.outputMatches, output)) return false

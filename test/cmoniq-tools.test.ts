@@ -66,7 +66,7 @@ test("compileServiceRules omits request-contract rules unless rattorney is enabl
     })
     assert.equal(withRattorney.byOwner.has("request-contract"), true)
     const ids = (withRattorney.byOwner.get("request-contract") ?? []).map((rule) => rule.id)
-    assert.ok(ids.includes("response-opening"))
+    assert.ok(ids.includes("accountability-card"))
     assert.ok(!ids.includes("offline-mode"), "the offline mode needs the offline cache of rattorney")
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -131,7 +131,7 @@ test("standalone rizzstructions service never delivers rattorney rules when ratt
     const answer = (await res.json()) as ServiceEventAnswer
     const ids = answer.deliveries.map((d) => d.id)
     assert.ok(ids.includes("reminder:breath-and-align"), "breath-and-align still delivers")
-    assert.ok(!ids.includes("response-opening"), "rattorney response-opening is not delivered")
+    assert.ok(!ids.includes("accountability-card"), "rattorney accountability-card is not delivered")
     assert.ok(!ids.includes("offline-mode"), "rattorney offline-mode is not delivered")
   } finally {
     await service.close()

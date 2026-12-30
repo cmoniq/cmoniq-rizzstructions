@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { FILES_BEFORE_RESTART_NAMESPACE } from "../conditional-instructions/accountability.js"
-import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/response-opening.js"
+import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/contract-snapshot.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import { ARCHIVE_AFTER_DAYS, MS_PER_DAY } from "./history-archive.js"
 

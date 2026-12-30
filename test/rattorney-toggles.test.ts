@@ -60,7 +60,6 @@ test("a rattorney without a config file keeps every instruction but the offline 
     const registry = writeRegistry(dir)
     const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
     assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("response-opening"), "the response opening stays")
     assert.ok(ids.includes("requirement-identification"), "the requirement identification stays")
     assert.ok(ids.includes("accountability-card"), "the accountability stays")
     assert.ok(!ids.includes("offline-mode"), "the offline cache is off by default")
@@ -76,7 +75,7 @@ test("the requests of rattorney off holds every instruction of the request contr
     writeFileSync(configPath, JSON.stringify({ features: { requests: false } }))
     const registry = writeRegistry(dir, [configPath])
     const rules = await contractRules(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.equal(rules.length, 0, "a session without requests is not told to open a reply with them")
+    assert.equal(rules.length, 0, "a session without requests gets no instruction about them")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -89,7 +88,6 @@ test("the reqcoon of the registry disabled holds the requirement identification 
     const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
     assert.ok(!ids.includes("requirement-identification"), "the requirements are not searched")
     assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("response-opening"), "the response opening stays")
     assert.ok(ids.includes("accountability-card"), "the accountability stays")
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -105,7 +103,6 @@ test("the reqcoon lookup of rattorney off holds the requirement identification a
     const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
     assert.ok(!ids.includes("requirement-identification"), "the requirements are not searched")
     assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("response-opening"), "the response opening stays")
     assert.ok(ids.includes("accountability-card"), "the accountability stays")
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -120,7 +117,7 @@ test("the offline cache of rattorney holds the offline mode", async () => {
     const registry = writeRegistry(dir, [configPath])
     const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
     assert.ok(ids.includes("offline-mode"), "the offline mode comes with the cache")
-    assert.ok(ids.includes("response-opening"), "the response opening stays")
+    assert.ok(ids.includes("accountability-card"), "the accountability stays")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -133,7 +130,7 @@ test("a config file of rattorney that cannot be read holds every instruction but
     writeFileSync(configPath, "{ not json")
     const registry = writeRegistry(dir, [configPath])
     const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(ids.includes("response-opening"), "a broken file changes nothing")
+    assert.ok(ids.includes("accountability-card"), "a broken file changes nothing")
     assert.ok(ids.includes("requirement-identification"), "a broken file changes nothing")
     assert.ok(!ids.includes("offline-mode"), "a broken file names no cache")
   } finally {

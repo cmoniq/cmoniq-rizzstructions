@@ -27,8 +27,8 @@ const PUSH_REGISTRY: TargetRegistry = {
   skills: {
     "follow-simons-conventions": { brief: "Follow Simon's conventions brief.", nudge: "Follow conventions." },
     "noble-dev": { brief: "Develop Noble Rot brief.", nudge: "Noble Rot dev." },
-    "marvin-dev": { brief: "Develop Marvin brief.", nudge: "Marvin dev." },
-    "talk-to-marvin": { brief: "Talk to Marvin brief.", nudge: "Talk to Marvin." },
+    "maple-dev": { brief: "Develop Maple brief.", nudge: "Maple dev." },
+    "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
     "web-craft": { brief: "Web craft brief.", nudge: "Web craft." },
   },
   targets: {
@@ -38,22 +38,22 @@ const PUSH_REGISTRY: TargetRegistry = {
         develop: {
           rules: "targets/noble/AGENTS.md", rulesBrief: "Brief rules (targets/noble/AGENTS.md)", rulesNudge: "Nudge rules (targets/noble/AGENTS.md)",
           skills: ["noble-dev"],
-          match: { paths: ["noble-rot/"] },
+          match: { paths: ["garden-app/"] },
         },
       },
     },
-    marvin: {
+    maple: {
       description: "The personal assistant.",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-          skills: ["marvin-dev"],
-          match: { paths: ["personal-hermes-stack/"] },
+          rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+          skills: ["maple-dev"],
+          match: { paths: ["personal-assistant-stack/"] },
         },
         use: {
-          rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)",
-          skills: ["talk-to-marvin"],
-          match: { keywords: ["ping marvin"] },
+          rules: "targets/maple/USE.md", rulesBrief: "Brief rules (targets/maple/USE.md)", rulesNudge: "Nudge rules (targets/maple/USE.md)",
+          skills: ["talk-to-maple"],
+          match: { keywords: ["ping maple"] },
         },
       },
     },
@@ -72,12 +72,12 @@ const FILES: Record<string, string> = {
   "targets/noble/AGENTS.md": "# Noble rules",
   "targets/noble/skills/noble-dev/SKILL.md":
     "---\nname: noble-dev\ndescription: develop the game\n---\nThe body of noble-dev",
-  "targets/marvin/AGENTS.md": "# Marvin rules",
-  "targets/marvin/skills/marvin-dev/SKILL.md":
-    "---\nname: marvin-dev\ndescription: develop marvin\n---\nThe body of marvin-dev",
-  "targets/marvin/USE.md": "# Marvin usage manual",
-  "targets/marvin/skills/talk-to-marvin/SKILL.md":
-    "---\nname: talk-to-marvin\ndescription: talk to marvin\n---\nThe body of talk-to-marvin",
+  "targets/maple/AGENTS.md": "# Maple rules",
+  "targets/maple/skills/maple-dev/SKILL.md":
+    "---\nname: maple-dev\ndescription: develop maple\n---\nThe body of maple-dev",
+  "targets/maple/USE.md": "# Maple usage manual",
+  "targets/maple/skills/talk-to-maple/SKILL.md":
+    "---\nname: talk-to-maple\ndescription: talk to maple\n---\nThe body of talk-to-maple",
   "domains/web-design/AGENTS.md": "# Web design rules",
   "domains/web-design/skills/web-craft/SKILL.md":
     "---\nname: web-craft\ndescription: the craft of a web interface\n---\nThe body of web-craft",
@@ -229,7 +229,7 @@ test("a domain that leaves the session takes its skill with it", async () => {
 test("the skill of the project handbook stays while a domain leaves", async () => {
   const h = await startHarness()
   try {
-    const first = await say(h, "s1", "work on noble-rot/ui.ts web design and css layout")
+    const first = await say(h, "s1", "work on garden-app/ui.ts web design and css layout")
     assert.match(first.join("\n"), /The body of noble-dev/)
     assert.match(first.join("\n"), /The body of web-craft/)
     const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
@@ -242,13 +242,13 @@ test("the skill of the project handbook stays while a domain leaves", async () =
 test("switching the project handbook takes the skills of the old one out", async () => {
   const h = await startHarness()
   try {
-    const first = await say(h, "s1", "work on noble-rot/engine.ts")
+    const first = await say(h, "s1", "work on garden-app/engine.ts")
     assert.match(first.join("\n"), /The body of noble-dev/)
-    const second = await say(h, "s1", "now work on personal-hermes-stack/SOUL.md")
+    const second = await say(h, "s1", "now work on personal-assistant-stack/SOUL.md")
     const third = await say(h, "s1", "and now the deployment of it")
     assert.match(second.join("\n"), /\[terraform\] "skill:noble-dev"/)
-    assert.match(second.join("\n"), /The body of marvin-dev/)
-    assert.doesNotMatch(third.join("\n"), /\[terraform\] "skill:marvin-dev"/)
+    assert.match(second.join("\n"), /The body of maple-dev/)
+    assert.doesNotMatch(third.join("\n"), /\[terraform\] "skill:maple-dev"/)
     assert.doesNotMatch(third.join("\n"), /The body of noble-dev/)
   } finally { await cleanup(h) }
 })
@@ -256,10 +256,10 @@ test("switching the project handbook takes the skills of the old one out", async
 test("an overlay that leaves takes its skill with it", async () => {
   const h = await startHarness()
   try {
-    const first = await say(h, "s1", "work on noble-rot/engine.ts and ping marvin")
-    assert.match(first.join("\n"), /The body of talk-to-marvin/)
+    const first = await say(h, "s1", "work on garden-app/engine.ts and ping maple")
+    assert.match(first.join("\n"), /The body of talk-to-maple/)
     const secondText = (await say(h, "s1", "now tune the combat math")).join("\n")
-    assert.match(secondText, /\[terraform\] "skill:talk-to-marvin"/)
+    assert.match(secondText, /\[terraform\] "skill:talk-to-maple"/)
     assert.doesNotMatch(secondText, /\[terraform\] "skill:noble-dev"/)
   } finally { await cleanup(h) }
 })
@@ -334,8 +334,8 @@ test("a skill that a scope names is given out once, not once per scope", async (
       "shared-craft": { brief: "Shared craft brief.", nudge: "Shared craft." },
     },
     targets: {
-      noble: { scopes: { develop: { skills: ["shared-craft"], match: { paths: ["noble-rot/"] } } } },
-      marvin: { scopes: { use: { skills: ["shared-craft"], match: { keywords: ["ping marvin"] } } } },
+      noble: { scopes: { develop: { skills: ["shared-craft"], match: { paths: ["garden-app/"] } } } },
+      maple: { scopes: { use: { skills: ["shared-craft"], match: { keywords: ["ping maple"] } } } },
     },
     domains: {
       "web-design": { skills: ["shared-craft"], match: { keywords: ["web design", "css layout"] } },
@@ -344,7 +344,7 @@ test("a skill that a scope names is given out once, not once per scope", async (
   const dir = mkdtempSync(join(tmpdir(), "rizz-shared-"))
   for (const [name, content] of Object.entries({
     "targets/noble/skills/shared-craft/SKILL.md": "---\nname: shared-craft\n---\nThe body of shared-craft",
-    "targets/marvin/skills/shared-craft/SKILL.md": "---\nname: shared-craft\n---\nThe body of shared-craft",
+    "targets/maple/skills/shared-craft/SKILL.md": "---\nname: shared-craft\n---\nThe body of shared-craft",
     "domains/web-design/skills/shared-craft/SKILL.md": "---\nname: shared-craft\n---\nThe body of shared-craft",
   })) {
     const path = join(dir, name)
@@ -382,7 +382,7 @@ test("a skill that a scope names is given out once, not once per scope", async (
 
   try {
     for (const hook of hooks["session:prompt"] ?? []) {
-      await hook({ sessionID: "s1", prompt: { text: "work on noble-rot/ui.ts, ping marvin, fix web design and css layout" } })
+      await hook({ sessionID: "s1", prompt: { text: "work on garden-app/ui.ts, ping maple, fix web design and css layout" } })
     }
 
     const pushes = transcript.filter((entry) => entry.text.includes("The body of shared-craft"))

@@ -5,7 +5,7 @@ import {
 } from "@cmoniq/cmoniq-ide-adapter"
 import type { PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction } from "../core/types.js"
-import { CONTRACT_STATE_NAMESPACE } from "./response-opening.js"
+import { CONTRACT_STATE_NAMESPACE } from "./contract-snapshot.js"
 
 /** The slice of contract state read by the four-ears request-reading instruction. */
 export interface RequestReadingSnapshot {
@@ -67,7 +67,7 @@ export function renderRequestReading(
     focusLine,
     '- Omit optional fields when not genuinely observed (never write filler like `"None."` or `"neutral"`). For pure read-only turns with no task, use `chat` (e.g. `"no task - read-only"`).',
     '- On follow-up replies or option picks (e.g. `"1A"`, `"yes"`, `"continue"`), set `continues` to the earlier request id instead of recapping the prior turn in `facts`.',
-    "- After a blocking question, wait for the answer. Before the reply, validate every request against its expected result with observed evidence.",
+    "- Finish independent work before you record a blocking question or a `blocking` ambiguity: either one stops all changes of the message. After it, wait for the answer. Before the reply, validate every request against its expected result with observed evidence.",
   ].join("\n")
 }
 
@@ -114,9 +114,9 @@ export function createRequestReadingInstruction(opts?: {
         forms: {
           full: text,
           brief:
-            `Record a four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change with ZERO cross-field copying: \`facts\` = objective state/constraints only (NEVER "user asks to..." or expanded option checklists on bare picks like "1A" — omit \`facts\` and set \`continues\` instead); \`self-disclosure\` = speaker values/priorities only (never filler or "User wants X"/"Wants to ...", refused); \`mood\` = real attitude label (never "neutral"/"wants X"); \`requests[]\` = one request per task (concrete \`requested-action\` + distinct verifiable \`expected-result\` + optional broader \`higher-goal\` / \`ambiguity\`); or \`chat\` for read-only turns. Pass \`focus\` atomically on \`read_request\`${focusMenu} (or call \`focus_work\`) before editing. Wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
+            `Record a four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change with ZERO cross-field copying: \`facts\` = objective state/constraints only (NEVER "user asks to..." or expanded option checklists on bare picks like "1A" — omit \`facts\` and set \`continues\` instead); \`self-disclosure\` = speaker values/priorities only (never filler or "User wants X"/"Wants to ...", refused); \`mood\` = real attitude label (never "neutral"/"wants X"); \`requests[]\` = one request per task (concrete \`requested-action\` + distinct verifiable \`expected-result\` + optional broader \`higher-goal\` / \`ambiguity\`); or \`chat\` for read-only turns. Pass \`focus\` atomically on \`read_request\`${focusMenu} (or call \`focus_work\`) before editing. Finish independent work before a blocking question, then wait for the answer, and validate every request with observed evidence before the reply.`,
           nudge:
-            `Record a non-overlapping four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change, with one request per task (pass \`focus\` or call \`focus_work\` before editing); wait for the answer to a blocking question, and validate every request with observed evidence before the reply.`,
+            `Record a non-overlapping four-ears reading (\`read_request\`${sessionHint} / \`rattorney request reading\`) before the first change, with one request per task (pass \`focus\` or call \`focus_work\` before editing); finish independent work before a blocking question, then wait for the answer, and validate every request with observed evidence before the reply.`,
         },
         detail: "reading",
         summary: "Four-ears request reading cue (phase=reading).",

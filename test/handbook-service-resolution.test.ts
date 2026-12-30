@@ -59,14 +59,14 @@ const WORKBENCH_REGISTRY: TargetRegistry = {
         },
       },
     },
-    marvin: {
+    maple: {
       description: "Personal assistant stack inside homelab-host-docker.",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md",
-          rulesBrief: "Marvin brief.",
-          rulesNudge: "Marvin nudge.",
-          match: { paths: ["configs/personal-hermes-stack"], keywords: ["marvin", "hermes"] },
+          rules: "targets/maple/AGENTS.md",
+          rulesBrief: "Maple brief.",
+          rulesNudge: "Maple nudge.",
+          match: { paths: ["configs/personal-assistant-stack"], keywords: ["maple", "assistant-daemon"] },
         },
       },
     },
@@ -101,13 +101,13 @@ async function createWorkspaceFixture(registry: TargetRegistry = WORKBENCH_REGIS
   mkdirSync(join(workbenchDir, "02_configs", "opencode", "dev-harness"), { recursive: true })
   mkdirSync(join(nestedBoardDir, ".git"), { recursive: true })
   writeFileSync(join(nestedBoardDir, ".git", "config"), '[remote "origin"]\n\turl = https://git.example.invalid/dev/homelab-host-docker.git\n')
-  mkdirSync(join(nestedBoardDir, "configs", "personal-hermes-stack"), { recursive: true })
+  mkdirSync(join(nestedBoardDir, "configs", "personal-assistant-stack"), { recursive: true })
 
   for (const [id, text] of [
     ["sample-workbench", "# Sample Workbench rules"],
     ["harness", "# Harness rules"],
     ["board", "# Board rules"],
-    ["marvin", "# Marvin rules"],
+    ["maple", "# Maple rules"],
   ]) {
     mkdirSync(join(playbook, "targets", id), { recursive: true })
     writeFileSync(join(playbook, "targets", id, "AGENTS.md"), text)
@@ -197,12 +197,12 @@ test("service selects nested git repo, explicit SSH/prompt hosts, and active tas
     assert.equal(nestedWrite.ok, true)
     if (nestedWrite.ok) assert.deepEqual(nestedWrite.identification.handbooks, ["board"])
 
-    // 4. Writing inside marvin under nested board repo -> joins ["board", "marvin"] (keeps sample-workbench out).
-    const marvinWrite = await postJson<IdentificationOutcome>(fx.service, "/identify", {
-      program: "antigravity", session: "s-precedence", workText: "", tool: "edit_file", path: join(fx.nestedBoardDir, "configs", "personal-hermes-stack", "SOUL.md"), cwd: fx.workbenchDir,
+    // 4. Writing inside maple under nested board repo -> joins ["board", "maple"] (keeps sample-workbench out).
+    const mapleWrite = await postJson<IdentificationOutcome>(fx.service, "/identify", {
+      program: "antigravity", session: "s-precedence", workText: "", tool: "edit_file", path: join(fx.nestedBoardDir, "configs", "personal-assistant-stack", "SOUL.md"), cwd: fx.workbenchDir,
     })
-    assert.equal(marvinWrite.ok, true)
-    if (marvinWrite.ok) assert.deepEqual(marvinWrite.identification.handbooks, ["board", "marvin"])
+    assert.equal(mapleWrite.ok, true)
+    if (mapleWrite.ok) assert.deepEqual(mapleWrite.identification.handbooks, ["board", "maple"])
 
     // 5. Non-host shell command never switches; explicit SSH host command switches to ["board"] ahead of cwd.
     const catCmd = await postJson<IdentificationOutcome>(fx.service, "/identify", {
@@ -348,8 +348,8 @@ const FIRST_CHANGE = Date.now() - 60_000
 /** The moment of the n-th change of a test: a later change has a later time. */
 const at = (n: number): string => new Date(FIRST_CHANGE + n * 1000).toISOString()
 
-/** The words of a message that name marvin twice, which is enough to select marvin without a focus. */
-const WORDS_OF_MARVIN = "the report says that marvin runs on hermes"
+/** The words of a message that name maple twice, which is enough to select maple without a focus. */
+const WORDS_OF_MAPLE = "the report says that maple runs on assistant-daemon"
 
 /** One session of a service, seen through the two questions a hook asks. */
 function sessionOf(fx: WorkspaceFixture, session: string) {
@@ -393,16 +393,16 @@ async function withWorkspace(run: (fx: WorkspaceFixture) => Promise<void>, regis
 test("words, a host, the repository and a claimed task select no project while a session has a focus", () =>
   withWorkspace(async (fx) => {
     const free = sessionOf(fx, "s-free")
-    assert.deepEqual(await free.names({ workText: WORDS_OF_MARVIN }), ["sample-workbench", "marvin"], "without a focus the words decide")
+    assert.deepEqual(await free.names({ workText: WORDS_OF_MAPLE }), ["sample-workbench", "maple"], "without a focus the words decide")
 
     const focused = sessionOf(fx, "s-focused")
     await focused.contract({ ...focusedContract(), taskProject: "board" })
-    assert.deepEqual(await focused.names({ workText: WORDS_OF_MARVIN }), [])
+    assert.deepEqual(await focused.names({ workText: WORDS_OF_MAPLE }), [])
     assert.deepEqual(await focused.names({ workText: "go on" }), [], "neither the repository nor the claimed task")
     assert.deepEqual(await focused.names({ tool: "bash", command: "ssh homelab-host 'docker ps'" }), [])
-    assert.deepEqual(await focused.at("prompt", { prompt: WORDS_OF_MARVIN }), { in: [], out: [] })
+    assert.deepEqual(await focused.at("prompt", { prompt: WORDS_OF_MAPLE }), { in: [], out: [] })
     assert.deepEqual(await focused.names({ tool: "edit", path: join(fx.nestedBoardDir, "docker-compose.yml") }), ["board"])
-    assert.deepEqual(await focused.names({ workText: WORDS_OF_MARVIN }), ["board"], "the changed file still decides")
+    assert.deepEqual(await focused.names({ workText: WORDS_OF_MAPLE }), ["board"], "the changed file still decides")
   }))
 
 for (const [name, contractOf] of [
@@ -413,18 +413,18 @@ for (const [name, contractOf] of [
     withWorkspace(async (fx) => {
       const session = sessionOf(fx, "s-shell")
       const harnessFile = join(fx.workbenchDir, "02_configs", "opencode", "dev-harness", "plugin.ts")
-      const marvinFile = join(fx.nestedBoardDir, "configs", "personal-hermes-stack", "SOUL.md")
+      const mapleFile = join(fx.nestedBoardDir, "configs", "personal-assistant-stack", "SOUL.md")
 
       await session.contract(contractOf({ at: at(1), paths: [harnessFile] }))
       assert.deepEqual((await session.at("post-tool", SHELL_CALL)).in, ["harness", "sample-workbench"])
 
       // The later file of a command decides, as if the files were edited one after the other.
-      await session.contract(contractOf({ at: at(2), paths: [harnessFile, marvinFile] }))
-      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["board", "marvin"], out: ["harness", "sample-workbench"] })
+      await session.contract(contractOf({ at: at(2), paths: [harnessFile, mapleFile] }))
+      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["board", "maple"], out: ["harness", "sample-workbench"] })
 
       // The work comes back to a file it changed before.
       await session.contract(contractOf({ at: at(3), paths: [harnessFile] }))
-      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["harness", "sample-workbench"], out: ["board", "marvin"] })
+      assert.deepEqual(await session.at("post-tool", SHELL_CALL), { in: ["harness", "sample-workbench"], out: ["board", "maple"] })
     }))
 }
 
@@ -452,7 +452,7 @@ const REGISTRY_WITH_MENTIONS: TargetRegistry = {
   targets: {
     ...WORKBENCH_REGISTRY.targets,
     harness: { ...WORKBENCH_REGISTRY.targets?.harness, description: "Harness config under `sample-workbench`." },
-    marvin: { ...WORKBENCH_REGISTRY.targets?.marvin, description: "Assistant on `homelab-host`, set up from `sample-workbench`." },
+    maple: { ...WORKBENCH_REGISTRY.targets?.maple, description: "Assistant on `homelab-host`, set up from `sample-workbench`." },
   },
 }
 
@@ -520,7 +520,7 @@ test("the project stays when the focus changes, until a file of another project 
     // The next focus starts without a change of its own, whether the contract still names the last one or none.
     for (const lastChange of [boardChange, undefined]) {
       await focusOn("domain:writing", lastChange)
-      assert.deepEqual(await session.at("prompt", { prompt: WORDS_OF_MARVIN }), { in: [], out: [] })
+      assert.deepEqual(await session.at("prompt", { prompt: WORDS_OF_MAPLE }), { in: [], out: [] })
       assert.deepEqual(await session.names({ tool: "bash", command: "ls" }), ["board"])
     }
 
@@ -558,7 +558,7 @@ test("a service that starts again keeps the project of a session that changed fi
     await session.wears("board")
     await session.contract(focusedContract(undefined, ["docker-compose.yml"]))
     assert.deepEqual((await session.at("post-tool", { tool: "bash", command: "ls", output: "ok" })).out, [])
-    assert.equal(await session.names({ workText: WORDS_OF_MARVIN }), undefined, "the service names no change, so the session keeps what it wears")
+    assert.equal(await session.names({ workText: WORDS_OF_MAPLE }), undefined, "the service names no change, so the session keeps what it wears")
   }))
 
 for (const [name, isLongLived] of [["one process per hook", false], ["one process per session", true]] as const) {
@@ -605,8 +605,8 @@ test(`the hooks of a session follow its focus, ${name}: the first one drops the 
     await hook(shell("tool.before"))
     assert.deepEqual(worn(), ["board"])
 
-    const nextTurn = await hook(userPromptEvent(sessionId, "p2", `${WORDS_OF_MARVIN}, and dotfiles`, fx.workbenchDir))
+    const nextTurn = await hook(userPromptEvent(sessionId, "p2", `${WORDS_OF_MAPLE}, and dotfiles`, fx.workbenchDir))
     assert.deepEqual(worn(), ["board"])
-    assert.doesNotMatch(nextTurn, /# Marvin|# Sample Workbench/)
+    assert.doesNotMatch(nextTurn, /# Maple|# Sample Workbench/)
   }))
 }

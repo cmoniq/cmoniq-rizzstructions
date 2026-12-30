@@ -21,7 +21,7 @@ import { FakeQuotapus } from "./quotapus-double.js"
  */
 export const DOMAIN_REGISTRY: TargetRegistry = {
   general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-  skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." }, "talk-to-marvin": { brief: "Talk to Marvin brief.", nudge: "Talk to Marvin." }, "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." }, "shared-craft": { brief: "Shared craft brief.", nudge: "Shared craft." } },
+  skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." }, "shared-craft": { brief: "Shared craft brief.", nudge: "Shared craft." } },
   targets: {
     noble: {
       description: "The game prototype.",
@@ -30,24 +30,24 @@ export const DOMAIN_REGISTRY: TargetRegistry = {
         develop: {
           rules: "targets/noble/AGENTS.md", rulesBrief: "Brief rules (targets/noble/AGENTS.md)", rulesNudge: "Nudge rules (targets/noble/AGENTS.md)",
           skills: ["noble-dev"],
-          match: { paths: ["noble-rot/"] },
+          match: { paths: ["garden-app/"] },
         },
       },
       // The project handbook brings the craft of a game with it.
       domains: ["game-design"],
     },
-    marvin: {
+    maple: {
       description: "The personal assistant.",
-      rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
+      rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-          match: { paths: ["personal-hermes-stack/"] },
+          rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+          match: { paths: ["personal-assistant-stack/"] },
         },
         use: {
-          rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)",
-          skills: ["talk-to-marvin"],
-          match: { keywords: ["ping marvin"] },
+          rules: "targets/maple/USE.md", rulesBrief: "Brief rules (targets/maple/USE.md)", rulesNudge: "Nudge rules (targets/maple/USE.md)",
+          skills: ["talk-to-maple"],
+          match: { keywords: ["ping maple"] },
         },
       },
     },
@@ -107,10 +107,10 @@ export const FILES: Record<string, string> = {
   "targets/noble/AGENTS.md": "# Noble rules",
   "targets/noble/skills/noble-dev/SKILL.md":
     "---\nname: noble-dev\ndescription: develop the game\n---\nBody",
-  "targets/marvin/AGENTS.md": "# Marvin rules",
-  "targets/marvin/USE.md": "# Marvin usage manual",
-  "targets/marvin/skills/talk-to-marvin/SKILL.md":
-    "---\nname: talk-to-marvin\ndescription: talk to marvin\n---\nBody",
+  "targets/maple/AGENTS.md": "# Maple rules",
+  "targets/maple/USE.md": "# Maple usage manual",
+  "targets/maple/skills/talk-to-maple/SKILL.md":
+    "---\nname: talk-to-maple\ndescription: talk to maple\n---\nBody",
   "targets/rattorney/USE.md": "# Rattorney usage manual",
   "targets/rattorney/skills/use-rattorney/SKILL.md":
     "---\nname: use-rattorney\ndescription: use the request contract\n---\nBody",
@@ -251,7 +251,7 @@ export const LLM_REGISTRY: TargetRegistry = {
         develop: {
           rules: "targets/noble/AGENTS.md", rulesBrief: "Brief rules (targets/noble/AGENTS.md)", rulesNudge: "Nudge rules (targets/noble/AGENTS.md)",
           skills: ["noble-dev"],
-          match: { paths: ["noble-rot/"] },
+          match: { paths: ["garden-app/"] },
         },
       },
     },

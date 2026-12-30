@@ -10,7 +10,7 @@ import type { InstructionExample, RuleFileReason, TargetRegistry } from "../targ
 import { findHandbookIds, findHandbooks, type ProjectHandbook } from "./find-handbooks.js"
 import { findRuleFiles } from "./find-rule-files.js"
 
-/** A rule that a project handbook quotes from a file, with the command or the path at which it arrives. */
+/** A rule that a project handbook quotes from a file, with the command, the path or the written text at which it arrives. */
 export interface TakenRule extends InstructionExample {
   /** The conditional instruction that shows the quote. */
   readonly id: string
@@ -18,6 +18,8 @@ export interface TakenRule extends InstructionExample {
   /** The path of the file, relative to the folder of the handbook. */
   readonly file: string
   readonly quote: string
+  /** Why every change at the place needs the rule. */
+  readonly reason?: string
 }
 
 /** Why no rule was taken from a section of a rule file, from a rule file without a heading, or from a whole folder. */
@@ -59,8 +61,8 @@ export function readMatchingHandbooks(projectDir: string, configDir: string): Ma
 /** The rules that the project handbooks quote from files of the project, in the order of the handbooks. */
 export function listTakenRules({ registry, found }: MatchingHandbooks): TakenRule[] {
   return found.flatMap((handbook) =>
-    normalizeTargetScopes(registry.targets![handbook.id]!).develop.conditionalInstructions.flatMap(({ id, quotedFrom, forms, example }) =>
-      quotedFrom ? [{ id, handbook, file: quotedFrom, quote: forms.full, ...example }] : [],
+    normalizeTargetScopes(registry.targets![handbook.id]!).develop.conditionalInstructions.flatMap(({ id, quotedFrom, forms, example, reason }) =>
+      quotedFrom ? [{ id, handbook, file: quotedFrom, quote: forms.full, ...(reason !== undefined ? { reason } : {}), ...example }] : [],
     ),
   )
 }
@@ -100,7 +102,8 @@ export function listRuleFiles(projectDir: string, handbooks: MatchingHandbooks |
   const { own, others } = handbooks ? splitByHandbook(files, projectDir, handbooks) : { own: files, others: {} }
   const taken = handbooks ? listTakenRules(handbooks) : []
   const reasons = (handbooks?.found ?? []).flatMap((handbook) =>
-    (handbooks!.registry.targets![handbook.id]!.ruleFiles ?? []).map((entry) => ({ handbook, entry })),
+    // A reason for a file, a folder or a command names no rule file.
+    (handbooks!.registry.targets![handbook.id]!.ruleFiles ?? []).flatMap((entry) => ("file" in entry ? [{ handbook, entry }] : [])),
   )
   return {
     ruleFiles: own.map((file) => {

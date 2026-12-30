@@ -1,7 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { basename, join } from "node:path"
 import { hostStateDir } from "../config-dir.js"
 import type { ServiceDelivery } from "../service/protocol.js"
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+/** Days to retain idle per-IDE session-state files left behind by crashed or unclosed sessions. */
+export const SESSION_STATE_KEEP_DAYS = 7
+/** Minimum interval between directory sweeps so frequent hooks do not rescan on every call. */
+const SESSION_STATE_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const CLEANUP_MARKER = ".last_cleanup"
 
 /** The state of a session of an agentic IDE. */
 export interface SessionState {
@@ -92,6 +99,52 @@ export function readSessionState(ide: string, sessionId: string, env: NodeJS.Pro
   }
 }
 
+/** Remove idle per-IDE session-state files older than `keepDays`, throttled via `.last_cleanup`. */
+export function pruneStaleSessionStates(
+  dir: string,
+  options: { readonly nowMs?: number; readonly keepDays?: number; readonly intervalMs?: number; readonly excludeName?: string } = {},
+): number {
+  const nowMs = options.nowMs ?? Date.now()
+  const keepDays = options.keepDays ?? SESSION_STATE_KEEP_DAYS
+  const intervalMs = options.intervalMs ?? SESSION_STATE_PRUNE_INTERVAL_MS
+  if (keepDays <= 0) return 0
+  const marker = join(dir, CLEANUP_MARKER)
+  if (intervalMs > 0) {
+    try {
+      const last = Number.parseInt(readFileSync(marker, "utf8").trim(), 10)
+      if (Number.isFinite(last) && nowMs - last < intervalMs) return 0
+    } catch {
+      // Missing or unreadable marker: proceed with sweep.
+    }
+  }
+  let entries: string[]
+  try {
+    entries = readdirSync(dir)
+  } catch {
+    return 0
+  }
+  const cutoff = nowMs - keepDays * MS_PER_DAY
+  let removed = 0
+  for (const name of entries) {
+    if (!name.endsWith(".json") || name === options.excludeName) continue
+    const target = join(dir, name)
+    try {
+      if (statSync(target).mtimeMs < cutoff) {
+        rmSync(target, { force: true })
+        removed += 1
+      }
+    } catch {
+      // Concurrent deletion is benign.
+    }
+  }
+  try {
+    writeFileSync(marker, `${nowMs}\n`, "utf8")
+  } catch {
+    // Non-fatal: throttling marker is best-effort.
+  }
+  return removed
+}
+
 /** Write the state of a session — a failure costs a repeated conditional instruction, never a tool call. */
 export function writeSessionState(
   ide: string,
@@ -100,8 +153,11 @@ export function writeSessionState(
   env: NodeJS.ProcessEnv,
 ): void {
   try {
-    mkdirSync(hostStateDir(ide, env), { recursive: true })
-    writeFileSync(statePath(ide, sessionId, env), JSON.stringify(state, null, 2))
+    const dir = hostStateDir(ide, env)
+    mkdirSync(dir, { recursive: true })
+    const file = statePath(ide, sessionId, env)
+    writeFileSync(file, JSON.stringify(state, null, 2))
+    pruneStaleSessionStates(dir, { excludeName: basename(file) })
   } catch {
     // The state is an optimization of the delivery, not a part of the evaluation.
   }

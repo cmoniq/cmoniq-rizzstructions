@@ -20,19 +20,19 @@ const INSTRUCTION = {
 
 test("a legacy flat target normalizes into develop and has no use scope", () => {
   const spec: TargetSpec = {
-    rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-    skills: ["communicate-with-marvin"],
+    rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+    skills: ["communicate-with-maple"],
     conditionalInstructions: [INSTRUCTION],
-    match: { keywords: ["marvin"] },
+    match: { keywords: ["maple"] },
     mcpServers: [{ name: "redmine-mcp-server", command: ["uvx", "mcp-redmine"] }],
   }
 
   const scopes = normalizeTargetScopes(spec)
   assert.equal(scopes.use, undefined)
-  assert.equal(scopes.develop.rules, "targets/marvin/AGENTS.md")
-  assert.deepEqual(scopes.develop.skills, ["communicate-with-marvin"])
+  assert.equal(scopes.develop.rules, "targets/maple/AGENTS.md")
+  assert.deepEqual(scopes.develop.skills, ["communicate-with-maple"])
   assert.deepEqual(scopes.develop.conditionalInstructions, [INSTRUCTION])
-  assert.deepEqual(scopes.develop.match, { keywords: ["marvin"] })
+  assert.deepEqual(scopes.develop.match, { keywords: ["maple"] })
   assert.deepEqual(scopes.develop.mcpServers, spec.mcpServers)
 })
 
@@ -41,28 +41,28 @@ test("a scoped target keeps develop and use apart", () => {
     colour: "accent",
     scopes: {
       develop: {
-        rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-        skills: ["communicate-with-marvin"],
+        rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+        skills: ["communicate-with-maple"],
         conditionalInstructions: [INSTRUCTION],
       },
       use: {
-        rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)",
-        skills: ["ping-marvin"],
-        match: { keywords: ["ping marvin"] },
+        rules: "targets/maple/USE.md", rulesBrief: "Brief rules (targets/maple/USE.md)", rulesNudge: "Nudge rules (targets/maple/USE.md)",
+        skills: ["ping-maple"],
+        match: { keywords: ["ping maple"] },
       },
     },
   }
 
   const scopes = normalizeTargetScopes(spec)
-  assert.equal(scopes.develop.rules, "targets/marvin/AGENTS.md")
-  assert.deepEqual(scopes.develop.skills, ["communicate-with-marvin"])
+  assert.equal(scopes.develop.rules, "targets/maple/AGENTS.md")
+  assert.deepEqual(scopes.develop.skills, ["communicate-with-maple"])
   assert.deepEqual(scopes.develop.conditionalInstructions, [INSTRUCTION])
   assert.equal(scopes.develop.match, undefined)
-  assert.equal(scopes.use?.rules, "targets/marvin/USE.md")
-  assert.deepEqual(scopes.use?.skills, ["ping-marvin"])
+  assert.equal(scopes.use?.rules, "targets/maple/USE.md")
+  assert.deepEqual(scopes.use?.skills, ["ping-maple"])
   assert.deepEqual(scopes.use?.conditionalInstructions, [])
   assert.deepEqual(scopes.use?.mcpServers, [])
-  assert.deepEqual(scopes.use?.match, { keywords: ["ping marvin"] })
+  assert.deepEqual(scopes.use?.match, { keywords: ["ping maple"] })
 })
 
 test("a scope that names skills replaces the flat ones, and a scope that names none inherits them", () => {

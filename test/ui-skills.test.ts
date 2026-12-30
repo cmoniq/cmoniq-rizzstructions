@@ -26,18 +26,18 @@ const REGISTRY: TargetRegistry = {
       nudge: "the one-line nudge of the conventions",
       triggers: [{ tools: ["edit"] }],
     },
-    "talk-to-marvin": {
-      brief: "the short form of Marvin",
-      nudge: "the one-line nudge of Marvin",
+    "talk-to-maple": {
+      brief: "the short form of Maple",
+      nudge: "the one-line nudge of Maple",
     },
   },
   targets: {
-    marvin: {
+    maple: {
       colour: "accent",
-      description: "Marvin — the personal assistant.",
+      description: "Maple — the personal assistant.",
       match: { hosts: ["192.0.2.10"] },
       scopes: {
-        develop: { skills: ["talk-to-marvin"] },
+        develop: { skills: ["talk-to-maple"] },
         use: { name: "redmine", skills: ["redmine-writer"] },
       },
     },
@@ -59,7 +59,7 @@ function makeConfigDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-skills-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(REGISTRY, null, 2))
   writeSkill(dir, join("general", "skills", "follow-simons-conventions", "SKILL.md"), "follow-simons-conventions", "the conventions of Simon", "the body of the conventions")
-  writeSkill(dir, join("targets", "marvin", "skills", "talk-to-marvin", "SKILL.md"), "talk-to-marvin", "how to talk to Marvin", "the body of Marvin")
+  writeSkill(dir, join("targets", "maple", "skills", "talk-to-maple", "SKILL.md"), "talk-to-maple", "how to talk to Maple", "the body of Maple")
   return dir
 }
 
@@ -82,19 +82,19 @@ test("the studio lists the skills of the registry and the files on disk with the
     assert.deepEqual([...byId.keys()].sort(), [
       "follow-simons-conventions",
       "redmine-writer",
-      "talk-to-marvin",
+      "talk-to-maple",
       "web-craft",
     ])
     assert.deepEqual(byId.get("follow-simons-conventions")!.scope, { kind: "general" })
-    assert.deepEqual(byId.get("talk-to-marvin")!.scope, { kind: "target", owner: "marvin", role: "develop" })
-    assert.deepEqual(byId.get("redmine-writer")!.scope, { kind: "target", owner: "marvin", role: "use" })
+    assert.deepEqual(byId.get("talk-to-maple")!.scope, { kind: "target", owner: "maple", role: "develop" })
+    assert.deepEqual(byId.get("redmine-writer")!.scope, { kind: "target", owner: "maple", role: "use" })
     assert.deepEqual(byId.get("web-craft")!.scope, { kind: "domain", owner: "web-design" })
 
     // The registry says what the skill is worth and when it is needed now.
     assert.equal(byId.get("follow-simons-conventions")!.priority, "high")
     assert.deepEqual(byId.get("follow-simons-conventions")!.triggers, [{ tools: ["edit"] }])
     // A skill the registry does not describe is of the normal priority.
-    assert.equal(byId.get("talk-to-marvin")!.priority, "normal")
+    assert.equal(byId.get("talk-to-maple")!.priority, "normal")
 
     // The body of the skill is read from the file it lives in.
     assert.equal(byId.get("follow-simons-conventions")!.path, join("general", "skills", "follow-simons-conventions", "SKILL.md"))
@@ -129,11 +129,11 @@ test("the studio reports explicitly written and missing forms of each skill with
     assert.deepEqual(craft.missingForms, ["full", "brief", "nudge"])
 
     // A skill with a file and registry brief/nudge reports body + registry without fallbacks.
-    const marvin = byId.get("talk-to-marvin")!
-    assert.equal(marvin.forms.full.source, "body")
-    assert.equal(marvin.forms.brief.source, "registry")
-    assert.equal(marvin.forms.nudge.source, "registry")
-    assert.deepEqual(marvin.missingForms, [])
+    const maple = byId.get("talk-to-maple")!
+    assert.equal(maple.forms.full.source, "body")
+    assert.equal(maple.forms.brief.source, "registry")
+    assert.equal(maple.forms.nudge.source, "registry")
+    assert.deepEqual(maple.missingForms, [])
   } finally {
     await ui.close()
     rmSync(dir, { recursive: true, force: true })
@@ -225,8 +225,8 @@ test("the preview names a skill that waits for its situation, and does not count
   const dir = makeConfigDir()
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
   try {
-    const waiting = { ...REGISTRY.skills?.["talk-to-marvin"], situation: "you write to Marvin", triggers: [{ commandMatches: "marvin" }] }
-    const registry = { ...REGISTRY, skills: { ...REGISTRY.skills, "talk-to-marvin": waiting } }
+    const waiting = { ...REGISTRY.skills?.["talk-to-maple"], situation: "you write to Maple", triggers: [{ commandMatches: "maple" }] }
+    const registry = { ...REGISTRY, skills: { ...REGISTRY.skills, "talk-to-maple": waiting } }
     const res = await fetch(`${ui.url}/api/skills/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": ui.token },
@@ -234,9 +234,9 @@ test("the preview names a skill that waits for its situation, and does not count
     })
     assert.equal(res.status, 200)
     const preview = (await res.json()) as { handbooks: string[]; skills: { id: string }[]; waiting: unknown[] }
-    assert.deepEqual(preview.handbooks, ["marvin"])
-    assert.equal(preview.skills.some((skill) => skill.id === "talk-to-marvin"), false)
-    assert.deepEqual(preview.waiting, [{ id: "talk-to-marvin", situation: "you write to Marvin" }])
+    assert.deepEqual(preview.handbooks, ["maple"])
+    assert.equal(preview.skills.some((skill) => skill.id === "talk-to-maple"), false)
+    assert.deepEqual(preview.waiting, [{ id: "talk-to-maple", situation: "you write to Maple" }])
   } finally {
     await ui.close()
     rmSync(dir, { recursive: true, force: true })
@@ -259,10 +259,10 @@ test("the preview names the skills that come with the first message, and the len
     }
 
     // The example leads to the project handbook, and its skills would be loaded.
-    assert.deepEqual(preview.handbooks, ["marvin"])
+    assert.deepEqual(preview.handbooks, ["maple"])
     assert.deepEqual(preview.skills.map((s) => s.id).sort(), [
       "follow-simons-conventions",
-      "talk-to-marvin",
+      "talk-to-maple",
     ])
     // The length is the one of the full form, so that nobody pays for a long skill unseen.
     for (const { id, tokens } of preview.skills) assert.ok(tokens > 0, `${id}: ${tokens} tokens`)

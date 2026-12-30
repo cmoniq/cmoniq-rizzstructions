@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import test from "node:test"
 import { writeFocus } from "@cmoniq/cmoniq-ide-adapter"
 import { createRizzstructionsTool, startRizzstructionsService } from "../src/index.js"
 import type { TargetInstructionSpec, TargetRegistry, TargetSpec } from "../src/targets/types.js"
-import { makeOnboardingMachine, type OnboardingMachine, type RuleFileEntry } from "./fixtures/onboarding-machine.js"
+import { makeOnboardingMachine, readJson, type OnboardingMachine, type RuleFileEntry } from "./fixtures/onboarding-machine.js"
 
-/** The rules that a project already has, taken over by `rizzstructions targets set` (`SRQ-RIZ-089`). */
+/** The rules that a project already has, taken over by `rizzstructions targets set` (`SRQ-RIZ-089`, `SRQ-RIZ-105`). */
 
 /** A tool call of an agent; the path is relative to the project. */
 interface ToolCall {
@@ -55,8 +55,8 @@ async function withPlugin(machine: OnboardingMachine, dir: string, route: (typeo
   }
 }
 
-/** Runs `targets set shop` with these entries, and with other fields of the handbook. */
-function setRules(machine: OnboardingMachine, ruleFiles: unknown, fields: Partial<TargetSpec> = {}) {
+/** Runs `targets set shop` with these entries, with other fields of the handbook, and in another folder. */
+function setRules(machine: OnboardingMachine, ruleFiles: unknown, fields: Partial<TargetSpec> = {}, cwd = machine.home) {
   const document = {
     description: "The shop.",
     rules: "targets/shop/AGENTS.md",
@@ -66,7 +66,7 @@ function setRules(machine: OnboardingMachine, ruleFiles: unknown, fields: Partia
     ...fields,
     ruleFiles,
   }
-  return machine.run(["targets", "set", "shop", "--stdin"], { stdin: JSON.stringify(document) })
+  return machine.run(["targets", "set", "shop", "--stdin"], { stdin: JSON.stringify(document), cwd })
 }
 
 function readHandbook(machine: OnboardingMachine): TargetSpec {
@@ -203,12 +203,19 @@ test("an entry becomes a whole conditional instruction, and a reason stays an en
         { file: "./AGENTS.md", quote: ` ${quote}\n`, path: "api.json" },
         { file: "docs\\CONTRIBUTING.md", section: " Questions ", reason },
         { file: "templates/", reason },
+        { path: " .\\docs\\index.md ", reason: ` ${reason} ` },
+        { command: " git push ", reason },
       ],
       { conditionalInstructions: [own] },
     )
     assert.equal(set.status, 0, set.stderr)
     const { conditionalInstructions, ruleFiles } = readHandbook(machine)
-    assert.deepEqual(ruleFiles, [{ file: "docs/CONTRIBUTING.md", section: "Questions", reason }, { file: "templates/", reason }])
+    assert.deepEqual(ruleFiles, [
+      { file: "docs/CONTRIBUTING.md", section: "Questions", reason },
+      { file: "templates/", reason },
+      { path: "docs/index.md", reason },
+      { command: "git push", reason },
+    ])
     assert.deepEqual(conditionalInstructions, [
       own,
       {
@@ -226,11 +233,57 @@ test("an entry becomes a whole conditional instruction, and a reason stays an en
   })
 })
 
+test("the reason of a rule is kept and listed with the rule, and the agent receives the rule alone (SRQ-RIZ-107)", async () => {
+  await withMachine(async (machine, dir) => {
+    const quote = "Use UK spelling."
+    const reason = "Every change there can add a text."
+    const places = [{ path: "src/" }, { command: "npm run texts" }, { text: "color" }]
+    machine.put({ "shop/AGENTS.md": `# Shop\n\n${quote}\n` })
+    const set = await setRules(machine, places.map((place) => ({ file: "AGENTS.md", quote, ...place, reason: ` ${reason}\n` })))
+    assert.equal(set.status, 0, set.stdout + set.stderr)
+
+    const stored = readHandbook(machine)
+    assert.deepEqual(stored.conditionalInstructions?.map((rule) => [rule.quotedFrom, rule.forms.full, rule.example, rule.reason]), places.map((place) => ["AGENTS.md", quote, place, reason]))
+    assert.equal(stored.ruleFiles, undefined)
+    const again = await machine.run(["targets", "set", "shop", "--stdin"], { stdin: JSON.stringify(stored) })
+    assert.equal(again.status, 0, again.stdout + again.stderr)
+    assert.deepEqual(readHandbook(machine), stored)
+
+    const { ruleFiles } = await readJson<{ readonly ruleFiles: readonly { readonly rules: readonly object[] }[] }>(machine, ["onboard", dir])
+    assert.deepEqual(ruleFiles[0]!.rules, places.map((place, index) => ({ id: stored.conditionalInstructions![index]!.id, quote, reason, ...place })))
+    const listed = (await machine.run(["onboard", dir])).stdout
+    assert.ok(listed.includes(`  - at \`src/\`: "${quote}" Reason: ${reason}\n`), listed)
+    for (const route of ROUTES) {
+      await withPlugin(machine, dir, route, async (ask) => {
+        const text = await ask({ tool: "Edit", path: "src/a.ts" })
+        assert.ok(text.includes(quote), text)
+        assert.ok(!text.includes(reason), text)
+      })
+    }
+  })
+})
+
+test("a reason that is no text is refused in a playbook that somebody wrote by hand", async () => {
+  await withMachine(async (machine) => {
+    assert.equal((await setRules(machine, [{ file: "AGENTS.md", quote: "A rule.", path: "src/" }])).status, 0)
+    const file = join(machine.playbook, "targets.json")
+    const registry = JSON.parse(readFileSync(file, "utf8")) as { targets: { shop: { conditionalInstructions: { reason?: unknown }[] } } }
+    for (const reason of [5, " "]) {
+      registry.targets.shop.conditionalInstructions[0]!.reason = reason
+      writeFileSync(file, JSON.stringify(registry), "utf8")
+      const { status, stdout, stderr } = await machine.run(["validate"])
+      assert.notEqual(status, 0)
+      assert.match(stdout + stderr, /The reason of conditional instruction ".*rule-src.*" must be a text that says why every change at its place needs the rule\./)
+    }
+  })
+})
+
 test("the stored handbook with one more entry keeps every rule and every reason", async () => {
   await withMachine(async (machine) => {
     const first = [
       { file: "AGENTS.md", quote: "Never edit the lock file.", path: "Cargo.lock" },
       { file: "CONTRIBUTING.md", section: "Reviews", reason: "It speaks about reviews." },
+      { command: "git push", reason: "No rule speaks about a push." },
     ]
     assert.equal((await setRules(machine, first)).status, 0)
     const stored = readHandbook(machine)
@@ -242,6 +295,89 @@ test("the stored handbook with one more entry keeps every rule and every reason"
     assert.deepEqual(ruleFiles, first.slice(1))
   })
 })
+
+/** The condition of the rule stands in the line before it, and the agent quoted only the second line. */
+const WRAPPED_RULE = "# Shop\n\nOpen an issue first. Without an accepted issue, your\npull request will be closed. Ask the team.\n"
+const CUT_OFF = "pull request will be closed."
+const WHOLE = "Without an accepted issue, your pull request will be closed."
+
+interface FolderCase {
+  /** Files and folders below the home directory, next to the repository `shop`. */
+  readonly files: Readonly<Record<string, string>>
+  readonly fields: (home: string) => Partial<TargetSpec>
+  /** The folder below the home directory in which the command runs. */
+  readonly runsIn?: string
+  readonly stored: string
+}
+
+const FOLDERS: Record<string, FolderCase> = {
+  "the full path of the project": {
+    files: { "shop/AGENTS.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: [join(home, "shop")] } }),
+    stored: WHOLE,
+  },
+  "a path from the root of the repository, while the command runs in a subfolder": {
+    files: { "shop/packages/api/AGENTS.md": WRAPPED_RULE, "shop/docs/": "" },
+    fields: () => ({ match: { paths: ["packages/api"] } }),
+    runsIn: "shop/docs",
+    stored: WHOLE,
+  },
+  "a path from the folder of the command outside of a repository": {
+    files: { "notes/AGENTS.md": WRAPPED_RULE },
+    fields: () => ({ match: { paths: ["notes"] } }),
+    stored: WHOLE,
+  },
+  "a path of the scope for the work on the project": {
+    files: { "shop/AGENTS.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: ["elsewhere"] }, scopes: { develop: { match: { paths: [join(home, "shop")] } } } }),
+    stored: WHOLE,
+  },
+  "two paths, of which the second holds the file": {
+    files: { "old/README.md": "# Old\n", "shop/AGENTS.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: [join(home, "old"), join(home, "shop")] } }),
+    stored: WHOLE,
+  },
+  "two paths, of which the first holds a file with other rules": {
+    files: { "old/AGENTS.md": "# Old\n\nBe kind.\n", "shop/AGENTS.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: [join(home, "old"), join(home, "shop")] } }),
+    stored: CUT_OFF,
+  },
+  "a folder without the file": {
+    files: { "shop/README.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: [join(home, "shop")] } }),
+    stored: CUT_OFF,
+  },
+  "a path that is no folder": {
+    files: { "shop/README.md": WRAPPED_RULE },
+    fields: (home) => ({ match: { paths: [join(home, "shop", "README.md")] } }),
+    stored: CUT_OFF,
+  },
+  "a folder with the name of the file": {
+    files: { "shop/AGENTS.md/": "" },
+    fields: (home) => ({ match: { paths: [join(home, "shop")] } }),
+    stored: CUT_OFF,
+  },
+  "no path": {
+    files: { "shop/AGENTS.md": WRAPPED_RULE },
+    fields: () => ({ match: { repos: ["shop"] } }),
+    runsIn: "shop",
+    stored: CUT_OFF,
+  },
+}
+
+for (const [name, { files, fields, runsIn = ".", stored }] of Object.entries(FOLDERS)) {
+  test(`a cut-off quote is stored ${stored === WHOLE ? "whole" : "as received"}: ${name}`, async () => {
+    await withMachine(async (machine) => {
+      machine.put(files)
+      const set = await setRules(machine, [{ file: "AGENTS.md", quote: CUT_OFF, command: "gh pr create" }], fields(machine.home), join(machine.home, runsIn))
+      assert.equal(set.status, 0, set.stderr)
+      const [instruction] = readHandbook(machine).conditionalInstructions!
+      assert.deepEqual(instruction!.forms, { full: stored, brief: stored, nudge: stored })
+      const answer = JSON.parse(set.stdout) as { target: TargetSpec }
+      assert.deepEqual(answer.target.conditionalInstructions, [instruction], "the agent sees the stored text at once")
+    })
+  })
+}
 
 test("a rule joins the list of the scope that has conditional instructions of its own", async () => {
   await withMachine(async (machine, dir) => {
@@ -262,16 +398,28 @@ test("one refusal names every entry that cannot be used, and nothing is written"
     const rule = { file: "AGENTS.md", quote: "A rule." }
     const faults = [
       ["a text", "it is not an object"],
-      [{ ...rule, path: "a.go", paths: ["b.go"] }, "it has the unknown field(s) paths; the fields are file, quote, command, path, section, reason"],
+      [{ ...rule, path: "a.go", paths: ["b.go"] }, "it has the unknown field(s) paths; the fields are file, quote, command, path, text, section, reason"],
       [{ ...rule, quote: " ", path: 5 }, "its quote and its path must be a text that is not empty"],
       [{ quote: "A rule.", path: "a.go" }, "it names no file"],
       [{ file: "../other/AGENTS.md", reason: "Another project." }, '"../other/AGENTS.md" is no file or folder inside of the project; write the path relative to the project directory'],
       [{ file: "AGENTS.md" }, "it holds neither a quote nor a reason"],
-      [{ ...rule, path: "a.go", reason: "None." }, "it holds a reason together with quote and path; write one entry for each of them"],
+      [{ ...rule, reason: "None." }, "its quote has no place; name the command, the path or the written text at which the rule matters"],
+      [{ ...rule, path: "a.go", command: "go test", reason: "None." }, "it names a command and a path; write one entry for each place"],
       [{ ...rule, path: "a.go", section: "Tests" }, "it names a section for a quote; leave the section out, because the check finds the quote in the file"],
       [{ file: "AGENTS.md", section: " ", reason: "None." }, "its section must be a text that is not empty"],
+      [{ file: "AGENTS.md", section: "Tests", path: "test/", reason: "None." }, "it holds a reason together with path; write one entry for each of them"],
+      [{ section: "Tests", reason: "None." }, "it names no file"],
+      [{ quote: "A rule.", path: "a.go", reason: "None." }, "it names no file"],
+      [{ reason: "None." }, "its reason names no file, no path and no command"],
+      [{ path: "a.go", command: "go test", reason: "None." }, "it names a command and a path; write one entry for each place"],
+      [{ text: "t.Skip(", reason: "None." }, "it holds a reason for a text; write the reason for the section, the path or the command"],
+      [{ path: "/etc/hosts", reason: "None." }, '"/etc/hosts" is no file or folder inside of the project; write the path relative to the project directory'],
       [{ ...rule, path: "a.go", command: "go test" }, "it names a command and a path; write one entry for each place"],
-      [rule, "its quote has no place; name the command or the path at which the rule matters"],
+      [{ ...rule, command: "go test", text: "t.Skip(" }, "it names a command and a text; write one entry for each place"],
+      [{ ...rule, path: "a.go", text: "t.Skip(" }, "it names a path and a text; write only the path when the text is forbidden only there, and otherwise one entry for each place"],
+      [{ ...rule, text: "  " }, "its text must be a text that is not empty"],
+      [{ ...rule, text: "if err != nil {\n\tpanic(err)" }, 'the text "if err != nil {\\n\\tpanic(err)" holds a line break; write a part of it that stands in one line'],
+      [rule, "its quote has no place; name the command, the path or the written text at which the rule matters"],
       [{ ...rule, path: "./" }, '"./" is no part of the project; a rule that holds everywhere stays in its file'],
       [{ ...rule, path: "src/**/*.go" }, '"src/**/*.go" holds a wildcard or a gap; write the folder or the part that the paths have in common'],
       [{ ...rule, path: "<the file or folder in which an agent can break it>" }, '"<the file or folder in which an agent can break it>" holds a wildcard or a gap; write the folder or the part that the paths have in common'],
@@ -285,8 +433,11 @@ test("one refusal names every entry that cannot be used, and nothing is written"
     for (const [index, [, fault]] of faults.entries()) assert.ok(stderr.includes(`\n  entry ${index + 2}: ${fault}\n`), `${fault}\n${stderr}`)
     assert.ok(stderr.includes("The way out: correct the entries and run rizzstructions targets set shop --stdin with the whole document again."), stderr)
     assert.ok(stderr.includes('A rule at a file or a folder: { "file": "AGENTS.md", "quote": "<the rule, word for word>", "path": "<file or folder>" }'), stderr)
+    assert.ok(stderr.includes('A rule that every change at its place needs: the same with one more field "reason": "<why>"'), stderr)
     assert.ok(stderr.includes('A section without such a rule: { "file": "CONTRIBUTING.md", "section": "<the heading>", "reason": '), stderr)
     assert.ok(stderr.includes('A folder, or a file without a heading: the same without "section"'), stderr)
+    assert.ok(stderr.includes('A file or a folder where no rule belongs: { "path": "<file or folder>", "reason": "<why no rule belongs there>" }'), stderr)
+    assert.ok(stderr.includes('A command where no rule belongs: the same with "command" in place of "path"'), stderr)
     assert.deepEqual(JSON.parse(readFileSync(join(machine.playbook, "targets.json"), "utf8")), { targets: {} })
   })
 })
@@ -297,6 +448,10 @@ test("an entry that was written into the playbook by hand and that nobody can us
       { file: "AGENTS.md", quote: "A rule.", path: "a.go" },
       { file: "AGENTS.md", section: " ", reason: "None." },
       { file: "AGENTS.md", section: 2, reason: "None." },
+      { file: "AGENTS.md", path: "a.go", reason: "None." },
+      { path: "a.go", command: "go test", reason: "None." },
+      { command: "go test", reason: " " },
+      { reason: "None." },
     ]) {
       machine.put({
         ".config/rizzstructions/targets.json": JSON.stringify({
@@ -306,6 +461,7 @@ test("an entry that was written into the playbook by hand and that nobody can us
       const { status, stdout, stderr } = await machine.run(["validate"])
       assert.notEqual(status, 0, JSON.stringify(entry))
       assert.match(stdout + stderr, /\{ "file": "<file or folder>", "section": "<the heading, for a file that has one>", "reason": /)
+      assert.match(stdout + stderr, /\{ "path": "<file or folder>", "reason": "<why no rule belongs there>" \} and the same with "command"/)
       assert.match(stdout + stderr, /rizzstructions targets set shop --stdin/)
     }
   })

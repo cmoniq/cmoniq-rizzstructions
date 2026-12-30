@@ -144,7 +144,7 @@ test("prose, grep patterns, comments, assignments, and heredoc file writes do no
     {
       label: "ssh running grep for rm -rf on a remote box",
       pattern: IRREVERSIBLE_PATTERN,
-      command: "ssh odroid 'grep \"rm -rf\" /var/log/app.log'",
+      command: "ssh homelab-host 'grep \"rm -rf\" /var/log/app.log'",
     },
     {
       label: "inline python writing prose to a note (known indirect-script boundary)",
@@ -181,7 +181,7 @@ test("prose, grep patterns, comments, assignments, and heredoc file writes do no
     { prompt: true, skill: true },
   )
   assert.deepEqual(
-    bothMatch({ commandMatches: "\\bssh\\b.*\\bodroid\\b" }, { tool: "bash", command: "ssh odroid 'grep \"rm -rf\" /var/log/app.log'" }),
+    bothMatch({ commandMatches: "\\bssh\\b.*\\bhomelab-host\\b" }, { tool: "bash", command: "ssh homelab-host 'grep \"rm -rf\" /var/log/app.log'" }),
     { prompt: true, skill: true },
   )
 })
@@ -201,11 +201,11 @@ test("executed commands match commandMatches directly, chained, wrapped, nested,
     },
     { label: "bash -c running rm -rf", pattern: IRREVERSIBLE_PATTERN, command: "bash -c 'cd /srv && rm -rf /tmp/build'" },
     { label: "sh -c running cf deploy", pattern: DEPLOY_PATTERN, command: 'sh -c "cf deploy --prod"' },
-    { label: "ssh running docker system prune", pattern: IRREVERSIBLE_PATTERN, command: "ssh odroid 'docker system prune -f'" },
+    { label: "ssh running docker system prune", pattern: IRREVERSIBLE_PATTERN, command: "ssh homelab-host 'docker system prune -f'" },
     {
       label: "ssh bash -s heredoc running rm -rf",
       pattern: IRREVERSIBLE_PATTERN,
-      command: "ssh odroid bash -s <<'EOF'\nrm -rf /srv/old\nEOF",
+      command: "ssh homelab-host bash -s <<'EOF'\nrm -rf /srv/old\nEOF",
     },
     {
       label: "wrapped full-path git push --force",

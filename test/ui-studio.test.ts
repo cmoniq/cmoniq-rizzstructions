@@ -12,6 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setCmoniqToolUi } from "@cmoniq/cmoniq-config"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
+import { STUDIO_CLIENT_INFO, STUDIO_INFO_FLAVORS } from "../src/ui/studio-client-info.js"
 import { BASE_REGISTRY } from "./ui-registry-double.js"
 
 test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets, and saves atomically", async () => {
@@ -33,6 +34,27 @@ test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets,
     assert.match(html, /id="themeToggleBtn"[^>]*class="lc-theme-toggle"/)
     assert.match(html, /id="cockpitsAnchor" class="lc-brand-switcher"/)
     assert.match(html, /id="cockpitsMenuBtn" class="lc-brand-switcher-trigger"[^>]*disabled/)
+    assert.match(html, /<dialog id="cockpitsPalette" class="lc-dialog cockpits-dialog"/)
+    assert.match(html, /<h2 class="lc-info-dialog-title" id="cockpitsPaletteTitle">Command palette<\/h2>/)
+    assert.match(html, /<div class="lc-dialog-foot cockpits-dialog-foot">/)
+    assert.match(html, /collectStudioPaletteActions/)
+    assert.match(html, /Open UI guide/)
+    assert.match(html, /id="infoOpenBtn" class="lc-info-trigger lc-pane-hide"/)
+    assert.match(html, /id="infoModalLayer" class="lc-modal-layer"/)
+    assert.match(html, /id="infoDialog" class="lc-info-dialog"/)
+    const byFlavor = new Map(STUDIO_INFO_FLAVORS.map((f) => [f.id, f]))
+    const walkFlavor = (id: string, seen: Set<string>): void => {
+      assert.ok(!seen.has(id), `cycle at ${id}`)
+      const entry = byFlavor.get(id)
+      assert.ok(entry, `dangling flavor ${id}`)
+      assert.ok(html.includes(`id="${entry.anchor.replace(/^#/, "")}"`), `missing live anchor ${entry.anchor}`)
+      seen.add(id)
+      for (const childId of entry.children ?? []) {
+        assert.ok(STUDIO_CLIENT_INFO.includes(`"data-part": "${childId}"`), `missing data-part="${childId}"`)
+        walkFlavor(childId, new Set(seen))
+      }
+    }
+    for (const flavor of STUDIO_INFO_FLAVORS) walkFlavor(flavor.id, new Set())
     assert.doesNotMatch(html, /id="closeBtn"|Close Studio/)
     assert.doesNotMatch(html, /class="lc-bar-path"/)
     assert.match(html, /class="lc-disclosure config-path-disclosure"/)

@@ -1,4 +1,5 @@
 import type { TraceEntry } from "../core/types.js"
+import { shellQuote } from "../onboard/shell-quote.js"
 import { toolOfGovernedId } from "../rizzplays/governed-prompts.js"
 import type { RefusedSkill } from "../skills/session.js"
 import type { WrongHint } from "../targets/match-hints.js"
@@ -32,6 +33,15 @@ function refusedHint({ id, cause }: WrongHint): ServiceMissing & { readonly id: 
     `  The cause was: ${cause}\n` +
     "  The way out: rizzstructions validate"
   return { id, owner: "rizzstructions", reason: "hint-refused", detail }
+}
+
+/** The report that nobody knows which lines a call wrote: every rule that waits for a written text stays silent. */
+export function unknownWrittenText(root: string, cause: string): ServiceMissing {
+  const detail =
+    `The rules that wait for a written text do not arrive before the next prompt, because git did not compare the files of ${root}.\n` +
+    `  The cause was: ${cause}\n` +
+    `  The way out: run git -C ${shellQuote(root)} status to see whether git works there. When the project is too large for a comparison at every call, name a command or a path as the place of these rules.`
+  return { owner: "rizzstructions", reason: "git-unavailable", detail }
 }
 
 /**

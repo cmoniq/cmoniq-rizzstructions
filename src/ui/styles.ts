@@ -32,9 +32,13 @@ const STUDIO_LAYOUT_STYLES = `
   .actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lc-button[hidden], .lc-count[hidden] { display: none; }
-  .cockpits-list { display: grid; gap: var(--space-1); }
+  .cockpits-list { display: grid; gap: var(--space-3); }
+  .cockpits-group { display: grid; gap: var(--space-1); }
   .cockpits-dialog { width: min(520px, calc(100vw - 24px)); }
   .cockpits-dialog-body { display: grid; gap: var(--space-3); }
+  .cockpits-dialog-foot { justify-content: flex-start; }
+  .studio-specimen-stack { display: grid; gap: var(--space-2); inline-size: 100%; }
+  .studio-specimen-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   nav.tabs { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; flex-wrap: wrap; }
   main { max-width: 1160px; margin: 0 auto; padding: var(--space-5); min-height: 100dvh; }
   .studio-footer { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }

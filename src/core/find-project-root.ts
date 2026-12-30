@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
 
 /** The nearest folder with a `.git`, from a folder upwards; a linked worktree holds a file `.git`. */
-function findGitRoot(folder: string): string | undefined {
+export function findGitRoot(folder: string): string | undefined {
   for (let current = folder; ; current = dirname(current)) {
     if (existsSync(join(current, ".git"))) return current
     if (dirname(current) === current) return undefined

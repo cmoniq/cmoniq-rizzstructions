@@ -40,7 +40,8 @@ export interface SessionSkills {
  *
  * The work decides which skills that wait join the session: the ones of the general layer while
  * the session has no focus, and the ones of the scopes of the session. The skills that joined
- * stay, even when the work of the next step does not call for them any more.
+ * stay, even when the work of the next step does not call for them any more, until a compaction
+ * finds that no step called for them since the compaction before it.
  */
 export interface SessionSkillContext {
   /** The work of the step. */
@@ -103,7 +104,7 @@ export function waitingSkillsOf(
  *
  * A skill of a scope is called for while its scope belongs to the session, and it is forgotten
  * with the scope: when the scope comes back, the skill waits for its situation again. A skill of
- * the general layer stays for the rest of the session.
+ * the general layer stays until a compaction finds it idle.
  */
 export function joinCalledSkills(
   registry: TargetRegistry,
@@ -111,6 +112,8 @@ export function joinCalledSkills(
   work: SkillWork,
   joined: Set<string>,
   machineEnv: readonly string[] = [],
+  /** The skills that no trigger called for since the last compaction. */
+  idle: Set<string> = new Set(),
 ): void {
   const general = registry.general?.skills ?? []
   const ofScopes = skillsOfScopes(registry, scopes, machineEnv).map(({ id }) => id)
@@ -118,7 +121,9 @@ export function joinCalledSkills(
     if (!general.includes(id) && !ofScopes.includes(id)) joined.delete(id)
   }
   for (const id of [...general, ...ofScopes]) {
-    if (answersTo(registry, id, work)) joined.add(id)
+    if (!answersTo(registry, id, work)) continue
+    joined.add(id)
+    idle.delete(id)
   }
 }
 

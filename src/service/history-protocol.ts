@@ -30,6 +30,7 @@ export type InjectionTransitionReason =
   | "turn-end"
   | "when-false"
   | "focus"
+  | "compaction"
   | "session-deleted"
 
 /** The scopes of a session: the project handbooks, the usage manuals and the craft domains. */

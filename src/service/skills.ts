@@ -39,6 +39,8 @@ export interface ServiceSkillSession {
   readonly published: TargetSessionSnapshot | undefined
   /** The skills whose trigger already brought them into the session; the step adds the new ones. */
   readonly joined: Set<string>
+  /** The joined skills that no trigger called for since the last compaction; the step takes the needed ones out. */
+  readonly idle?: Set<string>
   /** The files the session touched last. */
   readonly recentPaths?: readonly string[]
   readonly focus?: FocusState
@@ -105,7 +107,7 @@ export function resolveServiceSkills(
   request: ServiceEventRequest,
   registry: TargetRegistry | undefined,
   configDir: string,
-  { published, joined, recentPaths = [], focus, calledManuals = [], requests, changedPaths = [], machineEnv = [] }: ServiceSkillSession,
+  { published, joined, idle, recentPaths = [], focus, calledManuals = [], requests, changedPaths = [], machineEnv = [] }: ServiceSkillSession,
 ): ServiceSkills {
   if (!registry) return { skills: [], refused: [], joined: [...joined] }
 
@@ -128,7 +130,7 @@ export function resolveServiceSkills(
       })()
 
   const scopes = scopesForMachineEnv(registry, scopesUnderFocus(focus, selected, calledManuals), machineEnv)
-  joinCalledSkills(registry, scopes, work, joined, machineEnv)
+  joinCalledSkills(registry, scopes, work, joined, machineEnv, idle)
 
   const context: SessionSkillContext = {
     work,

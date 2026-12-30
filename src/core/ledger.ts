@@ -27,6 +27,8 @@ export interface RuleSessionLedger {
   activatedTurn: number
   /** Whether only the focus keeps the prompt in the session: its trigger did not match since it came in. */
   onlyNamed: boolean
+  /** Whether the trigger of the prompt has not matched since the last compaction; false before the first one. */
+  isIdle: boolean
 }
 
 /** The runtime of one session: the counters, the state and the ledgers of the prompts. */
@@ -54,5 +56,6 @@ export function freshLedger(): RuleSessionLedger {
     expired: false,
     activatedTurn: 0,
     onlyNamed: false,
+    isIdle: false,
   }
 }

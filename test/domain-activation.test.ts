@@ -15,10 +15,10 @@ import { DOMAIN_REGISTRY, PATH_REGISTRY, startHarness, stop } from "./domain-har
 test("several domains sit beside one develop scope and two use scopes", async () => {
   const h = await startHarness()
   try {
-    await h.say("work on noble-rot/ui.ts, ping marvin, ask rattorney, fix web design and css layout")
+    await h.say("work on garden-app/ui.ts, ping maple, ask rattorney, fix web design and css layout")
 
     assert.equal(h.status.get("s1").target.id, "noble")
-    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "marvin" }, { id: "rattorney" }])
+    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "maple" }, { id: "rattorney" }])
     assert.deepEqual(h.status.get("s1").target.domains, [
       { id: "game-design", source: "project" },
       { id: "web-design", source: "match" },
@@ -26,14 +26,14 @@ test("several domains sit beside one develop scope and two use scopes", async ()
     assert.match(said(h.transcript), /# Web design rules/)
     assert.match(said(h.transcript), /# Game design rules/)
     assert.match(said(h.transcript), /# Noble rules/)
-    assert.match(said(h.transcript), /# Marvin usage manual/)
+    assert.match(said(h.transcript), /# Maple usage manual/)
   } finally { await stop(h) }
 })
 
 test("a project handbook brings the domains it declares along", async () => {
   const h = await startHarness()
   try {
-    await h.say("work on noble-rot/engine.ts")
+    await h.say("work on garden-app/engine.ts")
 
     assert.deepEqual(h.status.get("s1").target.domains, [{ id: "game-design", source: "project" }])
     assert.match(said(h.transcript), /# Game design rules/)
@@ -79,7 +79,7 @@ test("a domain whose rules vanish leaves the session and the badge", async () =>
     assert.match(said(h.transcript), /# Web design rules/)
 
     rmSync(join(h.dir, "domains", "web-design", "AGENTS.md"))
-    await h.say("work on noble-rot/ui.ts css layout")
+    await h.say("work on garden-app/ui.ts css layout")
 
     assert.doesNotMatch(said(h.transcript.slice(1)), /# Web design rules/)
     assert.deepEqual(h.status.get("s1").target.domains, [{ id: "game-design", source: "project" }])
@@ -165,7 +165,7 @@ test("a worn domain stays while the work still speaks of it", async () => {
 test("a domain a project handbook brings along stays when unrelated prompts arrive", async () => {
   const h = await startHarness()
   try {
-    await h.say("work on noble-rot/engine.ts")
+    await h.say("work on garden-app/engine.ts")
 
     await h.say("now check the save format")
 
@@ -220,7 +220,7 @@ test("the conditional instruction of a domain speaks while the domain is active"
 test("the conditional instructions of a domain speak once while it is active", async () => {
   const h = await startHarness()
   try {
-    await h.say("work on noble-rot/engine.ts")
+    await h.say("work on garden-app/engine.ts")
 
     // The conditional instruction of the domain speaks once while the domain is active.
     const spoken = said(h.transcript)

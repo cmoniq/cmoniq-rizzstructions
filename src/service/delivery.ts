@@ -20,6 +20,7 @@ import type { ServiceDelivery, ServiceEventRequest, StatePublication } from "./p
 export function instructionPayload(
   facts: ServiceEventRequest["overrides"],
   changedPaths: readonly string[] = [],
+  addedLines: readonly string[] = [],
 ): Record<string, unknown> {
   const input: Record<string, unknown> = {}
   if (facts?.path) {
@@ -32,6 +33,7 @@ export function instructionPayload(
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { path: facts.path } : {}),
     ...(changedPaths.length > 0 ? { changedPaths } : {}),
+    ...(addedLines.length > 0 ? { addedLines } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
     ...(projectDir ? { projectDir } : {}),
     ...(facts?.output !== undefined ? { output: facts.output } : {}),

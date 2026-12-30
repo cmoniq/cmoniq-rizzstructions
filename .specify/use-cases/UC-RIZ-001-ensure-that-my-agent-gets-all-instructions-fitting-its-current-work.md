@@ -17,9 +17,9 @@ ai_reason: "Updated during Wave B3 requirements review (2026-12-10) after moving
 
 ## The story
 
-Simon works on his board and needs Marvin's help. He does not want to list any rules or
-skills. *The agent automatically gets the board's instructions and abilities, and those for talking
-to Marvin, without Simon choosing or naming anything.*
+The developer works on a server repository and needs help from a companion assistant service. The developer does not want to list any rules or
+skills. *The agent automatically gets the repository's instructions and abilities, and those for talking
+to the companion service, without the developer choosing or naming anything.*
 
 ## Actors
 

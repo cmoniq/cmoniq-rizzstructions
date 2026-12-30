@@ -44,11 +44,12 @@ const REGISTRY: TargetRegistry = {
 
 /** The state of the contract namespace that switches the opening instruction on. */
 const CONTRACT_STATE = {
-  phase: "validated",
+  phase: "working",
   isChatOnly: false,
   requests: [
-    { meaning: "the skills in the registry", outcome: "completed", thread: ["r1"] },
+    { meaning: "the skills in the registry", outcome: "in progress", thread: ["r1"] },
   ],
+  activeRequests: [{ meaning: "the skills in the registry", phase: "working" }],
   settled: [],
 }
 
@@ -121,9 +122,9 @@ test("the state a program publishes switches its instruction on", async () => {
       configDir,
     }
 
-    // Without the state the opening instruction has nothing to say.
+    // Without the state the card has nothing to say.
     const before = await ask(service, request)
-    assert.ok(!idsOf(before).includes("response-opening"))
+    assert.ok(!idsOf(before).includes("accountability-card"))
 
     await publish(service, {
       program: "claude-code",
@@ -133,10 +134,10 @@ test("the state a program publishes switches its instruction on", async () => {
     })
 
     const after = await ask(service, request)
-    const opening = after.deliveries.find((delivery) => delivery.id === "response-opening")
-    assert.ok(opening, "the opening instruction is due")
-    assert.match(opening.text, /the skills in the registry/)
-    assert.equal(opening.owner, "request-contract")
+    const card = after.deliveries.find((delivery) => delivery.id === "accountability-card")
+    assert.ok(card, "the card is due")
+    assert.match(card.text, /the skills in the registry/)
+    assert.equal(card.owner, "request-contract")
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })
@@ -160,7 +161,7 @@ test("the service keeps the sessions of the programs apart", async () => {
       moments: ["prompt"],
       configDir,
     })
-    assert.ok(!idsOf(other).includes("response-opening"))
+    assert.ok(!idsOf(other).includes("accountability-card"))
 
     const otherSession = await ask(service, {
       program: "claude-code",
@@ -168,7 +169,7 @@ test("the service keeps the sessions of the programs apart", async () => {
       moments: ["prompt"],
       configDir,
     })
-    assert.ok(!idsOf(otherSession).includes("response-opening"))
+    assert.ok(!idsOf(otherSession).includes("accountability-card"))
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })
@@ -195,7 +196,7 @@ test("nothing is registered across the processes: the state is the only switch",
     })
     // The other service knows nothing of the publication: the instruction stays off until the
     // program publishes its state again.
-    assert.ok(!idsOf(answer).includes("response-opening"))
+    assert.ok(!idsOf(answer).includes("accountability-card"))
   } finally {
     await first.close()
     await second.close()

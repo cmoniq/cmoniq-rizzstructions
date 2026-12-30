@@ -16,7 +16,7 @@ export function holdsSourceCode(info: ProjectInspection): boolean {
 }
 
 const RULE_FILES_RULE =
-  " The handbook names the rule files and does not repeat them; step 3c brings the rules that belong to one command or one path. Take only concrete rules (code, tests, AI policy, pull requests): no social or community prose, and never a remark that discourages running local verification."
+  " The handbook names the rule files and does not repeat them; step 3c brings single rules to the place where they matter. Take only concrete rules (code, tests, AI policy, pull requests): no social or community prose, and never a remark that discourages running local verification."
 
 const READING_RULES_FOR_CODE = [
   "Inspect the detected manifests, docs, config scripts, and core source/addon entry points before writing — **read the actual contents** of every config or cross-package file you describe rather than inferring schema or sync rules from filenames alone. Always cite full repository-root-relative paths that exist on disk (for example `packages/<pkg>/src/...`, never unprefixed relative fragments or unbuilt build outputs).",
@@ -46,8 +46,8 @@ export function listAuthoringRules(info: ProjectInspection, hasRuleFiles: boolea
     "Run every command once in this workspace before you write it down. If a command cannot run here, write that down with the reason.",
     "Every project handbook rule (`rules` + `rulesBrief` + `rulesNudge`), skill (`content` + `brief` + `nudge`), and conditional instruction (`forms.full`, `forms.brief`, `forms.nudge`) requires **all three prompt forms** (`full`, `brief`, and `nudge`).",
     "Keep `rulesBrief`, `rulesNudge`, and short skill/instruction forms self-contained imperatives: **never** reference playbook-internal paths such as `targets/<id>/AGENTS.md` or `~/.config/rizzstructions/...` inside them (`rizzstructions` delivers `rules` directly; playbook paths cause agents to hunt for nonexistent files in the project).",
-    "Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, or `\"compaction\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `namesPath`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
-    "Give every conditional instruction that waits for a command or a path an `example`: `{ \"command\": \"<a command as it is typed here>\" }` or `{ \"path\": \"<a file, relative to the project directory>\" }`. `rizzstructions onboard <dir> --check` tries the conditional instruction with it.",
+    "Conditional instructions schema: `on` must be one (or an array) of `\"prompt\"`, `\"tool.before\"`, `\"tool.after\"`, or `\"compaction\"` (never `\"pre-tool\"` or `\"post-tool\"`); `trigger` must nest match predicates inside `\"when\"` (`tools`, `pathContains`, `namesPath`, `addsText`, `commandMatches`, `outputMatches`, `promptMatches`, `requestMatches`) alongside a non-empty `\"followUpAction\"`; `until` is `\"step-end\"`, `\"turn-end\"`, `\"scope-end\"`, or a condition object.",
+    "Give every conditional instruction that waits for a command, a path or a written text an `example`: `{ \"command\": \"<a command as it is typed here>\" }`, `{ \"path\": \"<a file, relative to the project directory>\" }` or `{ \"text\": \"<a line as it is written here>\" }`. `rizzstructions onboard <dir> --check` tries the conditional instruction with it.",
     "Give `tool.after` conditional instructions `priority: \"normal\"` and `until: \"turn-end\"`: the first match brings the full form, and a later one the nudge form, at most once per message (never `until: \"step-end\"` on broad edit triggers).",
     ...(code ? CHECK_RULES_FOR_CODE : CHECK_RULES_WITHOUT_CODE),
   ]

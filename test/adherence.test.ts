@@ -419,7 +419,7 @@ test("CLI adherence supports --json, --rizz, --history, missing default history,
     assert.equal(parsed.sessionsScanned, 1)
     assert.equal(parsed.totals.followed, 1)
     assert.equal(parsed.rizzes.filter((r) => r.source === "playbook").length, 2)
-    assert.equal(parsed.rizzes.filter((r) => r.source === "builtin").length, 9)
+    assert.equal(parsed.rizzes.filter((r) => r.source === "builtin").length, 8)
 
     const filtered = await runCliInProcess(["adherence", "--history", historyDir, "--config", configDir, "--rizz", "reminder:run-tests", "--json"], { env })
     assert.equal(filtered.status, 0, filtered.stderr)
@@ -594,7 +594,7 @@ test("classifies built-in engine prompts as source builtin and evaluates request
       assert.equal(byId.get(id)?.unmeasurable, 1)
     }
 
-    for (const id of ["response-opening", "chain-propagation-instruction", "stale-mcp-server", "offline-mode"]) {
+    for (const id of ["chain-propagation-instruction", "stale-mcp-server", "offline-mode"]) {
       assert.equal(byId.get(id)?.source, "builtin")
       assert.equal(byId.get(id)?.measurable, false)
       assert.equal(byId.get(id)?.deliveries, 0)

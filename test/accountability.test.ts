@@ -6,7 +6,6 @@ import { join } from "node:path"
 import {
   RizzstructionsEngine,
   createAccountabilityInstructions,
-  createResponseOpeningInstruction,
   type ContractOpeningSnapshot,
   type DeliverySink,
   type ServiceDelivery,
@@ -20,7 +19,6 @@ import { fillMessage } from "../src/tools/fill-message.js"
 test("Accountability Loop: multi-request card and post-edit mirror (once per new file)", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
     ...createAccountabilityInstructions(),
   ])
 
@@ -69,7 +67,7 @@ test("Accountability Loop: multi-request card and post-edit mirror (once per new
   }
   assert.deepEqual(pushed, [])
 
-  // 4. Validated phase -> the card stops, response-opening fires WITH modified files mirror
+  // 4. Validated phase -> the card stops
   engine.setState("s1", "contract", {
     ...workingSnap,
     phase: "validated",
@@ -79,15 +77,14 @@ test("Accountability Loop: multi-request card and post-edit mirror (once per new
   })
   pushed.length = 0
   engine.noteUserPrompt("s1")
+  await engine.evaluate("s1", "tool.after", { tool: "Bash" }, sink)
   await engine.evaluate("s1", "prompt", {}, sink)
-  assert.equal(pushed.length, 1)
-  assert.match(pushed[0], /Files modified in this session.*src\/dns\.ts/)
+  assert.deepEqual(pushed, [])
 })
 
 test("observeOnly tool.after (canSay: false) queues the post-edit mirror until the next prompt", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
     ...createAccountabilityInstructions(),
   ])
 
@@ -124,7 +121,6 @@ test("observeOnly tool.after (canSay: false) queues the post-edit mirror until t
 test("post-edit-mirror bounds a long list of files so that a message always holds it", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
     ...createAccountabilityInstructions(),
   ])
 
@@ -201,7 +197,6 @@ test("the card of a session with many long requests names every one of them in o
 test("The card speaks again after a compaction: the requests in flight survive the summary", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
     ...createAccountabilityInstructions(),
   ])
 
@@ -232,10 +227,9 @@ test("The card speaks again after a compaction: the requests in flight survive t
   assert.match(pushed[0], /Diagnose WSL DNS stalls → expected: root cause reported/)
 })
 
-test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/selfDisclosure while response-opening stays meaning-only", async () => {
+test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/selfDisclosure", async () => {
   const engine = new RizzstructionsEngine()
   engine.replaceOwnerRules("request-contract", [
-    createResponseOpeningInstruction(),
     ...createAccountabilityInstructions(),
   ])
 
@@ -270,36 +264,6 @@ test("accountability-card surfaces higherGoal, ambiguity, and non-neutral mood/s
   assert.match(pushed[0]!, /ambiguity \(unimportant\): keep retries or drop them/)
   assert.match(pushed[0]!, /User mood: gate: frustrated/)
   assert.match(pushed[0]!, /User context: Simon wants the gate dependable before shipping\./)
-
-  // Response opening stays clean and meaning-only when validated.
-  pushed.length = 0
-  engine.setState("s2", "contract", {
-    phase: "validated",
-    isChatOnly: false,
-    message: {
-      selfDisclosure: "Simon wants the gate dependable before shipping.",
-      mood: [{ target: "gate", sentiment: "frustrated" }],
-    },
-    requests: [
-      {
-        meaning: "Fix flaky pre-commit gate",
-        outcome: "completed",
-        thread: [],
-        higherGoal: "restore confidence in commit checks",
-        ambiguity: { text: "keep retries or drop them", verdict: "unimportant" },
-      },
-    ],
-    activeRequests: [],
-    paths: [],
-    settled: [],
-  } satisfies ContractOpeningSnapshot)
-  engine.noteUserPrompt("s2")
-  await engine.evaluate("s2", "prompt", {}, sink)
-  assert.equal(pushed.length, 1)
-  assert.match(pushed[0]!, /\*\*Requests in this message\*\*/)
-  assert.doesNotMatch(pushed[0]!, /User mood:/)
-  assert.doesNotMatch(pushed[0]!, /User context:/)
-  assert.doesNotMatch(pushed[0]!, /restore confidence in commit checks/)
 })
 
 /** A session with two active requests, and what the instructions say in it. */

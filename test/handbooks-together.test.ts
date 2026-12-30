@@ -22,7 +22,7 @@ import type { TargetRegistry } from "../src/targets/types.js"
  * The registry of the test: the project handbooks of the machine, with their hints.
  *
  * `simon-ide` names the repository, `harness` and `cmon-logging` name a project inside it,
- * `board` names a repository and a host, `marvin` names a project and a host, and `portal`
+ * `board` names a repository and a host, `maple` names a project and a host, and `portal`
  * names a repository and a project.
  */
 const REGISTRY: TargetRegistry = {
@@ -49,11 +49,11 @@ const REGISTRY: TargetRegistry = {
         hosts: ["192.0.2.10", "homelab-host", "git.example.invalid"],
       },
     },
-    marvin: {
+    maple: {
       description: "The personal assistant.",
       match: {
-        paths: ["configs/personal-hermes-stack", "05_documentation/docs/marvin"],
-        hosts: ["homelab-host", "personal-hermes-stack"],
+        paths: ["configs/personal-assistant-stack", "05_documentation/docs/maple"],
+        hosts: ["homelab-host", "personal-assistant-stack"],
       },
     },
     portal: {
@@ -156,11 +156,11 @@ test("the switch to the other project withdraws its handbook and keeps the one o
 test("the handbook of the repository and the handbook of the project on the machine join the session", async () => {
   const joined = await handbooksOf({
     text: "check the stack of the machine",
-    paths: ["homelab-host-docker/docker-compose.yml", "configs/personal-hermes-stack/SOUL.md"],
+    paths: ["homelab-host-docker/docker-compose.yml", "configs/personal-assistant-stack/SOUL.md"],
     repo: "homelab-host-docker",
   })
 
-  assert.deepEqual(joined.handbooks, ["board", "marvin"])
+  assert.deepEqual(joined.handbooks, ["board", "maple"])
 })
 
 test("the handbook of the project of a medical device keeps the handbook of the repository out", async () => {

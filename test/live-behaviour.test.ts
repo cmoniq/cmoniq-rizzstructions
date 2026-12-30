@@ -22,36 +22,36 @@ const COMPETING_REGISTRY: TargetRegistry = {
   },
   skills: {
     "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
-    "marvin-craft": { brief: "Marvin craft brief.", nudge: "Marvin craft." },
+    "maple-craft": { brief: "Maple craft brief.", nudge: "Maple craft." },
     "board-craft": { brief: "Board craft brief.", nudge: "Board craft." },
   },
   targets: {
-    marvin: {
-      description: "Marvin personal assistant.",
-      rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-      skills: ["marvin-craft"],
+    maple: {
+      description: "Maple personal assistant.",
+      rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+      skills: ["maple-craft"],
       match: {
-        paths: ["configs/personal-hermes-stack", "05_documentation/docs/marvin"],
-        keywords: ["marvin", "hermes"],
+        paths: ["configs/personal-assistant-stack", "05_documentation/docs/maple"],
+        keywords: ["maple", "assistant-daemon"],
       },
     },
     board: {
-      description: "The odroid board.",
+      description: "The homelab board.",
       rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
       skills: ["board-craft"],
       match: {
         paths: ["homelab-host-docker/"],
         hosts: ["192.0.2.10"],
-        keywords: ["odroid", "forgejo"],
+        keywords: ["homelab-host", "forgejo"],
       },
     },
   },
 }
 
 const COMPETING_FILES: Record<string, string> = {
-  "targets/marvin/AGENTS.md": "# Marvin rules v1",
+  "targets/maple/AGENTS.md": "# Maple rules v1",
   "targets/board/AGENTS.md": "# Board rules v1",
-  "targets/marvin/skills/marvin-craft/SKILL.md": "---\nname: marvin-craft\ndescription: Marvin craft\n---\nBody",
+  "targets/maple/skills/maple-craft/SKILL.md": "---\nname: maple-craft\ndescription: Maple craft\n---\nBody",
   "targets/board/skills/board-craft/SKILL.md": "---\nname: board-craft\ndescription: Board craft\n---\nBody",
 }
 
@@ -170,11 +170,11 @@ async function say(h: Harness, sessionID: string, text: string): Promise<string[
 test("Fault 3: alternating reads never flap; first foreign write or foreign prompt switches immediately", async () => {
   const h = await startTargetsHarness()
   try {
-    // Session starts on marvin (auto-assigned from prompt).
-    await say(h, "s1", "inspect configs/personal-hermes-stack/config.yaml")
-    assert.equal(h.status.get("s1").target.id, "marvin")
+    // Session starts on maple (auto-assigned from prompt).
+    await say(h, "s1", "inspect configs/personal-assistant-stack/config.yaml")
+    assert.equal(h.status.get("s1").target.id, "maple")
 
-    // Alternating reads across marvin and board 10 times: zero switches, zero flapping.
+    // Alternating reads across maple and board 10 times: zero switches, zero flapping.
     for (let i = 0; i < 5; i++) {
       for (const hook of h.hooks["tool:execute.before"] ?? []) {
         await hook({
@@ -184,17 +184,17 @@ test("Fault 3: alternating reads never flap; first foreign write or foreign prom
         })
       }
       await say(h, "s1", "keep going")
-      assert.equal(h.status.get("s1").target.id, "marvin")
+      assert.equal(h.status.get("s1").target.id, "maple")
 
       for (const hook of h.hooks["tool:execute.before"] ?? []) {
         await hook({
           sessionID: "s1",
           tool: "read",
-          input: { filePath: "configs/personal-hermes-stack/SOUL.md" },
+          input: { filePath: "configs/personal-assistant-stack/SOUL.md" },
         })
       }
       await say(h, "s1", "keep going")
-      assert.equal(h.status.get("s1").target.id, "marvin")
+      assert.equal(h.status.get("s1").target.id, "maple")
     }
     assert.equal(h.injections.filter((i) => i.id === "switched").length, 0)
 
@@ -206,11 +206,11 @@ test("Fault 3: alternating reads never flap; first foreign write or foreign prom
     assert.equal(h.status.get("s1").target.id, "board")
     // The rules of the new handbook travel with the transcript, and the old handbook is withdrawn.
     assert.match(turn.join(" "), /# Board rules v1/)
-    assert.doesNotMatch(turn.join(" "), /# Marvin rules v1/)
+    assert.doesNotMatch(turn.join(" "), /# Maple rules v1/)
 
-    // A new user prompt clearly naming marvin switches immediately.
-    await say(h, "s1", "now check marvin hermes logs")
-    assert.equal(h.status.get("s1").target.id, "marvin")
+    // A new user prompt clearly naming maple switches immediately.
+    await say(h, "s1", "now check maple assistant-daemon logs")
+    assert.equal(h.status.get("s1").target.id, "maple")
   } finally {
     h.cleanup()
     await h.service.close()
@@ -222,12 +222,12 @@ test("Fault 1: the skills of the assigned project handbook are pushed into the c
   const h = await startTargetsHarness()
   try {
     // Assigned via deterministic path signal.
-    const context = await say(h, "s1", "update configs/personal-hermes-stack/config.yaml")
+    const context = await say(h, "s1", "update configs/personal-assistant-stack/config.yaml")
 
     const target = h.status.get("s1").target
-    assert.equal(target.id, "marvin")
+    assert.equal(target.id, "maple")
     // The full form of the skill of the project handbook travels with the transcript.
-    assert.match(context.join(" "), /marvin-craft/)
+    assert.match(context.join(" "), /maple-craft/)
   } finally {
     h.cleanup()
     await h.service.close()
@@ -273,16 +273,16 @@ test("Fault 2a: a rewritten general reminder speaks with its new wording, and re
 
   // Restored project-handbooks session after reload refreshes the rules of the handbook from disk.
   const persisted = new Map<string, any>([
-    ["s2", { target: { id: "marvin", derived: true, loadedSkills: ["follow-simons-conventions", "marvin-craft"] } }],
+    ["s2", { target: { id: "maple", derived: true, loadedSkills: ["follow-simons-conventions", "maple-craft"] } }],
   ])
   const h = await startTargetsHarness(
     COMPETING_REGISTRY,
-    { ...COMPETING_FILES, "targets/marvin/AGENTS.md": "# Marvin rules v2" },
+    { ...COMPETING_FILES, "targets/maple/AGENTS.md": "# Maple rules v2" },
     persisted,
   )
   try {
     await say(h, "s2", "keep going")
-    assert.match(h.transcript.map((entry) => entry.text).join(" "), /# Marvin rules v2/)
+    assert.match(h.transcript.map((entry) => entry.text).join(" "), /# Maple rules v2/)
   } finally {
     h.cleanup()
     await h.service.close()
@@ -356,15 +356,15 @@ async function read(h: Harness, sessionID: string, filePath: string): Promise<vo
 test("TST-RIZ-003, TST-RIZ-015: a path that the agent only reads never makes a project handbook fit", async () => {
   const h = await startTargetsHarness()
   try {
-    // A session on marvin reads the files of the board through three turns: the look of the
+    // A session on maple reads the files of the board through three turns: the look of the
     // drift sees the reads, and the board does not take over.
-    await say(h, "s1", "inspect configs/personal-hermes-stack/config.yaml")
-    assert.equal(h.status.get("s1").target.id, "marvin")
+    await say(h, "s1", "inspect configs/personal-assistant-stack/config.yaml")
+    assert.equal(h.status.get("s1").target.id, "maple")
     for (let turn = 0; turn < 3; turn++) {
       await read(h, "s1", "homelab-host-docker/docker-compose.yml")
       await say(h, "s1", "keep going")
     }
-    assert.equal(h.status.get("s1").target.id, "marvin")
+    assert.equal(h.status.get("s1").target.id, "maple")
 
     // A session without a project handbook reads the files of the board: they do not make the
     // handbook of the board fit.

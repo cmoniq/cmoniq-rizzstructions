@@ -18,6 +18,11 @@ import { LEVELS, VALUE_FLAGS } from "./cli-commands.js"
 import { HELP_TEXT, VERSION } from "./cli-help.js"
 import { runInstructionCommand } from "./cli-hook.js"
 import { defaultConfigDir } from "./config-dir.js"
+import {
+  finalizeRizzstructionsCliTelemetry,
+  runRizzstructionsFeedbackCommand,
+  runRizzstructionsTelemetryCommand,
+} from "./lifecycle/telemetry.js"
 import { CLI_FAILED, CLI_REFUSED } from "./logging/events.js"
 import { closeLogger } from "./logging/logger.js"
 import { printResult, reportRefusal, reportRunStart } from "./logging/output.js"
@@ -331,7 +336,6 @@ export async function runCli(argv: string[]): Promise<number> {
   }
 
   if (cmd === "telemetry" || cmd === "feedback") {
-    const { runRizzstructionsFeedbackCommand, runRizzstructionsTelemetryCommand } = await import("./lifecycle/telemetry.js")
     return cmd === "telemetry"
       ? runRizzstructionsTelemetryCommand(rest)
       : runRizzstructionsFeedbackCommand(rest)
@@ -370,9 +374,8 @@ function isDirectEntrypoint(): boolean {
 if (isDirectEntrypoint()) {
   const argv = process.argv.slice(2)
   runCli(argv)
-    .then(async (code) => {
+    .then((code) => {
       if (argv[0] !== "hook") {
-        const { finalizeRizzstructionsCliTelemetry } = await import("./lifecycle/telemetry.js")
         finalizeRizzstructionsCliTelemetry(argv, code)
       }
       // The logger closes with the exit code of the run, so that the end line of the run

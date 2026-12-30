@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import {
   cmoniqToolsPath,
   readCmoniqToolsRegistry,
@@ -106,5 +108,62 @@ test("rizzstructions telemetry, feedback, doctor status, pulses, and purge honor
     assert.equal(resolveTelemetryConfig(readCmoniqToolsRegistry(cmoniqToolsPath(env))).installId, null)
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("rizzstructions serve exits 0 on SIGTERM even after its dist/build-* directory is pruned", async () => {
+  const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
+  const workDir = mkdtempSync(join(tmpdir(), "rizz-pruned-build-"))
+  const buildDir = join(workDir, "dist", "build-pruned000001")
+  const configDir = join(workDir, "config")
+  mkdirSync(buildDir, { recursive: true })
+  mkdirSync(configDir, { recursive: true })
+  cpSync(join(pkgRoot, "dist", "src"), join(buildDir, "src"), { recursive: true })
+  writeFileSync(join(workDir, "package.json"), JSON.stringify({ type: "module", version: "0.0.0-test" }), "utf8")
+  symlinkSync(resolve(pkgRoot, "../../node_modules"), join(workDir, "node_modules"))
+  writeFileSync(join(configDir, "targets.json"), JSON.stringify({ version: 1, targets: {}, domains: {}, skills: {} }), "utf8")
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: workDir,
+    XDG_CONFIG_HOME: join(workDir, ".config"),
+    XDG_STATE_HOME: join(workDir, ".local", "state"),
+    XDG_CACHE_HOME: join(workDir, ".cache"),
+    CMON_LOG_DIR: join(workDir, "logs"),
+  }
+  const child = spawn(process.execPath, [join(buildDir, "src", "cli.js"), "serve", "--port", "0", "--config", configDir], { env })
+  let stdout = ""
+  let stderr = ""
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString("utf8")
+  })
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8")
+  })
+
+  try {
+    for (let left = 400; left > 0; left -= 1) {
+      if (stdout.includes("rizzstructions service running at http://")) break
+      if (child.exitCode !== null) break
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    assert.ok(stdout.includes("rizzstructions service running at http://"), `serve did not start:\nstdout=${stdout}\nstderr=${stderr}`)
+
+    // Simulate publish_build.mjs pruning this build directory while serve is still running.
+    rmSync(buildDir, { recursive: true, force: true })
+
+    const exited = new Promise<number | null>((resolveExit) => {
+      child.once("exit", (code) => resolveExit(code))
+    })
+    child.kill("SIGTERM")
+    const code = await Promise.race([
+      exited,
+      new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error("serve did not exit on SIGTERM")), 5000)),
+    ])
+    assert.equal(code, 0, `expected clean exit 0 after build pruning, got ${code}\nstderr=${stderr}`)
+    assert.equal(stderr.includes("Cannot find module"), false, `unexpected missing-module error:\n${stderr}`)
+  } finally {
+    if (child.exitCode === null) child.kill("SIGKILL")
+    rmSync(workDir, { recursive: true, force: true })
   }
 })

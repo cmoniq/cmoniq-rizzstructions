@@ -15,9 +15,14 @@ import { toOneLine } from "./to-one-line.js"
 /** How much of a quote a summary shows; the project handbook holds the whole text. */
 const SHOWN_LENGTH = 100
 
-function shorten(text: string): string {
+export function shorten(text: string): string {
   const line = toOneLine(text)
   return line.length > SHOWN_LENGTH ? `${line.slice(0, SHOWN_LENGTH)}…` : line
+}
+
+/** How an agent writes an answer into the project handbook. */
+export function explainWriting(id: string, playbook: string): string {
+  return `give the whole document to rizzstructions targets set ${id} --stdin, which replaces the handbook; the present one is under "${id}" in ${playbook}`
 }
 
 /** Every section without a quote or a reason, and every quote that does not occur in its file. */
@@ -26,9 +31,10 @@ export function findOpenRuleSteps(
   playbook: string,
   handbooks: MatchingHandbooks,
   ruleFiles: readonly RuleFile[],
+  /** Only git can tell which lines an agent wrote, so a text is no place for a rule without it (`SRQ-RIZ-100`). */
+  isGitRepo: boolean,
 ): Omit<OpenStep, "next">[] {
-  const writeAgain = (id: string) =>
-    `give the whole document to rizzstructions targets set ${id} --stdin, which replaces the handbook; the present one is under "${id}" in ${playbook}`
+  const text = isGitRepo ? { place: ' or with "text" for a rule about a text that must not be written', places: "a path, a command or a text" } : { place: "", places: "a path or a command" }
   // The last one belongs to the innermost project, which is the one that is checked.
   const handbook = handbooks.found.at(-1)!
   const withoutAnswer = ruleFiles
@@ -42,8 +48,9 @@ export function findOpenRuleSteps(
         summary: `${section === undefined ? `The rule file "${name}"` : `The section "${section}" of "${name}"`} has neither a quote nor a reason.`,
         cause:
           `the project handbook "${handbook.id}" holds no answer for this text; read the text and add to "ruleFiles" { "file": …, "quote": "<the rule, word for word>", "path": "<file or folder>" } ` +
-          `for each rule that an agent can break at one path, the same with "command" for a rule at a command, or { "file": …, "section": "<the heading>", "reason": "<why none of its rules belongs to a path or a command>" }, ` +
-          `without "section" for a file without a heading; ${writeAgain(handbook.id)}`,
+          `for each rule that an agent can break at one path, the same with "command" for a rule at a command${text.place}, ` +
+          `or { "file": …, "section": "<the heading>", "reason": "<why none of its rules belongs to ${text.places}>" }, ` +
+          `without "section" for a file without a heading; ${explainWriting(handbook.id, playbook)}`,
       }))
     })
   const notInFile = listTakenRules(handbooks).flatMap((rule) => {
@@ -54,8 +61,8 @@ export function findOpenRuleSteps(
       step: "quote" as const,
       summary: `The quote "${shorten(rule.quote)}" does not occur in "${rule.file}".`,
       cause: exists
-        ? `the conditional instruction "${rule.id}" quotes the rule in other words than the file; copy the rule word for word from ${path}, or leave it out when the file no longer holds it; ${writeAgain(rule.handbook.id)}`
-        : `${rule.handbook.dir} has no file "${rule.file}", and the conditional instruction "${rule.id}" quotes a rule from it; name the file that holds the rule now, or leave the rule out; ${writeAgain(rule.handbook.id)}`,
+        ? `the conditional instruction "${rule.id}" quotes the rule in other words than the file; copy the rule word for word from ${path}, or leave it out when the file no longer holds it; ${explainWriting(rule.handbook.id, playbook)}`
+        : `${rule.handbook.dir} has no file "${rule.file}", and the conditional instruction "${rule.id}" quotes a rule from it; name the file that holds the rule now, or leave the rule out; ${explainWriting(rule.handbook.id, playbook)}`,
     }]
   })
   return [...withoutAnswer, ...notInFile]

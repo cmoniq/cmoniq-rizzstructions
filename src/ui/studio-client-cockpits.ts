@@ -18,7 +18,7 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
   if (!menuBtn || !countEl || !popoverEl || !listEl || !dialogEl || !searchEl || !paletteListEl || !paletteEmptyEl) return;
 
   let available = [];
-  let filtered = [];
+  let entries = [];
   let selectedIdx = 0;
   let previousFocus = null;
 
@@ -55,7 +55,6 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
     "rizzstructions",
     "benchhound",
     "converseal",
-    "pigeonhold",
     "tracehound",
     "rattorney",
     "reqcoon",
@@ -68,7 +67,6 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
     if (rawTool === "tracehound-ui" || rawTool === "tracehound-pro" || key.includes("tracehound pro")) {
       return "tracehound-pro";
     }
-    if (rawTool === "board-outbox") return "pigeonhold";
     for (const slug of SIBLING_BRAND_SLUGS) {
       if (rawTool === slug || key.includes(slug)) return slug;
     }
@@ -174,27 +172,65 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
 
   function renderPalette() {
     const q = searchEl.value.trim().toLowerCase();
-    filtered = q
+    const matchedCockpits = q
       ? available.filter((item) =>
           String(item.label || "").toLowerCase().includes(q) ||
           String(item.tool || "").toLowerCase().includes(q) ||
           String(item.url || "").toLowerCase().includes(q),
         )
       : available.slice();
-    if (selectedIdx >= filtered.length) selectedIdx = Math.max(0, filtered.length - 1);
+    const matchedActions = (typeof collectStudioPaletteActions === "function" ? collectStudioPaletteActions() : []).filter((act) =>
+      !q || act.label.toLowerCase().includes(q) || act.detail.toLowerCase().includes(q) || act.keywords.includes(q),
+    );
+    entries = [...matchedCockpits.map((item) => ({ kind: "cockpit", item })), ...matchedActions];
+    if (selectedIdx >= entries.length) selectedIdx = Math.max(0, entries.length - 1);
     paletteListEl.replaceChildren();
-    paletteEmptyEl.hidden = filtered.length > 0;
-    if (filtered.length === 0) {
-      paletteEmptyEl.textContent =
-        available.length === 0
-          ? "No other live Cmoniq UIs detected right now."
-          : 'No live cockpit matches "' + searchEl.value.trim() + '".';
+    paletteEmptyEl.hidden = entries.length > 0;
+    if (entries.length === 0) {
+      paletteEmptyEl.textContent = q
+        ? 'No cockpit or action matches "' + searchEl.value.trim() + '".'
+        : "No cockpits or actions available.";
       return;
     }
-    filtered.forEach((item, idx) => {
-      const row = makeRow(item, idx === selectedIdx);
-      if (row) paletteListEl.appendChild(row);
-    });
+    let idx = 0;
+    if (matchedCockpits.length > 0) {
+      const group = document.createElement("div");
+      group.className = "cockpits-group";
+      const lbl = document.createElement("p");
+      lbl.className = "lc-group-label";
+      lbl.textContent = "Live cockpits";
+      const nav = document.createElement("nav");
+      nav.className = "lc-row-list";
+      nav.setAttribute("aria-label", "Live cockpits");
+      for (const item of matchedCockpits) {
+        const row = makeRow(item, idx === selectedIdx);
+        if (row) nav.appendChild(row);
+        idx += 1;
+      }
+      group.appendChild(lbl);
+      group.appendChild(nav);
+      paletteListEl.appendChild(group);
+    }
+    if (matchedActions.length > 0) {
+      const group = document.createElement("div");
+      group.className = "cockpits-group";
+      const lbl = document.createElement("p");
+      lbl.className = "lc-group-label";
+      lbl.textContent = "Quick actions";
+      const list = document.createElement("div");
+      list.className = "lc-row-list";
+      for (const act of matchedActions) {
+        list.appendChild(buildStudioPaletteActionRow(act, idx === selectedIdx, (chosen) => {
+          closePalette();
+          chosen.run();
+        }));
+        idx += 1;
+      }
+      group.appendChild(lbl);
+      group.appendChild(list);
+      paletteListEl.appendChild(group);
+    }
+    paletteListEl.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }
 
   async function refreshCockpits(force) {
@@ -247,23 +283,27 @@ export const STUDIO_CLIENT_COCKPITS = `(function initStudioCockpits() {
   searchEl.addEventListener("keydown", (evt) => {
     if (evt.key === "ArrowDown") {
       evt.preventDefault();
-      if (filtered.length > 0) {
-        selectedIdx = (selectedIdx + 1) % filtered.length;
+      if (entries.length > 0) {
+        selectedIdx = (selectedIdx + 1) % entries.length;
         renderPalette();
       }
     } else if (evt.key === "ArrowUp") {
       evt.preventDefault();
-      if (filtered.length > 0) {
-        selectedIdx = (selectedIdx - 1 + filtered.length) % filtered.length;
+      if (entries.length > 0) {
+        selectedIdx = (selectedIdx - 1 + entries.length) % entries.length;
         renderPalette();
       }
     } else if (evt.key === "Enter") {
-      const chosen = filtered[selectedIdx];
-      const href = chosen ? safeHttpHref(chosen.url) : null;
-      if (href) {
-        evt.preventDefault();
-        window.location.assign(href);
+      const chosen = entries[selectedIdx];
+      if (!chosen) return;
+      evt.preventDefault();
+      if (chosen.kind === "action") {
+        closePalette();
+        chosen.run();
+        return;
       }
+      const href = safeHttpHref(chosen.item.url);
+      if (href) window.location.assign(href);
     }
   });
 

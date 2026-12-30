@@ -15,6 +15,8 @@ import { SKILLS_VIEW } from "./skills-view.js"
 import { SESSIONS_PANEL_VIEW } from "./sessions-panel.js"
 import { STUDIO_TABS_HTML, STUDIO_TABS_VIEW } from "./studio-tabs.js"
 import { STUDIO_CLIENT_COCKPITS } from "./studio-client-cockpits.js"
+import { STUDIO_CLIENT_INFO } from "./studio-client-info.js"
+import { STUDIO_CLIENT_PALETTE_ACTIONS } from "./studio-client-palette-actions.js"
 import { STUDIO_CLIENT_DOMAINS } from "./studio-client-domains.js"
 import { STUDIO_CLIENT_EVENTS } from "./studio-client-events.js"
 import { STUDIO_CLIENT_SCOPE_CARD, STUDIO_CLIENT_SCOPE_VALUES } from "./studio-client-scopes.js"
@@ -85,7 +87,7 @@ ${STUDIO_STYLES}
       <div id="cockpitsPopover" class="lc-popover lc-brand-switcher-popover" hidden>
         <div class="lc-brand-switcher-head">
           <span class="lc-group-label mix-heading">Live cockpits</span>
-          <button id="cockpitsPaletteBtn" class="lc-text-button" type="button" title="Open quick-jump palette (Ctrl+K)"><kbd class="lc-kbd">Ctrl+K</kbd></button>
+          <button id="cockpitsPaletteBtn" class="lc-text-button" type="button" title="Open command palette (Ctrl+K)"><kbd class="lc-kbd">Ctrl+K</kbd></button>
         </div>
         <nav id="cockpitLinks" class="lc-row-list lc-brand-switcher-list" aria-label="Live Cmoniq cockpits"></nav>
       </div>
@@ -106,6 +108,7 @@ ${STUDIO_STYLES}
         <path d="M12.5 9.8A5.3 5.3 0 0 1 6.2 3.5a5.5 5.5 0 1 0 6.3 6.3Z"></path>
       </svg>
     </button>
+    <button id="infoOpenBtn" class="lc-info-trigger lc-pane-hide" type="button" aria-label="Explain rizzstructions studio" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModalLayer" title="How to read rizzstructions studio">i</button>
   </div>
 </header>
 ${viewOnly ? '<div class="lc-explain-box open view-only-note"><p>View-only: this studio shows the rules and changes nothing.</p></div>' : ""}
@@ -119,19 +122,32 @@ ${STUDIO_TABS_HTML}
     <div class="lc-disclosure-body"><code class="lc-mono config-path-value">${safePath}</code></div>
   </details>
 </footer>
+<div id="infoModalLayer" class="lc-modal-layer" hidden>
+  <div id="infoModalScrim" class="lc-modal-scrim"></div>
+  <section id="infoDialog" class="lc-info-dialog" role="dialog" aria-modal="true" aria-labelledby="infoBreadcrumbs" tabindex="-1">
+    <header class="lc-info-dialog-head">
+      <div class="lc-info-head-left">
+        <button id="infoBackBtn" class="lc-button lc-button-small lc-info-back" type="button" hidden>Back</button>
+        <nav id="infoBreadcrumbs" class="lc-info-breadcrumbs" aria-label="Guide location"></nav>
+      </div>
+      <button id="infoCloseBtn" class="lc-button lc-button-small" type="button">Close</button>
+    </header>
+    <div id="infoDialogBody" class="lc-info-dialog-body"></div>
+  </section>
+</div>
 <dialog id="cockpitsPalette" class="lc-dialog cockpits-dialog" aria-labelledby="cockpitsPaletteTitle">
-  <header class="lc-panel-head cockpits-dialog-head">
-    <h2 id="cockpitsPaletteTitle">Jump to cockpit</h2>
+  <header class="lc-info-dialog-head cockpits-dialog-head">
+    <h2 class="lc-info-dialog-title" id="cockpitsPaletteTitle">Command palette</h2>
     <button id="cockpitsPaletteClose" class="lc-button lc-button-small" type="button">Close</button>
   </header>
   <div class="lc-dialog-body cockpits-dialog-body">
-    <label class="sr-only" for="cockpitsPaletteSearch">Filter live cockpits</label>
-    <input id="cockpitsPaletteSearch" class="lc-input" type="text" placeholder="Filter live cockpits…" autocomplete="off" />
-    <nav id="cockpitsPaletteList" class="lc-row-list cockpits-list" aria-label="Filtered live cockpits"></nav>
+    <label class="sr-only" for="cockpitsPaletteSearch">Filter cockpits and quick actions</label>
+    <input id="cockpitsPaletteSearch" class="lc-input" type="search" placeholder="Jump to cockpit or run action…" autocomplete="off" />
+    <div id="cockpitsPaletteList" class="cockpits-list" aria-label="Cockpits and quick actions"></div>
     <p id="cockpitsPaletteEmpty" class="lc-small-print muted" hidden></p>
   </div>
   <div class="lc-dialog-foot cockpits-dialog-foot">
-    <span class="lc-small-print muted"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> open in tab · <kbd class="lc-kbd">Esc</kbd> close</span>
+    <span class="lc-small-print muted"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> run · <kbd class="lc-kbd">Esc</kbd> close</span>
   </div>
 </dialog>
 
@@ -151,7 +167,9 @@ ${STUDIO_CLIENT_DOMAINS}
 ${STUDIO_CLIENT_TARGETS}
 ${STUDIO_CLIENT_EVENTS}
 ${STUDIO_CLIENT_SHELL}
+${STUDIO_CLIENT_PALETTE_ACTIONS}
 ${STUDIO_CLIENT_COCKPITS}
+${STUDIO_CLIENT_INFO}
 </script>
 <script>
 ${SKILLS_VIEW}

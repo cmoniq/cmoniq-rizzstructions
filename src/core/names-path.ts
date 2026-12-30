@@ -32,7 +32,7 @@ const NAME_ENDS = `(?!${NAME_SIGN})`
  * `src/render_` the beginning. A folder also counts without its last slash, as in `cd src/api`; a
  * single name such as `docs` needs a slash on one side, because it can be an ordinary word.
  */
-function toPattern(written: string): RegExp {
+export function toPattern(written: string): RegExp {
   const path = withSlashes(written)
   const start = /^[\p{L}\p{N}]/u.test(path) ? NAME_STARTS : ""
   // A point may follow: `.env` also means `.env.local`, and a path can end a sentence.

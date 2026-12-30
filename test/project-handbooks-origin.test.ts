@@ -20,7 +20,7 @@ const REGISTRY = {
   general: { description: "Global rules." },
   targets: {
     board: {
-      description: "Odroid board `homelab-host` (192.0.2.10).",
+      description: "Homelab board `homelab-host` (192.0.2.10).",
       rules: "targets/board/AGENTS.md",
       match: { hosts: ["192.0.2.10"] },
     },

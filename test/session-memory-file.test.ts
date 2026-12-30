@@ -1,10 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { RizzstructionsEngine } from "../src/index.js"
 import { SessionMemory } from "../src/service/session-memory.js"
+import { pruneStaleSessionStates, writeSessionState } from "../src/tools/session-state.js"
+import { publishStatus, statusDir } from "../src/tools/harness-status.js"
 
 /** The file that remembers a session over a restart of the service (SRQ-RIZ-012). */
 
@@ -126,3 +128,47 @@ test("without a directory the memory writes nothing and holds nothing", () => {
   memory.keep(engine, KEY)
   assert.equal(memory.holds(KEY), false)
 })
+
+test("per-IDE session-state and harness-status writers prune idle files older than 7 days", () =>
+  inFolder((folder) => {
+    const env = { XDG_STATE_HOME: folder } as NodeJS.ProcessEnv
+    const oldSec = (Date.now() - 10 * DAY) / 1000
+
+    // Per-IDE session state
+    const ideDir = join(folder, "rizzstructions", "antigravity")
+    mkdirSync(ideDir, { recursive: true })
+    const staleState = join(ideDir, "ses-stale.json")
+    writeFileSync(staleState, "{}", "utf8")
+    utimesSync(staleState, oldSec, oldSec)
+    writeSessionState(
+      "antigravity",
+      "ses-fresh",
+      {
+        turnKey: "t1",
+        prompt: "hi",
+        cwd: folder,
+        injected: [],
+        counts: {},
+        told: [],
+        waiting: [],
+        arriving: [],
+        missedCompaction: false,
+        hasNonProgramPrompt: true,
+        ignoredPromptIds: [],
+      },
+      env,
+    )
+    assert.equal(existsSync(staleState), false, "stale IDE session state is pruned")
+    assert.equal(existsSync(join(ideDir, "ses-fresh.json")), true, "fresh IDE session state is preserved")
+    assert.equal(pruneStaleSessionStates(ideDir), 0, "subsequent sweep within interval is throttled")
+
+    // OpenCode harness status
+    const hDir = statusDir(env)
+    mkdirSync(hDir, { recursive: true })
+    const staleStatus = join(hDir, "ses-old-status.json")
+    writeFileSync(staleStatus, '{"prompts":[],"updated":0}', "utf8")
+    utimesSync(staleStatus, oldSec, oldSec)
+    publishStatus("ses-live-status", { prompts: [] }, env)
+    assert.equal(existsSync(staleStatus), false, "stale harness status file is pruned")
+    assert.equal(existsSync(join(hDir, "ses-live-status.json")), true, "fresh harness status file is preserved")
+  }))

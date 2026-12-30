@@ -195,6 +195,7 @@ export type MissingReason =
   | "text-refused"
   | "hint-refused"
   | "too-long"
+  | "git-unavailable"
 
 /** One instruction that did not reach the agent, and why. */
 export interface ServiceMissing {
@@ -295,6 +296,8 @@ export interface HookFactOverrides {
   readonly model?: string
   readonly repo?: string
   readonly cwd?: string
+  /** The directory in which the call runs. An agent changes it between two prompts, while `cwd` stays the directory of the last prompt. */
+  readonly callDir?: string
   /** The arguments of the call that can be an address: words without a blank, from a call that runs no command and writes no file. */
   readonly addresses?: readonly string[]
 }

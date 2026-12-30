@@ -23,11 +23,12 @@ const EVERY_CONDITION = {
   promptMatches: "deploy",
   requestMatches: "\\bbugs?\\b",
   namesPath: ["src/"],
+  addsText: " as any",
   contractPhases: ["validated"],
 }
 
-/** The conditions of the trigger of a skill: the phase belongs to the request contract, and a skill waits for paths with `pathContains`. */
-const { contractPhases: _phase, namesPath: _named, ...EVERY_CONDITION_OF_A_SKILL } = EVERY_CONDITION
+/** The conditions of the trigger of a skill: the phase belongs to the request contract, a skill waits for paths with `pathContains`, and it has to arrive before a text is written. */
+const { contractPhases: _phase, namesPath: _named, addsText: _written, ...EVERY_CONDITION_OF_A_SKILL } = EVERY_CONDITION
 
 /** The window of a conditional instruction whose trigger holds these conditions. */
 const openedBy = (when: unknown, any?: unknown) => ({ trigger: { when, ...(any ? { any } : {}), followUpAction: "Read the first failure." } })
@@ -71,7 +72,7 @@ for (const [place, playbookWith] of Object.entries(PLACES)) {
 test("the trigger of a skill may name every condition on the work, and no other one", () => {
   const refusalOfTrigger = (trigger: unknown) => refusalOf({ skills: { "shop-workflow": { brief: "B.", nudge: "N.", triggers: [trigger] } } })
   assert.equal(refusalOfTrigger(EVERY_CONDITION_OF_A_SKILL), "")
-  for (const unknown of ["pathContain", "contractPhases", "focus"]) {
+  for (const unknown of ["pathContain", "contractPhases", "addsText", "focus"]) {
     const refusal = refusalOfTrigger({ ...EVERY_CONDITION_OF_A_SKILL, [unknown]: ["shop/"] })
     assert.ok(refusal.includes(`"${unknown}"`) && refusal.includes("shop-workflow"), refusal)
   }
@@ -82,6 +83,7 @@ test("a condition in a wrong shape is refused by its name", () => {
   assert.match(instruction({ tools: "bash" }), /The tools of the trigger of the conditional instruction "general:read-it" must be a list of words/)
   assert.match(instruction(EVERY_CONDITION, { commandMatches: "npm test" }), /The any of the trigger of the conditional instruction "general:read-it" must be an array/)
   assert.match(instruction({ commandMatches: ["npm test"] }), /The commandMatches of the trigger of the conditional instruction "general:read-it" must be a pattern/)
+  assert.match(instruction({ addsText: [" as any"] }), /The addsText of the trigger of the conditional instruction "general:read-it" must be a text/)
 })
 
 /** The values that match never or always, with the words of their refusal. */
@@ -91,7 +93,12 @@ const VALUES_WITHOUT_A_CHOICE: readonly (readonly [object, RegExp])[] = [
   [{ tools: [] }, /The tools of PLACE is \[\], and an empty list matches every moment\. Name at least one word, or take the condition out\./],
   [{ pathContains: [""] }, /The pathContains of PLACE is \[""\], and an empty word matches every moment\. Take the empty word out\./],
   [{ contractPhases: ["working", " "] }, /The contractPhases of PLACE is \["working"," "\], and an empty word matches every moment\./],
+  [{ addsText: " " }, /The addsText of PLACE is " ", and an empty text stands in every line\. Write the text, or take the condition out\./],
+  [{ addsText: "a\nb" }, /The addsText of PLACE is "a\\nb", and no line holds a line break, so it matches never\. Write a text of one line\./],
 ]
+
+/** The conditions that a trigger of a skill does not know. */
+const NOT_IN_A_SKILL = ["contractPhases", "addsText"]
 
 /** The pattern of a refusal with the words of the place put in. */
 const at = (pattern: RegExp, place: string) => new RegExp(pattern.source.replace("PLACE", place))
@@ -108,7 +115,7 @@ test("a value that matches never or always is refused in the when, in an any and
 
 test("a value that matches never or always is refused in the trigger of a skill", () => {
   for (const [conditions, refusal] of VALUES_WITHOUT_A_CHOICE) {
-    if ("contractPhases" in conditions) continue
+    if (NOT_IN_A_SKILL.some((name) => name in conditions)) continue
     const answer = refusalOf({ skills: { "shop-workflow": { brief: "B.", nudge: "N.", triggers: [{ commandMatches: "npm test" }, conditions] } } })
     assert.match(answer, at(refusal, "a trigger of .*shop-workflow.*"))
   }

@@ -42,7 +42,11 @@ export function toolBeforeOutcome(
   )
   if (refusal) return { refusal, facts: {}, moments: [] }
   return {
-    facts: { ...factsOfCall(before), ...(state.cwd ? { cwd: state.cwd } : {}) },
+    facts: {
+      ...factsOfCall(before),
+      ...(state.cwd ? { cwd: state.cwd } : {}),
+      ...(before.cwd ? { callDir: before.cwd } : {}),
+    },
     moments: ["pre-tool"],
   }
 }

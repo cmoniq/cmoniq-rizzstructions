@@ -69,9 +69,9 @@ describe("deferred-wakeup deterministic evaluator (SRQ-RIZ-084)", () => {
     assert.match(match.shown[0]!.reason, /due since 2027-01-02 \+ matched keyword "grouping"/)
   })
 
-  it("scopes date-only tasks to matching active session projects including simon-workbench (2A)", () => {
+  it("scopes date-only tasks to matching active session projects including my-workspace (2A)", () => {
     const ratTask = makeTask({ id: "task:1", shortId: "t-111111", project: "rattorney", wakeUp: { after: "2027-01-02" } })
-    const wbTask = makeTask({ id: "task:2", shortId: "t-222222", project: "simon-workbench", wakeUp: { after: "2027-01-02" } })
+    const wbTask = makeTask({ id: "task:2", shortId: "t-222222", project: "my-workspace", wakeUp: { after: "2027-01-02" } })
     const snapshot = makeSnapshot([ratTask, wbTask])
 
     // Unrelated project or no active project -> silent.
@@ -80,13 +80,13 @@ describe("deferred-wakeup deterministic evaluator (SRQ-RIZ-084)", () => {
 
     // Workbench + rattorney session matches both.
     const both = evaluateDeferredWakeups(
-      { snapshot, activeProjects: ["simon-workbench", "rattorney"] },
+      { snapshot, activeProjects: ["my-workspace", "rattorney"] },
       JAN_02_MS,
     )
     assert.deepEqual(both?.shown.map((m) => m.task.id), ["task:1", "task:2"])
 
-    // Workbench-only session matches only simon-workbench.
-    const wbOnly = evaluateDeferredWakeups({ snapshot, activeProjects: ["simon-workbench"] }, JAN_02_MS)
+    // Workbench-only session matches only my-workspace.
+    const wbOnly = evaluateDeferredWakeups({ snapshot, activeProjects: ["my-workspace"] }, JAN_02_MS)
     assert.deepEqual(wbOnly?.shown.map((m) => m.task.id), ["task:2"])
   })
 

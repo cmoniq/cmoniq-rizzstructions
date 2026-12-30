@@ -67,6 +67,28 @@ test("the printed guide lists the rules of the project once, and its handbook na
   })
 })
 
+test("the guide offers a written text and the commands of git as the places of a rule only in a git repository", async () => {
+  await withGuidedTool(async (machine, dir) => {
+    const readStep = async (places: string) => cutPart((await machine.run(["onboard", dir])).stdout, `### Step 3c — Choose the rules that belong to ${places}`, "### Step 3d")
+    const without = await readStep("a command or a path")
+    assert.ok(!without.some((line) => line.includes("`text`")), without.join("\n"))
+    assert.ok(without.some((line) => line.includes('"<why none of its rules belongs to a command or a path>"')))
+    const askedWithout = "- Once every section has its answer, `onboard --check` asks about each file and folder that the rule files name when no rule shows up there."
+    const answer = 'Read the sections that it names again. Then add the rule, or `{ "path": "<the file or folder>", "reason": "<why no rule belongs there>" }`'
+    assert.ok(without.includes(`${askedWithout} ${answer}.`), without.join("\n"))
+    assert.ok(!without.some((line) => line.includes("commits")), without.join("\n"))
+
+    machine.put({ "tool/.git/": "" })
+    const inRepository = await readStep("a command, a path or a text")
+    assert.ok(inRepository.includes("- A rule about what an agent writes gets the field `text`: characters that stand in every forbidden line and in no allowed one. A text that is forbidden only in one folder gets the folder as `path` instead."))
+    assert.ok(inRepository.some((line) => line.includes('"<why none of its rules belongs to a command, a path or a text>"')))
+    const askedInRepository = "- Once every section has its answer, `onboard --check` asks about each file and folder that the rule files name, and about commands such as `git push`, when no rule shows up there."
+    assert.ok(inRepository.includes(`${askedInRepository} ${answer}; for a command, write \`"command"\` in place of \`"path"\`.`), inRepository.join("\n"))
+    const askedForStep = "- A rule belongs to one step of the work, such as running a command or writing a text. `onboard --check` asks for that step when the rule would have shown up at many of the last commits."
+    assert.ok(inRepository.includes(`${askedForStep} Give the rule the \`command\`, the \`path\` or the \`text\` of the step, or keep its place and add \`"reason": "<why every change there needs the rule>"\`.`), inRepository.join("\n"))
+  })
+})
+
 test("the guide lets the agent choose the rules, with the entries that targets set takes", async () => {
   await withGuidedTool(async (machine, dir) => {
     machine.put({ "tool/api/AGENTS.md": "# API\n\nNever log a customer.\n", "notes/monday.md": "# Monday\n" })

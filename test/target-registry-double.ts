@@ -13,7 +13,7 @@ export const SAMPLE_REGISTRY: TargetRegistry = {
   targets: {
     board: {
       colour: "error",
-      description: "Odroid board `homelab-host` (192.0.2.10) and repo `homelab-host-docker`.",
+      description: "Homelab board `homelab-host` (192.0.2.10) and repo `homelab-host-docker`.",
       rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
       match: {
         repos: ["homelab-host-docker"],
@@ -25,7 +25,7 @@ export const SAMPLE_REGISTRY: TargetRegistry = {
           id: "ssh-one-at-a-time",
           label: "board ssh discipline",
           on: "prompt",
-          trigger: { when: { promptMatches: "ssh|192\\.168\\.8\\.201|odroid" }, followUpAction: "Run one SSH command at a time on homelab-host." },
+          trigger: { when: { promptMatches: "ssh|192\\.0\\.2\\.10|homelab-host" }, followUpAction: "Run one SSH command at a time on homelab-host." },
           forms: { full: "Run one SSH command at a time on homelab-host.", brief: "Run one SSH command at a time on homelab-host.", nudge: "Run one SSH command at a time on homelab-host." },
         },
       ],

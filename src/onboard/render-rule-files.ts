@@ -2,8 +2,12 @@ import type { InstructionExample } from "../targets/types.js"
 import type { ReasonForRuleFile, RuleFileList } from "./list-rule-files.js"
 import { toOneLine } from "./to-one-line.js"
 
-function namePlace({ command, path }: InstructionExample): string {
-  return [...(command !== undefined ? [`at the command \`${command}\``] : []), ...(path !== undefined ? [`at \`${path}\``] : [])].join(" and ")
+function namePlace({ command, path, text }: InstructionExample): string {
+  return [
+    ...(command !== undefined ? [`at the command \`${command}\``] : []),
+    ...(path !== undefined ? [`at \`${path}\``] : []),
+    ...(text !== undefined ? [`at the text \`${text}\``] : []),
+  ].join(" and ")
 }
 
 function nameSource({ section, folder }: ReasonForRuleFile): string {
@@ -16,7 +20,7 @@ export function renderRuleFiles({ ruleFiles, ruleFilesOfOtherHandbooks, ruleFile
   return [
     ...ruleFiles.flatMap(({ file, rules, reasons }) => [
       `- \`${file}\`${rules.length + reasons.length === 0 ? ": nothing in the project handbook yet" : ""}`,
-      ...rules.map((rule) => `  - ${namePlace(rule) || "without a place"}: "${toOneLine(rule.quote)}"`),
+      ...rules.map((rule) => `  - ${namePlace(rule) || "without a place"}: "${toOneLine(rule.quote)}"${rule.reason === undefined ? "" : ` Reason: ${toOneLine(rule.reason)}`}`),
       ...reasons.map((entry) => `  - no rule taken${nameSource(entry)}: ${toOneLine(entry.reason)}`),
     ]),
     ...Object.entries(ruleFilesOfOtherHandbooks ?? {}).map(

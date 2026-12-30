@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { RizzstructionsEngine } from "../core/engine.js"
+import { namedIds, type FocusState } from "../core/focus.js"
 import type { RuleSessionLedger } from "../core/ledger.js"
 import type { SessionRuntimeSnapshot } from "../core/session-store.js"
 import type { HeldSkills } from "../skills/held-skills.js"
@@ -16,6 +17,7 @@ interface KeptSession {
   /** What the context holds of the skills: the digest of the full form of each one. */
   readonly heldSkills: readonly (readonly [string, string])[]
   readonly joinedSkills: readonly string[]
+  readonly idleSkills?: readonly string[]
   readonly calledManuals: readonly string[]
   readonly recentPaths: readonly string[]
   readonly reported: readonly string[]
@@ -55,6 +57,8 @@ export class SessionMemory {
   readonly heldSkills = new Map<string, HeldSkills>()
   /** The skills of the general layer that joined a session by their trigger. */
   readonly joinedSkills = new Map<string, Set<string>>()
+  /** The joined skills that no trigger called for since the last compaction of their session. */
+  readonly idleSkills = new Map<string, Set<string>>()
   /** The usage manuals that the tool calls of every session selected. */
   readonly calledManuals = new Map<string, Set<string>>()
   /** The recommendation of quotapus that a session heard last — it hears each one once. */
@@ -84,6 +88,7 @@ export class SessionMemory {
     engine.importSessions([kept.runtime])
     this.heldSkills.set(key, new Map(kept.heldSkills))
     this.joinedSkills.set(key, new Set(kept.joinedSkills))
+    this.idleSkills.set(key, new Set(kept.idleSkills ?? []))
     this.calledManuals.set(key, new Set(kept.calledManuals))
     this.recentPaths.set(key, [...kept.recentPaths])
     this.reported.set(key, new Set(kept.reported))
@@ -111,6 +116,7 @@ export class SessionMemory {
       },
       heldSkills: [...(this.heldSkills.get(key) ?? [])],
       joinedSkills: [...(this.joinedSkills.get(key) ?? [])],
+      idleSkills: [...(this.idleSkills.get(key) ?? [])],
       calledManuals: [...(this.calledManuals.get(key) ?? [])],
       recentPaths: this.recentPaths.get(key) ?? [],
       reported: [...(this.reported.get(key) ?? [])],
@@ -130,9 +136,31 @@ export class SessionMemory {
     }
   }
 
+  /** The skills that a trigger brought into a session, and which of them are idle; a step changes both sets. */
+  waitingSkillsOf(key: string): { readonly joined: Set<string>; readonly idle: Set<string> } {
+    const joined = this.joinedSkills.get(key) ?? new Set<string>()
+    const idle = this.idleSkills.get(key) ?? new Set<string>()
+    this.joinedSkills.set(key, joined)
+    this.idleSkills.set(key, idle)
+    return { joined, idle }
+  }
+
+  /**
+   * Take the skills out of a session that the work has not needed since the last compaction, unless
+   * the focus names them (SRQ-RIZ-103). The compaction dropped their texts, so nothing is announced.
+   */
+  removeIdleSkills(key: string, focus: FocusState | undefined): void {
+    const { joined, idle } = this.waitingSkillsOf(key)
+    const named = focus ? namedIds(focus, "skill") : []
+    const removed = [...joined].filter((id) => idle.has(id) && !named.includes(id))
+    for (const id of removed) joined.delete(id)
+    this.heldSkills.set(key, new Map([...(this.heldSkills.get(key) ?? [])].filter(([id]) => !removed.includes(id))))
+    this.idleSkills.set(key, new Set(joined))
+  }
+
   /** A deleted session is not remembered any more. */
   forget(key: string): void {
-    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.calledManuals, this.advisedTargets, this.nudgedWakeUps, this.recordedFailures]
+    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.idleSkills, this.calledManuals, this.advisedTargets, this.nudgedWakeUps, this.recordedFailures]
     for (const note of notes) note.delete(key)
     if (this.dir !== undefined) removeFile(fileOf(this.dir, key))
   }

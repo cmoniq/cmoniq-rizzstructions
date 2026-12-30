@@ -33,7 +33,7 @@ const SCOPED_REGISTRY: TargetRegistry = {
   skills: {
     "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
     "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." },
-    "talk-to-marvin": { brief: "Talk to Marvin brief.", nudge: "Talk to Marvin." },
+    "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
     "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." },
     "legacy-skill": { brief: "Legacy skill brief.", nudge: "Legacy skill." },
   },
@@ -45,7 +45,7 @@ const SCOPED_REGISTRY: TargetRegistry = {
         develop: {
           rules: "targets/noble/AGENTS.md", rulesBrief: "Brief rules (targets/noble/AGENTS.md)", rulesNudge: "Nudge rules (targets/noble/AGENTS.md)",
           skills: ["noble-dev"],
-          match: { paths: ["noble-rot/"] },
+          match: { paths: ["garden-app/"] },
           conditionalInstructions: [
             {
               id: "develop-instruction",
@@ -57,24 +57,24 @@ const SCOPED_REGISTRY: TargetRegistry = {
         },
       },
     },
-    marvin: {
+    maple: {
       description: "The personal assistant.",
-      rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
+      rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
       scopes: {
         develop: {
-          rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
-          match: { paths: ["personal-hermes-stack/"] },
+          rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
+          match: { paths: ["personal-assistant-stack/"] },
         },
         use: {
-          rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)",
-          skills: ["talk-to-marvin"],
-          match: { keywords: ["ping marvin"] },
+          rules: "targets/maple/USE.md", rulesBrief: "Brief rules (targets/maple/USE.md)", rulesNudge: "Nudge rules (targets/maple/USE.md)",
+          skills: ["talk-to-maple"],
+          match: { keywords: ["ping maple"] },
           conditionalInstructions: [
             {
               id: "use-instruction",
-              label: "marvin use conditional instruction",
+              label: "maple use conditional instruction",
               on: "prompt",
-              forms: { full: "Use conditional instruction of marvin.", brief: "Use conditional instruction of marvin.", nudge: "Use conditional instruction of marvin." },
+              forms: { full: "Use conditional instruction of maple.", brief: "Use conditional instruction of maple.", nudge: "Use conditional instruction of maple." },
             },
           ],
         },
@@ -102,10 +102,10 @@ const SCOPED_REGISTRY: TargetRegistry = {
 const FILES: Record<string, string> = {
   "targets/noble/AGENTS.md": "# Noble rules",
   "targets/noble/skills/noble-dev/SKILL.md": "---\nname: noble-dev\ndescription: develop the game\n---\nBody",
-  "targets/marvin/AGENTS.md": "# Marvin rules",
-  "targets/marvin/USE.md": "# Marvin usage manual",
-  "targets/marvin/skills/talk-to-marvin/SKILL.md":
-    "---\nname: talk-to-marvin\ndescription: talk to marvin\n---\nBody",
+  "targets/maple/AGENTS.md": "# Maple rules",
+  "targets/maple/USE.md": "# Maple usage manual",
+  "targets/maple/skills/talk-to-maple/SKILL.md":
+    "---\nname: talk-to-maple\ndescription: talk to maple\n---\nBody",
   "targets/rattorney/USE.md": "# Rattorney usage manual",
   "targets/rattorney/skills/use-rattorney/SKILL.md":
     "---\nname: use-rattorney\ndescription: use the request contract\n---\nBody",
@@ -216,18 +216,18 @@ async function startHarness(registry: TargetRegistry = SCOPED_REGISTRY): Promise
 test("the develop scope is locked to one project handbook: a new target prompt replaces the first", async () => {
   const h = await startHarness()
   try {
-    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "work on noble-rot/engine.ts" } })
+    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "work on garden-app/engine.ts" } })
     await h.run("session:context", { sessionID: "s1", system: [] })
     assert.match(said(h.transcript), /# Noble rules/)
 
-    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "now fix personal-hermes-stack/SOUL.md" } })
+    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "now fix personal-assistant-stack/SOUL.md" } })
     await h.run("session:context", { sessionID: "s1", system: [] })
     // The scope that fits takes over: its rules travel with the transcript of the next turn.
-    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "now fix personal-hermes-stack/SOUL.md" } })
+    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "now fix personal-assistant-stack/SOUL.md" } })
 
-    assert.match(said(h.transcript), /# Marvin rules/)
+    assert.match(said(h.transcript), /# Maple rules/)
     assert.match(said(h.transcript), /\[terraform\] "rule:target:noble"/)
-    assert.equal(h.status.get("s1").target.id, "marvin")
+    assert.equal(h.status.get("s1").target.id, "maple")
     assert.deepEqual(h.status.get("s1").target.useTargets, [])
   } finally {
     await h.service.close()
@@ -241,20 +241,20 @@ test("two or more matched overlays sit beside one develop scope", async () => {
   try {
     await h.run("session:prompt", {
       sessionID: "s1",
-      prompt: { text: "work on noble-rot/engine.ts, ping marvin and ask rattorney" },
+      prompt: { text: "work on garden-app/engine.ts, ping maple and ask rattorney" },
     })
     await h.run("session:context", { sessionID: "s1", system: [] })
 
     assert.match(said(h.transcript), /# Noble rules/)
     assert.equal(h.status.get("s1").target.id, "noble")
 
-    assert.match(said(h.transcript), /# Marvin usage manual/)
+    assert.match(said(h.transcript), /# Maple usage manual/)
     assert.match(said(h.transcript), /# Rattorney usage manual/)
-    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "marvin" }, { id: "rattorney" }])
+    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "maple" }, { id: "rattorney" }])
 
     // The skills of the scopes traveled into the transcript of the session on activation.
     const spoken = said(h.transcript)
-    assert.match(spoken, /SKILL: talk-to-marvin \(full\)/)
+    assert.match(spoken, /SKILL: talk-to-maple \(full\)/)
     assert.match(spoken, /SKILL: use-rattorney \(full\)/)
     assert.match(spoken, /SKILL: noble-dev \(full\)/)
     // The catalogue of the host is never touched: the skills are pushed, never pulled.
@@ -270,7 +270,7 @@ test("the conditional instructions of the develop scope and of the overlays fire
   try {
     await h.run("session:prompt", {
       sessionID: "s1",
-      prompt: { text: "work on noble-rot/engine.ts and ping marvin" },
+      prompt: { text: "work on garden-app/engine.ts and ping maple" },
     })
     await h.run("session:context", { sessionID: "s1", system: [] })
 
@@ -278,7 +278,7 @@ test("the conditional instructions of the develop scope and of the overlays fire
     // of them speaks once in it.
     const spoken = said(h.transcript)
     assert.equal(spoken.match(/Develop conditional instruction of noble\./g)?.length, 1)
-    assert.equal(spoken.match(/Use conditional instruction of marvin\./g)?.length, 1)
+    assert.equal(spoken.match(/Use conditional instruction of maple\./g)?.length, 1)
   } finally {
     await h.service.close()
     rmSync(h.dir, { recursive: true, force: true })
@@ -295,7 +295,7 @@ test("a project handbook without a use scope is never activated as an overlay", 
 
     const useSignals = extractUseScopeSignals(SCOPED_REGISTRY)
     assert.equal(useSignals.has("legacy"), false)
-    assert.equal(useSignals.has("marvin"), true)
+    assert.equal(useSignals.has("maple"), true)
 
     assert.deepEqual(matchUseScopes({ text: "work on the legacy stuff" }, useSignals), [])
   } finally {
@@ -307,11 +307,11 @@ test("a project handbook without a use scope is never activated as an overlay", 
 test("a use scope whose match hits joins the session on its own", async () => {
   const h = await startHarness()
   try {
-    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "please ping marvin about the calendar" } })
+    await h.run("session:prompt", { sessionID: "s1", prompt: { text: "please ping maple about the calendar" } })
     await h.run("session:context", { sessionID: "s1", system: [] })
 
-    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "marvin" }])
-    assert.match(said(h.transcript), /# Marvin usage manual/)
+    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "maple" }])
+    assert.match(said(h.transcript), /# Maple usage manual/)
   } finally {
     await h.service.close()
     rmSync(h.dir, { recursive: true, force: true })
@@ -320,8 +320,8 @@ test("a use scope whose match hits joins the session on its own", async () => {
 
 test("the conditional instructions of a use scope keep their own id and stay silent without the overlay", async () => {
   const compiled = compileTargetInstructions(SCOPED_REGISTRY)
-  const useInstruction = compiled.find((instruction) => instruction.id === "marvin:use:use-instruction")
-  assert.ok(useInstruction, "the use conditional instruction of marvin is compiled")
+  const useInstruction = compiled.find((instruction) => instruction.id === "maple:use:use-instruction")
+  assert.ok(useInstruction, "the use conditional instruction of maple is compiled")
 
   const developInstruction = compiled.find((instruction) => instruction.id === "noble:develop-instruction")
   assert.ok(developInstruction, "the develop conditional instruction of noble is compiled")
@@ -336,7 +336,7 @@ test("the conditional instructions of a use scope keep their own id and stay sil
     useTargets,
   })
 
-  let state = snapshot([{ id: "marvin", skills: [] }])
+  let state = snapshot([{ id: "maple", skills: [] }])
   const ctx = {
     state: <T>(namespace: string) => (namespace === "target" ? (state as unknown as T) : undefined),
     payload: {},

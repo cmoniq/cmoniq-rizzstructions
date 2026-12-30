@@ -121,23 +121,23 @@ test("the body of a skill of the general layer is read from the store", () => {
 test("the skills of a project handbook and of a domain are read from their own place", () => {
   const configDir = mkdtempSync(join(tmpdir(), "rizzstructions-scopes-"))
   try {
-    mkdirSync(join(configDir, "targets", "marvin", "skills", "talk-to-marvin"), { recursive: true })
+    mkdirSync(join(configDir, "targets", "maple", "skills", "talk-to-maple"), { recursive: true })
     mkdirSync(join(configDir, "domains", "web-design", "skills", "web-craft"), { recursive: true })
     writeFileSync(
-      join(configDir, "targets", "marvin", "skills", "talk-to-marvin", "SKILL.md"),
-      "---\ndescription: marvin\n---\nthe marvin body",
+      join(configDir, "targets", "maple", "skills", "talk-to-maple", "SKILL.md"),
+      "---\ndescription: maple\n---\nthe maple body",
     )
     writeFileSync(
       join(configDir, "domains", "web-design", "skills", "web-craft", "SKILL.md"),
       "---\ndescription: craft\n---\nthe craft body",
     )
-    const target = readSkillBody(configDir, "talk-to-marvin", { kind: "target", owner: "marvin" })
+    const target = readSkillBody(configDir, "talk-to-maple", { kind: "target", owner: "maple" })
     const domain = readSkillBody(configDir, "web-craft", { kind: "domain", owner: "web-design" })
-    assert.equal(target?.content.trim(), "the marvin body")
+    assert.equal(target?.content.trim(), "the maple body")
     assert.equal(domain?.content.trim(), "the craft body")
     // The general layer knows nothing of the scopes: a skill of a project handbook is not a
     // skill of the store.
-    assert.equal(readSkillBody(configDir, "talk-to-marvin"), undefined)
+    assert.equal(readSkillBody(configDir, "talk-to-maple"), undefined)
   } finally {
     rmSync(configDir, { recursive: true, force: true })
   }

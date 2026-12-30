@@ -5,7 +5,8 @@
  * instruction would speak at every call and a skill would never answer to its trigger. The
  * validation of the playbook, the adoption of a skill and the running session therefore ask here
  * whether a rizz can be served. A value that matches never or always is refused in the same way:
- * a pattern that does not compile, an empty pattern, an empty list, an empty word.
+ * a pattern that does not compile, an empty pattern, an empty list, an empty word, a text of
+ * several lines.
  */
 import type { FollowUpCheck, PromptCondition, PromptTrigger, PromptUntil } from "./prompt.js"
 
@@ -18,15 +19,17 @@ export const PROMPT_CONDITIONS = [
   "promptMatches",
   "requestMatches",
   "namesPath",
+  "addsText",
   "contractPhases",
 ] as const satisfies readonly (keyof PromptCondition)[]
 
 /**
  * The conditions of the trigger of a skill: the phase belongs to the request contract, not to the
- * work, and a skill waits for a file that the work writes, not for one that the work only names.
+ * work, a skill waits for a file that the work writes, not for one that the work only names, and
+ * a skill has to arrive before a text is written, not after it.
  */
 export const SKILL_CONDITIONS: readonly string[] = PROMPT_CONDITIONS.filter(
-  (name) => name !== "contractPhases" && name !== "namesPath",
+  (name) => name !== "contractPhases" && name !== "namesPath" && name !== "addsText",
 )
 
 /** The history-observable conditions that an optional follow-up check may name (SRQ-RIZ-044). */
@@ -45,15 +48,18 @@ const WINDOW_ENDS: readonly unknown[] = ["step-end", "turn-end", "scope-end"] sa
  */
 export interface WrongCondition {
   readonly name: string
-  readonly mustBe?: "a list of words" | "a pattern"
+  readonly mustBe?: "a list of words" | "a pattern" | "a text"
   /** What is wrong with a value of the right shape, with the value and the way out. */
   readonly fault?: string
 }
 
-/** Whether a condition holds a pattern; every other one holds a list of words. */
+/** Whether a condition holds a pattern. Every other one holds a list of words, except `addsText`. */
 export function holdsPattern(condition: string): boolean {
   return condition.endsWith("Matches")
 }
+
+/** The condition that holds one literal text. */
+const TEXT_CONDITION = "addsText" satisfies keyof PromptCondition
 
 /** Why a pattern matches never or always, or nothing when it can tell one text from another. */
 function faultOfPattern(pattern: string): string | undefined {
@@ -77,6 +83,13 @@ function faultOfWords(words: readonly string[]): string | undefined {
   return undefined
 }
 
+/** Why a literal text matches never or always, or nothing when it can tell one line from another. */
+function faultOfText(text: string): string | undefined {
+  if (text.trim() === "") return `is ${JSON.stringify(text)}, and an empty text stands in every line. Write the text, or take the condition out.`
+  if (/[\r\n]/.test(text)) return `is ${JSON.stringify(text)}, and no line holds a line break, so it matches never. Write a text of one line.`
+  return undefined
+}
+
 /** The first condition of a place that cannot be matched there, or nothing when all of them can. */
 export function wrongConditionOf(
   conditions: Readonly<Record<string, unknown>>,
@@ -87,6 +100,10 @@ export function wrongConditionOf(
     if (holdsPattern(name)) {
       if (typeof value !== "string") return { name, mustBe: "a pattern" }
       const fault = faultOfPattern(value)
+      if (fault) return { name, fault }
+    } else if (name === TEXT_CONDITION) {
+      if (typeof value !== "string") return { name, mustBe: "a text" }
+      const fault = faultOfText(value)
       if (fault) return { name, fault }
     } else if (!Array.isArray(value) || value.some((word) => typeof word !== "string")) {
       return { name, mustBe: "a list of words" }

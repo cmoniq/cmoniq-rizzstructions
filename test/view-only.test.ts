@@ -24,7 +24,7 @@ const REGISTRY: TargetRegistry = {
   targets: {
     board: {
       colour: "error",
-      description: "Odroid board `homelab-host` (192.0.2.10).",
+      description: "Homelab board `homelab-host` (192.0.2.10).",
       match: { hosts: ["192.0.2.10"] },
     },
   },

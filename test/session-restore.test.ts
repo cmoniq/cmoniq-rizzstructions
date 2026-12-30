@@ -21,16 +21,16 @@ test("a session that starts again takes its state from the record of the session
   try {
     const registry: TargetRegistry = {
       general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-      skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." }, "talk-to-marvin": { brief: "Talk to Marvin brief.", nudge: "Talk to Marvin." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." } },
+      skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." } },
       targets: {
         board: {
           description: "The board.",
           rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
           skills: ["board-craft"],
         },
-        marvin: {
+        maple: {
           description: "The personal assistant.",
-          scopes: { use: { skills: ["talk-to-marvin"] } },
+          scopes: { use: { skills: ["talk-to-maple"] } },
         },
       },
       domains: {
@@ -42,7 +42,7 @@ test("a session that starts again takes its state from the record of the session
       },
     }
     mkdirSync(join(dir, "targets", "board", "skills", "board-craft"), { recursive: true })
-    mkdirSync(join(dir, "targets", "marvin", "skills", "talk-to-marvin"), { recursive: true })
+    mkdirSync(join(dir, "targets", "maple", "skills", "talk-to-maple"), { recursive: true })
     mkdirSync(join(dir, "domains", "web-design", "skills", "web-craft"), { recursive: true })
     writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
     writeFileSync(join(dir, "targets.json"), JSON.stringify(registry, null, 2))
@@ -50,8 +50,8 @@ test("a session that starts again takes its state from the record of the session
     writeFileSync(join(dir, "domains", "web-design", "AGENTS.md"), "# Web design rules")
     writeFileSync(join(dir, "targets", "board", "skills", "board-craft", "SKILL.md"),
       "---\nname: board-craft\ndescription: the craft of the board\n---\nBody")
-    writeFileSync(join(dir, "targets", "marvin", "skills", "talk-to-marvin", "SKILL.md"),
-      "---\nname: talk-to-marvin\ndescription: talk to marvin\n---\nBody")
+    writeFileSync(join(dir, "targets", "maple", "skills", "talk-to-maple", "SKILL.md"),
+      "---\nname: talk-to-maple\ndescription: talk to maple\n---\nBody")
     writeFileSync(
       join(dir, "domains", "web-design", "skills", "web-craft", "SKILL.md"),
       "---\nname: web-craft\ndescription: the craft of a web interface\n---\nBody",
@@ -67,7 +67,7 @@ test("a session that starts again takes its state from the record of the session
         id: "board",
         derived: true,
         loadedSkills: ["board-craft", "follow-simons-conventions"],
-        useTargets: [{ id: "marvin" }],
+        useTargets: [{ id: "maple" }],
         domains: [{ id: "web-design", source: "match" }],
       },
     })
@@ -78,18 +78,18 @@ test("a session that starts again takes its state from the record of the session
     // skill of the project handbook, the skill of the usage manual and the skill of the
     // domain. The skill of the general layer has no body in this fixture.
     assert.match(text, /section rizzstructions\.skill skill:board-craft/)
-    assert.match(text, /section rizzstructions\.skill skill:talk-to-marvin/)
+    assert.match(text, /section rizzstructions\.skill skill:talk-to-maple/)
     assert.match(text, /section rizzstructions\.skill skill:web-craft/)
 
     // The session kept the assigned project handbook, the overlay beside it and the domain.
     const snapshot = await h.service.stateOf<any>("s1", "target")
     assert.deepEqual(snapshot.handbooks, ["board"])
-    assert.deepEqual(snapshot.useTargets.map((scope: any) => scope.id), ["marvin"])
+    assert.deepEqual(snapshot.useTargets.map((scope: any) => scope.id), ["maple"])
     assert.deepEqual(snapshot.activeDomains.map((domain: any) => domain.id), ["web-design"])
 
     // The record keeps the facts: the published state still names the scopes that are worn.
     const published = statusMap.get("s1").target
-    assert.deepEqual(published.useTargets, [{ id: "marvin" }])
+    assert.deepEqual(published.useTargets, [{ id: "maple" }])
     assert.deepEqual(published.domains, [{ id: "web-design", source: "match" }])
 
     await h.stop()
@@ -167,18 +167,18 @@ test("restored session keeps matched domains and use scopes on context after ses
       general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
       skills: {
         "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
-        "talk-to-marvin": { brief: "Talk to Marvin brief.", nudge: "Talk to Marvin." },
+        "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
         "use-cmon-logging": { brief: "Use cmon-logging brief.", nudge: "Use cmon-logging." },
       },
       targets: {
         harness: { description: "The harness.", rules: "targets/harness/AGENTS.md", skills: [] },
-        marvin: {
-          description: "Marvin.",
+        maple: {
+          description: "Maple.",
           scopes: {
             use: {
-              name: "talk-to-marvin",
-              skills: ["talk-to-marvin"],
-              match: { keywords: ["marvin"], paths: ["marvin/"] },
+              name: "talk-to-maple",
+              skills: ["talk-to-maple"],
+              match: { keywords: ["maple"], paths: ["maple/"] },
             },
           },
         },
@@ -201,10 +201,10 @@ test("restored session keeps matched domains and use scopes on context after ses
       join(dir, "domains", "general-development", "skills", "use-cmon-logging", "SKILL.md"),
       "---\nname: use-cmon-logging\ndescription: use cmon-logging\n---\nBody",
     )
-    mkdirSync(join(dir, "targets", "marvin", "skills", "talk-to-marvin"), { recursive: true })
+    mkdirSync(join(dir, "targets", "maple", "skills", "talk-to-maple"), { recursive: true })
     writeFileSync(
-      join(dir, "targets", "marvin", "skills", "talk-to-marvin", "SKILL.md"),
-      "---\nname: talk-to-marvin\ndescription: talk to marvin\n---\nBody",
+      join(dir, "targets", "maple", "skills", "talk-to-maple", "SKILL.md"),
+      "---\nname: talk-to-maple\ndescription: talk to maple\n---\nBody",
     )
 
     const h = await startSessionHarness({ configDir: dir, modelEndpoint: quotapus.address })
@@ -214,7 +214,7 @@ test("restored session keeps matched domains and use scopes on context after ses
           id: "harness",
           handbooks: ["harness"],
           derived: true,
-          useTargets: [{ id: "marvin" }],
+          useTargets: [{ id: "maple" }],
           domains: [{ id: "general-development", source: "match" }],
         },
       })
@@ -223,7 +223,7 @@ test("restored session keeps matched domains and use scopes on context after ses
       await h.run("session:context", { sessionID: "s1", system: [] })
 
       const snapshot = await h.service.stateOf<any>("s1", "target")
-      assert.deepEqual(snapshot.useTargets.map((s: any) => s.id), ["marvin"])
+      assert.deepEqual(snapshot.useTargets.map((s: any) => s.id), ["maple"])
       assert.deepEqual(snapshot.activeDomains.map((d: any) => d.id), ["general-development"])
     } finally {
       await h.stop()

@@ -2,6 +2,37 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.15.0 - 2026-12-30
+
+### Added
+
+- Support `text` rules in handbook `ruleFiles` and the `addsText` condition for conditional instructions and reminders, surfacing matching rules immediately after a tool call or shell command adds a matching line to a file in a Git repository. `rizzstructions onboard <dir> --check` verifies these rules with `"example": { "text": "…" }` and reports them as open steps outside a Git repository.
+- Check for uncovered files, folders, and commands referenced by rule files during `rizzstructions onboard <dir> --check`, asking for either a matching rule or an explicit reason.
+- Ask during `rizzstructions onboard <dir> --check` which workflow step (`command`, `path`, or `text`) a rule belongs to—or record a `reason` alongside the quote via `rizzstructions targets set`—whenever a rule would have matched 20 or more of the last 100 commits. An onboarding that was complete can have open steps again.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-rizzler` `^0.8.0`.
+- Extend truncated quotes in `ruleFiles` to the full enclosing sentence or Markdown table row during rule onboarding (keeping existing stored handbook quotes unchanged until updated via `rizzstructions targets set`).
+- Drop `situation` skills on context compaction when none of their triggers or session focus needed them since the previous compaction, restoring them in full on their next match.
+- Remind agents in the reading prompt to finish independent work before asking a blocking question.
+- Emit one outcome line per request, stream `/moments` over SSE, and defer hook session archives.
+
+### Fixed
+
+- Stop `rizzstructions onboard <dir> --check` from counting a `namesPath` rule as reachable when only a parent directory above the project matches.
+- Parse indented code blocks inside Markdown list items line by line when extending onboarding quotes.
+- Prune idle per-IDE session state and harness status files, and statically import lifecycle telemetry to prevent pruned-build shutdown crashes.
+- Filter onboarding guide tautologies, resolve target test paths cleanly, and compact repeated post-edit mirror notices.
+
+### Removed
+
+- Remove the pre-reply response-opening hook injection (`response-opening`, `createResponseOpeningInstruction`, and `renderResponseOpening`), which `rattorney` now returns directly in its tool responses. Update `rattorney` together with this version.
+
+### Documentation
+
+- Document `addsText` post-write rules, post-compaction skill retention, onboarding quote extension, uncovered-location and commit-frequency onboarding prompts, and the removal of the response-opening state namespace.
+
 ## 0.14.0 - 2026-12-29
 
 ### Added

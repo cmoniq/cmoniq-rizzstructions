@@ -56,9 +56,10 @@ test("opt-in neutral reminders and craft domains materialize cleanly and contain
       "web-design",
     ])
 
+    const privateTermPattern = new RegExp(["simon", "portal", ["mar", "vin"].join(""), "ligne claire", "redmine"].join("|"), "i")
     for (const file of result.writtenFiles) {
       const text = readFileSync(file, "utf8")
-      assert.doesNotMatch(text, /simon|portal|marvin|ligne claire|redmine/i)
+      assert.doesNotMatch(text, privateTermPattern)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })

@@ -56,7 +56,7 @@ export function activePromptsOf(engine: RizzstructionsEngine, key: string): Inje
  *
  * A prompt that came in belongs to its scope, unless it waits for a trigger — then the
  * trigger is the reason. A prompt that left records the engine's withdrawal reason when the
- * trace names one (`when-false` or `focus`), or its window end (`step-end`, `turn-end`, `until`);
+ * trace names one (`when-false`, `focus` or `compaction`), or its window end (`step-end`, `turn-end`, `until`);
  * a session that was deleted takes every prompt with it.
  */
 export function transitionsOf(
@@ -142,6 +142,7 @@ function deactivationReasonOf(
   if (moment === "session-deleted") return "session-deleted"
   if (withdrawalReason?.startsWith("when=false")) return "when-false"
   if (withdrawalReason?.startsWith("focus")) return "focus"
+  if (withdrawalReason === "compaction") return "compaction"
   if (until === "step-end") return "step-end"
   if (until === "turn-end") return "turn-end"
   return "until"

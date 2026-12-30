@@ -1,4 +1,6 @@
 import { decideActivation, decideDelivery, factsOf, isStepEvent, windowEnd } from "./activation.js"
+import { awaitedTextsOf } from "./awaited-texts.js"
+import { removeIdleSkills } from "./idle-skills.js"
 import { forgetHeldTexts, isHeldByContext, noteHeldText } from "./known-text.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
@@ -115,6 +117,39 @@ export class RizzstructionsEngine {
     return [...this.rules.values()].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority))
   }
 
+  /**
+   * The texts that the prompts of a session wait for until an agent has written them into a file.
+   *
+   * Whether a call wrote a text is not in its arguments, and the answer costs time at every call.
+   * So the caller asks first whether a prompt of the session needs it.
+   */
+  async awaitedTexts(sessionID: string): Promise<readonly string[]> {
+    const ctx = this.contextOf(sessionID, "tool.after", {})
+    const texts = new Set<string>()
+    for (const instruction of this.rules.values()) {
+      const awaited = awaitedTextsOf(instruction)
+      if (awaited.length === 0 || !matchesEnvFilter(instruction.env, this.machineEnv)) continue
+      // A condition that cannot be read is named in the trace when the event is evaluated.
+      const belongs = await Promise.resolve().then(() => instruction.when?.(ctx) ?? true).catch(() => false)
+      if (belongs) for (const text of awaited) texts.add(text)
+    }
+    return [...texts]
+  }
+
+  private contextOf(sessionID: string, event: InstructionEvent, payload: Record<string, unknown>): InstructionContext {
+    const rt = this.session(sessionID)
+    return {
+      sessionID,
+      event,
+      payload,
+      turn: rt.turn,
+      toolCalls: rt.toolCalls,
+      now: this.nowFn(),
+      state: <T = unknown>(ns: string) => rt.state.get(ns) as T | undefined,
+      notes: rt.notes,
+    }
+  }
+
   private session(sessionID: string): SessionRuntime { return this.sessions.runtime(sessionID) }
   private ledger(rt: SessionRuntime, ruleId: string): RuleSessionLedger { return this.sessions.ledger(rt, ruleId) }
   setState(sessionID: string, namespace: string, value: unknown): void { this.sessions.setState(sessionID, namespace, value) }
@@ -158,17 +193,8 @@ export class RizzstructionsEngine {
     options?: { readonly observeOnly?: boolean },
   ): Promise<DeliveredInstruction[]> {
     const rt = this.session(sessionID)
-    const now = this.nowFn()
-    const ctx: InstructionContext = {
-      sessionID,
-      event,
-      payload,
-      turn: rt.turn,
-      toolCalls: rt.toolCalls,
-      now,
-      state: <T = unknown>(ns: string) => rt.state.get(ns) as T | undefined,
-      notes: rt.notes,
-    }
+    const ctx = this.contextOf(sessionID, event, payload)
+    const { now } = ctx
     const facts = factsOf(ctx, this.machineEnv)
     const matching = this.listRules().filter((instruction) => eventList(instruction.on).includes(event))
     const delivered: DeliveredInstruction[] = []
@@ -182,6 +208,12 @@ export class RizzstructionsEngine {
         if (instruction.surface === "silent" && instruction.when) await instruction.when(ctx)
       }
       return []
+    }
+
+    if (event === "compaction") {
+      for (const { id, owner } of removeIdleSkills(matching, (id) => this.ledger(rt, id), facts)) {
+        this.recordTrace({ at: now, sessionID, ruleId: id, owner, event, action: "withdrawn", reason: "compaction" })
+      }
     }
 
     // The first pass closes the windows that are over before the second pass opens the new ones:

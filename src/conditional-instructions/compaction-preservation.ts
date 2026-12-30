@@ -4,7 +4,7 @@ import type { TargetSessionSnapshot } from "../targets/types.js"
 import {
   CONTRACT_STATE_NAMESPACE,
   type ContractOpeningSnapshot,
-} from "./response-opening.js"
+} from "./contract-snapshot.js"
 
 /**
  * The instruction that tells the summarizer of the IDE what has to survive a compaction.

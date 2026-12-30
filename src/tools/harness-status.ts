@@ -12,9 +12,16 @@
  * half a file. Two owners may write into it: every writer merges its part into what is
  * there, so that the parts of the others stay.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+/** Days to retain idle OpenCode harness status files before pruning. */
+const HARNESS_STATUS_KEEP_DAYS = 7
+/** Minimum interval between directory sweeps of `~/.local/state/opencode/harness/`. */
+const HARNESS_STATUS_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const CLEANUP_MARKER = ".last_cleanup"
 
 /** The project handbook of a session, as the badge of the host shows it. */
 export type SessionTarget = {
@@ -150,6 +157,38 @@ export function readStatus(sessionID: string, env: NodeJS.ProcessEnv = process.e
  * The file is merged, so two owners may own two halves of it without either knowing about
  * the other. A failure to publish is a convenience that is lost, never a session that stops.
  */
+function pruneStaleStatuses(dir: string, excludeName: string, nowMs: number = Date.now()): void {
+  const marker = join(dir, CLEANUP_MARKER)
+  try {
+    const last = Number.parseInt(readFileSync(marker, "utf8").trim(), 10)
+    if (Number.isFinite(last) && nowMs - last < HARNESS_STATUS_PRUNE_INTERVAL_MS) return
+  } catch {
+    // Missing or unreadable marker: proceed with sweep.
+  }
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return
+  }
+  const cutoff = nowMs - HARNESS_STATUS_KEEP_DAYS * MS_PER_DAY
+  for (const name of names) {
+    if (name === excludeName || name === CLEANUP_MARKER) continue
+    if (!name.endsWith(".json") && !name.endsWith(".tmp")) continue
+    const target = join(dir, name)
+    try {
+      if (statSync(target).mtimeMs < cutoff) rmSync(target, { force: true })
+    } catch {
+      // Concurrent deletion is benign.
+    }
+  }
+  try {
+    writeFileSync(marker, `${nowMs}\n`, "utf8")
+  } catch {
+    // Non-fatal: throttling marker is best-effort.
+  }
+}
+
 export function publishStatus(
   sessionID: string,
   patch: Record<string, unknown>,
@@ -165,6 +204,7 @@ export function publishStatus(
     const temporary = `${target}.${process.pid}.tmp`
     writeFileSync(temporary, JSON.stringify(next, null, 2), "utf8")
     renameSync(temporary, target)
+    pruneStaleStatuses(dir, basename(target))
   } catch {
     // The status is a convenience. A failure to publish it must not break the tool that
     // publishes it.

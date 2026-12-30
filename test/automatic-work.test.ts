@@ -34,12 +34,12 @@ const REGISTRY: TargetRegistry = {
       rules: "targets/portal/AGENTS.md", rulesBrief: "Brief rules (targets/portal/AGENTS.md)", rulesNudge: "Nudge rules (targets/portal/AGENTS.md)",
       match: { paths: ["projects/portal-"] },
     },
-    marvin: {
+    maple: {
       description: "The personal assistant.",
-      rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)",
+      rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)",
       scopes: {
-        develop: { rules: "targets/marvin/AGENTS.md", rulesBrief: "Brief rules (targets/marvin/AGENTS.md)", rulesNudge: "Nudge rules (targets/marvin/AGENTS.md)" },
-        use: { rules: "targets/marvin/USE.md", rulesBrief: "Brief rules (targets/marvin/USE.md)", rulesNudge: "Nudge rules (targets/marvin/USE.md)", match: { keywords: ["ping marvin"] } },
+        develop: { rules: "targets/maple/AGENTS.md", rulesBrief: "Brief rules (targets/maple/AGENTS.md)", rulesNudge: "Nudge rules (targets/maple/AGENTS.md)" },
+        use: { rules: "targets/maple/USE.md", rulesBrief: "Brief rules (targets/maple/USE.md)", rulesNudge: "Nudge rules (targets/maple/USE.md)", match: { keywords: ["ping maple"] } },
       },
     },
   },
@@ -48,8 +48,8 @@ const REGISTRY: TargetRegistry = {
 const FILES: Record<string, string> = {
   "targets/board/AGENTS.md": "# Board rules",
   "targets/portal/AGENTS.md": "# Portal rules",
-  "targets/marvin/AGENTS.md": "# Marvin rules",
-  "targets/marvin/USE.md": "# Marvin usage manual",
+  "targets/maple/AGENTS.md": "# Maple rules",
+  "targets/maple/USE.md": "# Maple usage manual",
 }
 
 interface Harness {
@@ -196,13 +196,13 @@ test("the project handbook that fits the work takes over the session", async () 
 test("an overlay that a match put on falls away when the work leaves it", async () => {
   const h = await startHarness()
   try {
-    await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "please ping marvin about the calendar" } })
+    await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "please ping maple about the calendar" } })
     await run(h.hooks, "session:context", { sessionID: "s1", system: [] })
-    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "marvin" }])
+    assert.deepEqual(h.status.get("s1").target.useTargets, [{ id: "maple" }])
 
     // The manual of the overlay travels with the transcript of the turn that follows.
-    await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "please ping marvin about the agenda" } })
-    assert.match(said(h.transcript), /# Marvin usage manual/)
+    await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "please ping maple about the agenda" } })
+    assert.match(said(h.transcript), /# Maple usage manual/)
 
     // The work moves on: the work at hand is the last turns of Simon, so the overlay falls
     // away when three turns without its work have passed.
@@ -212,7 +212,7 @@ test("an overlay that a match put on falls away when the work leaves it", async 
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "and now the docs of it" } })
     assert.deepEqual(h.status.get("s1").target.useTargets, [])
     // The manual leaves the session with a terraform that names it.
-    assert.match(said(h.transcript, before), /\[terraform\] "rule:use:marvin"/)
+    assert.match(said(h.transcript, before), /\[terraform\] "rule:use:maple"/)
   } finally {
     await h.service.close()
     rmSync(h.dir, { recursive: true, force: true })

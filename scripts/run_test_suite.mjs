@@ -10,7 +10,7 @@
  *    explicit set of suites that assert fresh process startup state, mutate process cwd while
  *    spawning detached daemons, or manage long-lived child PIDs.
  *
- * Delegates each tier to `../lib/run_tests.mjs` when running inside the `simon-workbench`
+ * Delegates each tier to `../lib/run_tests.mjs` when running inside the workspace
  * monorepo (preserving workstation `flock` slots, timeouts, and remote test-pool offloading),
  * and falls back directly to `node --test` in standalone package checkouts.
  */

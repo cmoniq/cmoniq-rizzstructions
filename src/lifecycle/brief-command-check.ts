@@ -97,7 +97,6 @@ const INLINE_COMMAND_BINARIES: ReadonlySet<string> = new Set([
   "tracehound",
   "lockodile",
   "redactor",
-  "pigeonhold",
   "converseal",
   "npm",
   "node",

@@ -95,7 +95,7 @@ test("the demand for a reading holds the whole contract: in full once for each c
     const [demand] = await engine.evaluate("s1", "prompt", {}, { pushTranscript: () => {} })
     return demand
   }
-  const wholeContract = [/before (changing anything|the first change)/i, /one (entry|request) per (deliverable|task)/i, /wait for the answer/i, /validate every request.*observed evidence/i]
+  const wholeContract = [/before (changing anything|the first change)/i, /one (entry|request) per (deliverable|task)/i, /independent work before (you record )?a blocking question/i, /wait for the answer/i, /validate every request.*observed evidence/i]
 
   const full = await ask()
   assert.equal(full?.form, "full")

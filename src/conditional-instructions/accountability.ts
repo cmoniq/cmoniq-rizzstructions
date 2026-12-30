@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
 import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
-import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./response-opening.js"
+import { CONTRACT_STATE_NAMESPACE, type ContractOpeningSnapshot } from "./contract-snapshot.js"
 
 /** The state that names the files a session had changed before the service started again. */
 export const FILES_BEFORE_RESTART_NAMESPACE = "files-before-restart"
@@ -164,7 +164,7 @@ export function createAccountabilityInstructions(opts: AccountabilityOptions = {
           "Active requests in this session:",
           ...rows,
           ...contextLines,
-          'Before writing your final reply, call "validate_request" with observed evidence so the response-opening protocol activates.',
+          'Before writing your final reply, call "validate_request" with observed evidence; the answer to the last one names what the reply has to contain.',
         ].join("\n")
         const contextBrief = contextLines.length > 0 ? ` ${contextLines.join(" | ")}.` : ""
         return {

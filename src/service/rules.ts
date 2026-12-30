@@ -6,7 +6,6 @@ import { createCompactionPreservationInstruction } from "../conditional-instruct
 import { createOfflineModeInstruction } from "../conditional-instructions/offline-mode.js"
 import { createRequestReadingInstruction } from "../conditional-instructions/request-reading.js"
 import { createRequirementIdentificationInstruction } from "../conditional-instructions/requirement-identification.js"
-import { createResponseOpeningInstruction } from "../conditional-instructions/response-opening.js"
 import { createQuotaAdviceInstruction } from "../conditional-instructions/quota-advice.js"
 import { createDeferredWakeupInstruction } from "../conditional-instructions/deferred-wakeup.js"
 import { createStaleMcpServerInstruction } from "../conditional-instructions/stale-mcp-server.js"
@@ -99,7 +98,7 @@ export async function compileServiceRules(
     }
 
     add("request-contract", [
-      ...(requestsOn ? [createRequestReadingInstruction({ env }), createResponseOpeningInstruction()] : []),
+      ...(requestsOn ? [createRequestReadingInstruction({ env })] : []),
       // The instruction of the requirements speaks only while reqcoon is registered and enabled
       // in cmoniq-tools.json and rattorney's reqcoonLookup toggle is not turned off (SRQ-REQ-081).
       ...(requestsOn && reqcoonLookupOn && isCmoniqToolEnabled("reqcoon", env)

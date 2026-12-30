@@ -103,22 +103,33 @@ function listCodeSignals(info: ProjectInspection): string[] {
  * The step in which the agent chooses the rules that a project already has (`SRQ-RIZ-097`).
  *
  * Which rule matters where takes judgement, so the guide says how to judge and the check compares
- * what a program can compare.
+ * what a program can compare. Only git can tell which lines an agent wrote, so the guide offers a
+ * text as the place of a rule only in a git repository (`SRQ-RIZ-100`).
  */
 function renderRuleStep(report: OnboardReport): string[] {
+  const { isGitRepo } = report.git
+  const places = isGitRepo ? "a command, a path or a text" : "a command or a path"
+  const broken = isGitRepo ? "with one command, in one file or folder, or with one text that it writes" : "with one command or in one file or folder"
   return [
-    "### Step 3c — Choose the rules that belong to one command or one path",
+    `### Step 3c — Choose the rules that belong to ${places}`,
     "The project states its rules in these files:",
     ...renderRuleFiles(report),
     "",
-    "Read each of these files in full. For every rule that an agent can break with one command or in one file or folder, add an entry to `ruleFiles` in step 3d. The rule then reaches an agent exactly there. Give every section of a rule file an answer: one or more quotes, or a reason.",
-    "- `file` and `quote`: copy the rule word for word; `onboard --check` compares it with the file.",
+    `Read each of these files in full. For every rule that an agent can break ${broken}, add an entry to \`ruleFiles\` in step 3d. The rule then reaches an agent exactly there. Give every section of a rule file an answer: one or more quotes, or a reason.`,
+    "- `file` and `quote`: copy the rule word for word; `onboard --check` compares it with the file. `targets set` completes a quote that begins or ends inside a sentence or a table row.",
     "- `path` (a folder ends with `/`) or `command`: the place where the mistake would happen, not the command that the rule recommends. For \"Never edit the generated client, run `make client`\", the place is the path of the generated client.",
+    ...(isGitRepo
+      ? ["- A rule about what an agent writes gets the field `text`: characters that stand in every forbidden line and in no allowed one. A text that is forbidden only in one folder gets the folder as `path` instead."]
+      : []),
     "- A rule with several places gets one entry for each of them. A place can hold several rules.",
-    "- Leave out the rules that hold everywhere, such as naming or style. Their file keeps them.",
+    "- Leave out the rules that have no such place, such as naming or style. Their file keeps them.",
     "- Leave out self-referential command tautologies that only tell the caller to run the command itself without a constraint, flag, or caveat, and include the preceding sentence in `quote` whenever the rule depends on it for context.",
-    "- For a section without such a rule, add `{ \"file\": \"<the file>\", \"section\": \"<the heading>\", \"reason\": \"<why none of its rules belongs to a command or a path>\" }`. A file without a heading needs no `section`.",
+    `- For a section without such a rule, add \`{ "file": "<the file>", "section": "<the heading>", "reason": "<why none of its rules belongs to ${places}>" }\`. A file without a heading needs no \`section\`.`,
     "- One reason with a folder as `file` and without `section` holds for every rule file in the folder, such as a folder of templates.",
+    `- Once every section has its answer, \`onboard --check\` asks about each file and folder that the rule files name${isGitRepo ? ", and about commands such as `git push`," : ""} when no rule shows up there. Read the sections that it names again. Then add the rule, or \`{ "path": "<the file or folder>", "reason": "<why no rule belongs there>" }\`${isGitRepo ? '; for a command, write `"command"` in place of `"path"`' : ""}.`,
+    ...(isGitRepo
+      ? ["- A rule belongs to one step of the work, such as running a command or writing a text. `onboard --check` asks for that step when the rule would have shown up at many of the last commits. Give the rule the `command`, the `path` or the `text` of the step, or keep its place and add `\"reason\": \"<why every change there needs the rule>\"`."]
+      : []),
     "",
     "These are the rules of the project itself, so take them over without asking the developer.",
     "",

@@ -42,10 +42,12 @@ export interface TargetMatchHints {
 /** The activation window of a conditional instruction of the registry. */
 export type TargetInstructionTrigger = PromptTrigger
 
-/** A command or a path as it occurs in the project, at which a conditional instruction has to arrive. */
+/** A command, a path or a written text as it occurs in the project, at which a conditional instruction has to arrive. */
 export interface InstructionExample {
   readonly command?: string
   readonly path?: string
+  /** A text that a tool call writes into a file. */
+  readonly text?: string
 }
 
 /** Declarative per-target conditional instruction injection. */
@@ -67,10 +69,12 @@ export interface TargetInstructionSpec {
   readonly followUpCheck?: FollowUpCheck
   /** Optional history-observable condition showing that the situation occurred. */
   readonly situationCheck?: SituationCheck
-  /** The command or the path with which `rizzstructions onboard --check` tries the conditional instruction. */
+  /** The command, the path or the written text with which `rizzstructions onboard --check` tries the conditional instruction. */
   readonly example?: InstructionExample
   /** The file of the project from which the forms are quoted word for word, relative to the project directory. */
   readonly quotedFrom?: string
+  /** Why every change at the place of a quoted rule needs the rule; an answer for `rizzstructions onboard --check`, not for an agent at work. */
+  readonly reason?: string
   /** The environments the prompt belongs to (for example `wsl`). */
   readonly env?: readonly string[]
   /** The three required forms of the prompt (full, brief, and nudge). */
@@ -83,6 +87,14 @@ export interface RuleFileReason {
   readonly file: string
   /** The heading of the section; a folder and a file without a heading have none. */
   readonly section?: string
+  readonly reason: string
+}
+
+/** Why no rule of the project belongs to a file, a folder or a command. An entry names one of them. */
+export interface PlaceReason {
+  /** The file or the folder, relative to the project directory. */
+  readonly path?: string
+  readonly command?: string
   readonly reason: string
 }
 
@@ -105,7 +117,7 @@ export interface TargetSpec {
   /** Target-specific conditional instruction injections (active only when this target is loaded). */
   readonly conditionalInstructions?: readonly TargetInstructionSpec[]
   /** The sections of the rule files from which no rule was taken; a rule that was taken is a conditional instruction. */
-  readonly ruleFiles?: readonly RuleFileReason[]
+  readonly ruleFiles?: readonly (RuleFileReason | PlaceReason)[]
   /**
    * The `develop` / `use` split of this target.
    *

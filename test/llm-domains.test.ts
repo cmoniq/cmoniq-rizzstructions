@@ -30,7 +30,7 @@ test("parseLlmClassification extracts validated domains and preserves backward c
         "technical-writing",
       ],
     }),
-    ["reqcoon", "marvin"],
+    ["reqcoon", "maple"],
     ["web-design", "technical-writing"],
   )
 
@@ -43,9 +43,9 @@ test("parseLlmClassification extracts validated domains and preserves backward c
 
   // Legacy JSON without domains still works identically
   const legacy = parseLlmClassification(
-    JSON.stringify({ target: "marvin", confidence: 0.82, phrase: "check calendar" }),
-    ["reqcoon", "marvin"],
+    JSON.stringify({ target: "maple", confidence: 0.82, phrase: "check calendar" }),
+    ["reqcoon", "maple"],
   )
-  assert.equal(legacy.target, "marvin")
+  assert.equal(legacy.target, "maple")
   assert.equal(legacy.domains, undefined)
 })

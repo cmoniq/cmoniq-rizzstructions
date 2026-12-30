@@ -1,6 +1,6 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
-import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/response-opening.js"
+import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/contract-snapshot.js"
 import { openRequestTexts } from "../core/open-requests.js"
 import { ContractStore, restoreContract } from "./contract-store.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
@@ -28,6 +28,7 @@ import { SessionIdeMcpState } from "./session-ide-mcp-state.js"
 import { SessionQuotaAdviceState } from "./session-quota-advice-state.js"
 import { SessionWakeupState } from "./session-wakeup-state.js"
 import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } from "./skills.js"
+import { AddedLineTracker } from "./added-line-tracker.js"
 import { instructionPayload, notifiedDelivery, sortDeliveries } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
 import { SessionHandbookResolver } from "./handbook-resolution.js"
@@ -91,6 +92,7 @@ export class ServiceSessions {
   private readonly targets = new Map<string, readonly string[]>()
   /** Session-to-IDE PID links and machine-wide stale MCP server state. */
   private readonly ideMcp = new SessionIdeMcpState()
+  private readonly addedLines = new AddedLineTracker()
   /** Machine-wide quota-advice snapshots pushed by quotapus and per-session dedup state. */
   private readonly quotaAdvice: SessionQuotaAdviceState
   /** Machine-wide deferred-wakeups snapshots pushed by rattorney and per-session dedup state. */
@@ -273,15 +275,9 @@ export class ServiceSessions {
     this.memory.reported.set(key, reported)
 
     const identification = decided || observeOnly || focus ? undefined : await this.identifyForSession(key, request)
-    if (identification && !identification.ok) {
-      if (!reported.has("model-unavailable")) {
-        reported.add("model-unavailable")
-        missing.push({
-          owner: "rizzstructions",
-          reason: "model-unavailable",
-          detail: identification.error.message,
-        })
-      }
+    if (identification && !identification.ok && !reported.has("model-unavailable")) {
+      reported.add("model-unavailable")
+      missing.push({ owner: "rizzstructions", reason: "model-unavailable", detail: identification.error.message })
     }
     const identified = observed ?? (identification?.ok ? identification.identification : undefined)
     const baseScope = decided
@@ -310,14 +306,16 @@ export class ServiceSessions {
       if (moment === "post-tool") engine.noteToolCall(key)
     }
 
-    const joined = this.memory.joinedSkills.get(key) ?? new Set<string>()
-    this.memory.joinedSkills.set(key, joined)
+    if (!observeOnly && effectiveRequest.moments.includes("compaction")) this.memory.removeIdleSkills(key, focus)
+    const { joined, idle } = this.memory.waitingSkillsOf(key)
     const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, {
-      published: scope, joined, recentPaths, focus, calledManuals, requests: openRequests, changedPaths, machineEnv: this.machineEnv,
+      published: scope, joined, idle, recentPaths, focus, calledManuals, requests: openRequests, changedPaths, machineEnv: this.machineEnv,
     })
 
     const before = engine.getTrace(key).length
-    const payload = instructionPayload(facts, changedPaths)
+    const added = await this.addedLines.observe(engine, key, effectiveRequest)
+    missing.push(...added.missing)
+    const payload = instructionPayload(facts, changedPaths, added.lines)
     const due = await registryDeliveries(engine, key, effectiveRequest, payload)
 
     if (observeOnly) {
@@ -383,6 +381,7 @@ export class ServiceSessions {
       this.ideMcp.deleteSession(key)
       this.wakeupState.deleteSession(key)
       this.contracts.forget(key)
+      this.addedLines.forget(key)
       engine.clearSession(key)
       this.engines.delete(key)
       this.live.delete(key)

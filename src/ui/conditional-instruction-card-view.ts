@@ -44,6 +44,7 @@ function renderInstructionCard(c, cidx, scope) {
   if ((trigger.when.pathContains || []).length) triggerParts.push("paths");
   if (trigger.when.commandMatches) triggerParts.push("command");
   if ((trigger.when.namesPath || []).length) triggerParts.push("named paths");
+  if (trigger.when.addsText) triggerParts.push("written text");
   if ((trigger.when.tools || []).length) triggerParts.push("tools");
   const triggerSummary = (triggerParts.length ? triggerParts.join(", ") : "always") + (until.kind ? " · until " + until.kind : "");
   return \`

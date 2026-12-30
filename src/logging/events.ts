@@ -46,6 +46,9 @@ export const SERVICE_STARTED = "rizzstructions.service.started"
 /** A used text could not be added to the collection of used texts. */
 export const USED_TEXT_NOT_KEPT = "rizzstructions.used_text.not_kept"
 
+/** Git could not read the last commits of a project. */
+export const COMMITS_NOT_READ = "rizzstructions.commits.not_read"
+
 /** The end of the service of the machine. */
 export const SERVICE_STOPPED = "rizzstructions.service.stopped"
 

@@ -116,6 +116,8 @@ export interface InstructionMoment {
   readonly path?: string
   /** The command the tool runs. */
   readonly command?: string
+  /** The lines that the tool call added to the files of its git repository. */
+  readonly addedLines?: readonly string[]
   /** The root of the project in which the tool runs. */
   readonly projectDir?: string
   /** What the command printed; the empty text when it printed nothing. */
@@ -206,6 +208,7 @@ function factsOf(input: InstructionMoment): PromptFacts {
     tool: input.tool ? canonicalToolName(input.tool) : undefined,
     path: input.path ? normalizeInstructionPath(input.path) : undefined,
     command: input.command ?? "",
+    ...(input.addedLines ? { addedLines: input.addedLines } : {}),
     ...(input.projectDir ? { projectDir: input.projectDir } : {}),
     output: input.output ?? "",
     prompt: input.prompt ?? "",

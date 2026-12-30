@@ -54,18 +54,18 @@ const REGISTRY: TargetRegistry = {
           skills: ["write-tests", "edit-init-only"],
           conditionalInstructions: [
             {
-              id: "distrolocs-rule",
-              label: "distrolocs rule",
+              id: "sync-links-rule",
+              label: "sync-links rule",
               on: ["tool.after"],
               priority: "normal",
               trigger: {
-                when: { pathContains: ["02_configs/simon-distrolocs/"] },
-                followUpAction: "Verify distrolocs mappings.",
+                when: { pathContains: ["02_configs/sync-links/"] },
+                followUpAction: "Verify sync-links mappings.",
               },
               forms: {
-                full: "Distrolocs mapping changed — verify paths.",
-                brief: "Verify distrolocs mappings.",
-                nudge: "Check distrolocs.",
+                full: "Sync-links mapping changed — verify paths.",
+                brief: "Verify sync-links mappings.",
+                nudge: "Check sync-links.",
               },
             },
             {
@@ -147,7 +147,7 @@ async function createFixture(): Promise<ShellTriggerFixture> {
   const workbenchDir = join(dir, "sample-workbench")
   const scratchDir = join(dir, "scratch-outside")
   const unknownRepoDir = join(dir, "unknown-repo")
-  const symlinkDir = join(dir, "live-distrolocs")
+  const symlinkDir = join(dir, "live-sync-links")
 
   mkdirSync(join(workbenchDir, ".git"), { recursive: true })
   writeFileSync(
@@ -155,12 +155,12 @@ async function createFixture(): Promise<ShellTriggerFixture> {
     '[remote "origin"]\n\turl = https://git.example.invalid/dev/sample-workbench.git\n',
   )
   mkdirSync(join(workbenchDir, "rizzdeck"), { recursive: true })
-  mkdirSync(join(workbenchDir, "02_configs", "simon-distrolocs"), { recursive: true })
+  mkdirSync(join(workbenchDir, "02_configs", "sync-links"), { recursive: true })
   mkdirSync(join(workbenchDir, "01_systems_init"), { recursive: true })
   mkdirSync(join(workbenchDir, "src"), { recursive: true })
 
   mkdirSync(join(scratchDir, "rizzdeck"), { recursive: true })
-  mkdirSync(join(scratchDir, "02_configs", "simon-distrolocs"), { recursive: true })
+  mkdirSync(join(scratchDir, "02_configs", "sync-links"), { recursive: true })
   mkdirSync(join(scratchDir, "src"), { recursive: true })
 
   mkdirSync(join(unknownRepoDir, ".git"), { recursive: true })
@@ -170,7 +170,7 @@ async function createFixture(): Promise<ShellTriggerFixture> {
   )
   mkdirSync(join(unknownRepoDir, "rizzdeck"), { recursive: true })
 
-  symlinkSync(join(workbenchDir, "02_configs", "simon-distrolocs"), symlinkDir)
+  symlinkSync(join(workbenchDir, "02_configs", "sync-links"), symlinkDir)
 
   mkdirSync(join(playbook, "targets", "sample-workbench", "skills", "write-tests"), { recursive: true })
   mkdirSync(join(playbook, "targets", "sample-workbench", "skills", "edit-init-only"), { recursive: true })
@@ -312,10 +312,10 @@ test("a project file written by a shell command opens pathContains-only rizzplay
 
     // 2. Playbook conditional instruction (pathContains only) opens on the same shell tool call, including through a symlink into the project.
     await publishWrite(2, [join(fx.symlinkDir, "manifest.toml")])
-    const distrolocsAnswer = await postTool("python3 sync.py")
+    const syncLinksAnswer = await postTool("python3 sync.py")
     assert.ok(
-      deliveredIds(distrolocsAnswer).includes("sample-workbench:distrolocs-rule"),
-      `expected distrolocs-rule in ${JSON.stringify(deliveredIds(distrolocsAnswer))}`,
+      deliveredIds(syncLinksAnswer).includes("sample-workbench:sync-links-rule"),
+      `expected sync-links-rule in ${JSON.stringify(deliveredIds(syncLinksAnswer))}`,
     )
 
     // 3. Playbook skill (pathContains only) opens on the same shell tool call.
@@ -363,19 +363,19 @@ test("a file that a shell command only reads, and a file outside every project, 
     // 1. Read-only shell commands mentioning matching project paths open no path condition.
     for (const cmd of [
       `cat ${join(fx.workbenchDir, "rizzdeck", "rizzdeck.json")}`,
-      `grep -n mapping ${join(fx.workbenchDir, "02_configs", "simon-distrolocs", "manifest.toml")}`,
+      `grep -n mapping ${join(fx.workbenchDir, "02_configs", "sync-links", "manifest.toml")}`,
       `rg test ${join(fx.workbenchDir, "src", "feature.test.ts")}`,
     ]) {
       const ids = deliveredIds(await postTool(cmd))
       assert.equal(ids.includes("rizzplay:demo:skill:write-demo-deck"), false, cmd)
-      assert.equal(ids.includes("sample-workbench:distrolocs-rule"), false, cmd)
+      assert.equal(ids.includes("sample-workbench:sync-links-rule"), false, cmd)
       assert.equal(ids.includes("skill:write-tests:full"), false, cmd)
     }
 
     // 2. Shell writes outside every project (temp scratch, unregistered git repo, system path) open no path condition.
     const outsidePaths = [
       join(fx.scratchDir, "rizzdeck", "rizzdeck.json"),
-      join(fx.scratchDir, "02_configs", "simon-distrolocs", "manifest.toml"),
+      join(fx.scratchDir, "02_configs", "sync-links", "manifest.toml"),
       join(fx.scratchDir, "src", "feature.test.ts"),
       join(fx.unknownRepoDir, "rizzdeck", "rizzdeck.json"),
       "/usr/local/share/rizzdeck/rizzdeck.json",
@@ -383,7 +383,7 @@ test("a file that a shell command only reads, and a file outside every project, 
     await postContract({ at: ts(2), paths: outsidePaths })
     const outsideIds = deliveredIds(await postTool("python3 write_scratch.py"))
     assert.equal(outsideIds.includes("rizzplay:demo:skill:write-demo-deck"), false)
-    assert.equal(outsideIds.includes("sample-workbench:distrolocs-rule"), false)
+    assert.equal(outsideIds.includes("sample-workbench:sync-links-rule"), false)
     assert.equal(outsideIds.includes("skill:write-tests:full"), false)
   } finally {
     await fx.cleanup()

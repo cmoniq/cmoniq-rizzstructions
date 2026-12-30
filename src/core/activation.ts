@@ -44,10 +44,14 @@ export function factsOf(ctx: InstructionContext, env: readonly string[]): Prompt
   const changedPaths = Array.isArray(payload.changedPaths)
     ? payload.changedPaths.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
     : undefined
+  const addedLines = Array.isArray(payload.addedLines)
+    ? payload.addedLines.filter((entry): entry is string => typeof entry === "string")
+    : undefined
   return {
     tool: typeof payload.tool === "string" ? payload.tool : undefined,
     path: typeof payload.path === "string" ? payload.path : undefined,
     ...(changedPaths && changedPaths.length > 0 ? { changedPaths } : {}),
+    ...(addedLines && addedLines.length > 0 ? { addedLines } : {}),
     command: typeof payload.command === "string" ? payload.command : undefined,
     projectDir: typeof payload.projectDir === "string" ? payload.projectDir : undefined,
     output: typeof payload.output === "string" ? payload.output : undefined,
@@ -76,7 +80,7 @@ function matchesTrigger(instruction: ConditionalInstruction, facts: PromptFacts)
 }
 
 /** Whether the focus of the session names the prompt. */
-function namedByFocus(instruction: ConditionalInstruction, facts: PromptFacts): boolean {
+export function namedByFocus(instruction: ConditionalInstruction, facts: PromptFacts): boolean {
   return instruction.ability !== undefined && (facts.abilities ?? []).includes(instruction.ability)
 }
 
@@ -85,7 +89,7 @@ function namedByFocus(instruction: ConditionalInstruction, facts: PromptFacts): 
  *
  * A prompt with a trigger starts inactive and waits for its condition, unless the focus names it;
  * a prompt without one belongs to its scope for as long as the scope lasts. A prompt whose window
- * is over does not come back.
+ * is over does not come back; a skill that a compaction took out does, with its next match.
  */
 export function decideActivation(
   instruction: ConditionalInstruction,
@@ -105,6 +109,7 @@ export function decideActivation(
   } else if (matches) {
     led.onlyNamed = false
   }
+  if (matches) led.isIdle = false
   // An open request opens a window and does not say again what it brought: it is no moment of the
   // work, it holds until the request is closed.
   const comesAgain = trigger !== undefined && matchesPromptTrigger(trigger, { ...facts, requests: [] })
