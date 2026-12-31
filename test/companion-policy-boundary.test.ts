@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -123,7 +123,11 @@ async function confirmHandoff(
   assert.equal(reply.applied, true)
 }
 
-test("t-93c969: changed quota advice contribution between selection and handoff never marks the newer target as seen", async () => {
+test("t-93c969: changed quota advice contribution between selection and handoff never marks the newer target as seen", async (t) => {
+  if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+    t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+    return
+  }
   const dir = mkdtempSync(join(tmpdir(), "rizz-companion-quota-"))
   const configDir = join(dir, "playbook")
   const memoryDir = join(dir, "memory")
@@ -208,7 +212,11 @@ test("t-93c969: changed quota advice contribution between selection and handoff 
   }
 })
 
-test("t-93c969: queued quota advice contribution superseded by live update drops stale text and surfaces newer target", async () => {
+test("t-93c969: queued quota advice contribution superseded by live update drops stale text and surfaces newer target", async (t) => {
+  if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+    t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+    return
+  }
   const dir = mkdtempSync(join(tmpdir(), "rizz-companion-quota-queued-"))
   const configDir = join(dir, "playbook")
   const memoryDir = join(dir, "memory")
@@ -312,7 +320,11 @@ function installBundledRattorneyWakeupContribution(env: NodeJS.ProcessEnv): Rizz
   return compiled
 }
 
-test("t-93c969: wake-up live update between selection and handoff, restart with pending queue, and snooze withdrawal via generic contributions", async () => {
+test("t-93c969: wake-up live update between selection and handoff, restart with pending queue, and snooze withdrawal via generic contributions", async (t) => {
+  if (!existsSync(RATTORNEY_BUNDLED_RIZZPLAY)) {
+    t.skip("sibling rattorney rizzplay is unavailable in standalone repository")
+    return
+  }
   const dir = mkdtempSync(join(tmpdir(), "rizz-companion-wakeup-"))
   const configDir = join(dir, "playbook")
   const memoryDir = join(dir, "memory")
@@ -471,7 +483,11 @@ test("t-93c969: wake-up live update between selection and handoff, restart with 
   }
 })
 
-test("t-3701f2: generic contribution handoff rollback never advances deliveredRevision for reqcoon chain-propagation", async () => {
+test("t-3701f2: generic contribution handoff rollback never advances deliveredRevision for reqcoon chain-propagation", async (t) => {
+  if (!existsSync(resolve(RIZZSTRUCTIONS_ROOT, "../reqcoon/rizzplay/reqcoon.json"))) {
+    t.skip("sibling reqcoon rizzplay is unavailable in standalone repository")
+    return
+  }
   const dir = mkdtempSync(join(tmpdir(), "rizz-companion-chain-rollback-"))
   const configDir = join(dir, "playbook")
   const memoryDir = join(dir, "memory")

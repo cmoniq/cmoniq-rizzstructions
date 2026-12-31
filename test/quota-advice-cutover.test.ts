@@ -106,7 +106,11 @@ describe("t-fa62e0: quota-advice cutover and standalone rizzstructions runtime",
     assert.deepEqual(offenders, [], `unexpected quota-advice policy/wording found in rizzstructions/src: ${offenders.join("; ")}`)
   })
 
-  it("ignores legacy namespace-only quota-advice payloads and delivers advice solely via Quotapus contributions", async () => {
+  it("ignores legacy namespace-only quota-advice payloads and delivers advice solely via Quotapus contributions", async (t) => {
+    if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+      t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+      return
+    }
     const machine = createContributionTestMachine("riz-cutover-only-")
     const compiled = installBundledQuotapusRizzplay(machine.env)
     const service = await startRizzstructionsService({ configDir: machine.configDir, env: machine.env })

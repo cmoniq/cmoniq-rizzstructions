@@ -3,7 +3,7 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -524,13 +524,17 @@ test("--since filters records strictly at the inclusive UTC midnight boundary an
   })
 })
 
-test("classifies remaining built-in engine prompts as source builtin and measures reqcoon requirement-identification via rizzplay contribution aliases", async () => {
+test("classifies remaining built-in engine prompts as source builtin and measures reqcoon requirement-identification via rizzplay contribution aliases", async (t) => {
+  const reqcoonRizzplayPath = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../reqcoon/rizzplay/reqcoon.json",
+  )
+  if (!existsSync(reqcoonRizzplayPath)) {
+    t.skip("sibling reqcoon rizzplay is unavailable in standalone repository")
+    return
+  }
   await withTempWorkspace(async ({ configDir, historyDir, xdgConfig }) => {
     writePlaybook(configDir, { general: {} })
-    const reqcoonRizzplayPath = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      "../../../reqcoon/rizzplay/reqcoon.json",
-    )
     const reqcoonRizzplay = JSON.parse(readFileSync(reqcoonRizzplayPath, "utf8")) as Rizzplay
     writeRizzplay(xdgConfig, "reqcoon", reqcoonRizzplay)
     writeHistory(join(historyDir, "claude-code__builtins.jsonl"), [

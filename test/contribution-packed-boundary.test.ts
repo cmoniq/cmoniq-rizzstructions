@@ -40,7 +40,12 @@ function packAndExtract(packageDir: string, workDir: string, name: string): {
   return { extractedDir: join(extractedDir, "package"), entries: listing }
 }
 
-test("t-88bd63: packed @cmoniq/cmoniq-rizzler and @cmoniq/cmoniq-rizzstructions tarballs expose the generic contribution boundary", async () => {
+test("t-88bd63: packed @cmoniq/cmoniq-rizzler and @cmoniq/cmoniq-rizzstructions tarballs expose the generic contribution boundary", async (t) => {
+  const siblingDirs = [RIZZLER_ROOT, QUOTAPUS_ROOT, WOTTER_ROOT, RATTORNEY_ROOT, REQCOON_ROOT]
+  if (siblingDirs.some((dir) => !existsSync(join(dir, "package.json")))) {
+    t.skip("sibling workspace packages are unavailable in standalone repository")
+    return
+  }
   const workDir = mkdtempSync(join(tmpdir(), "riz-packed-boundary-"))
   try {
     const rizzlerPacked = packAndExtract(RIZZLER_ROOT, workDir, "rizzler")

@@ -12,7 +12,7 @@
  *   privilege-simulation fields, and `src/contributions/` contains zero privilege-tier branches.
  */
 import assert from "node:assert/strict"
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -385,9 +385,11 @@ describe("owner-only and less-privileged contributions through one generic lifec
         ...readdirSync(join(RIZZSTRUCTIONS_ROOT, "src/contributions"))
           .filter((f) => f.endsWith(".ts"))
           .map((f) => join(RIZZSTRUCTIONS_ROOT, "src/contributions", f)),
-        join(RIZZLER_ROOT, "src/contribution-types.ts"),
-        join(RIZZLER_ROOT, "src/validate-contributions.ts"),
-        join(RIZZLER_ROOT, "src/validate-contribution-rules.ts"),
+        ...[
+          join(RIZZLER_ROOT, "src/contribution-types.ts"),
+          join(RIZZLER_ROOT, "src/validate-contributions.ts"),
+          join(RIZZLER_ROOT, "src/validate-contribution-rules.ts"),
+        ].filter((f) => existsSync(f)),
       ]
       for (const file of sourceFiles) {
         const body = readFileSync(file, "utf8")

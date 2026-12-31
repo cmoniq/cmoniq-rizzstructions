@@ -4,7 +4,7 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createClaudeCodeAdapter, runHook } from "@cmoniq/cmoniq-ide-adapter"
@@ -176,7 +176,11 @@ function quotaContributionBody(compiled: RizzplayContribution, revision: number,
   }
 }
 
-test("t-d4924c (Check 3): restart with deferred items (emit, withdraw, drop stale advice, no duplicate notification) and failed quota/wake-up handoff preserving suppression allowance", async () => {
+test("t-d4924c (Check 3): restart with deferred items (emit, withdraw, drop stale advice, no duplicate notification) and failed quota/wake-up handoff preserving suppression allowance", async (t) => {
+  if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY) || !existsSync(RATTORNEY_BUNDLED_RIZZPLAY)) {
+    t.skip("sibling companion rizzplays are unavailable in standalone repository")
+    return
+  }
   const { env, dir } = machine()
   const configDir = env["RIZZSTRUCTIONS_CONFIG_DIR"]!
   const historyDir = join(dir, "history")

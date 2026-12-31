@@ -4,7 +4,7 @@
  */
 
 import assert from "node:assert/strict"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -200,7 +200,11 @@ describe("t-7da6b6: generic advice delivery state (zero quota or provider knowle
     }
   })
 
-  it("uses one Quotapus snapshot across two IDEs with different subscriptions and gives each the right outcome", async () => {
+  it("uses one Quotapus snapshot across two IDEs with different subscriptions and gives each the right outcome", async (t) => {
+    if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+      t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+      return
+    }
     const machine = createContributionTestMachine("riz-multi-ide-")
     const compiled = installBundledQuotapusRizzplay(machine.env)
     const service = await startRizzstructionsService({ configDir: machine.configDir, env: machine.env })
@@ -305,7 +309,11 @@ describe("t-7da6b6: generic advice delivery state (zero quota or provider knowle
     }
   })
 
-  it("never lets a deferred, superseded, or failed recommendation silence a newer target", async () => {
+  it("never lets a deferred, superseded, or failed recommendation silence a newer target", async (t) => {
+    if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+      t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+      return
+    }
     const machine = createContributionTestMachine("riz-defer-fail-")
     writeCrowdedOpeningTargets(machine.configDir)
     const compiled = installBundledQuotapusRizzplay(machine.env)
@@ -468,7 +476,11 @@ describe("t-7da6b6: generic advice delivery state (zero quota or provider knowle
     }
   })
 
-  it("suppresses repeats across service restart after confirmed delivery and resumes when target changes", async () => {
+  it("suppresses repeats across service restart after confirmed delivery and resumes when target changes", async (t) => {
+    if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
+      t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
+      return
+    }
     const machine = createContributionTestMachine("riz-restart-")
     const memoryDir = join(machine.dir, "session-memory")
     const compiled = installBundledQuotapusRizzplay(machine.env)
