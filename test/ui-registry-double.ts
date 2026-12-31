@@ -13,9 +13,9 @@ export function skillEntriesOf(...ids: readonly string[]): NonNullable<TargetReg
 }
 
 export const BASE_REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions"),
+  skills: skillEntriesOf("follow-project-conventions"),
   general: {
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
     reminders: [
       { id: "precise", title: "PRECISE CHANGES", enabled: true, forms: { full: "Long precise rule.", brief: "Long precise rule.", nudge: "Short precise." } },
       { id: "breath", title: "BREATH & ALIGN", enabled: true, forms: { full: "Long breath only.", brief: "Long breath only.", nudge: "Long breath only." } },
@@ -31,8 +31,8 @@ export const BASE_REGISTRY: TargetRegistry = {
 }
 
 export const SCOPED_REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions", "maple-requirements", "communicate-with-maple", "use-rattorney", "legacy-skill"),
-  general: { alwaysSkills: ["follow-simons-conventions"] },
+  skills: skillEntriesOf("follow-project-conventions", "maple-requirements", "communicate-with-maple", "use-rattorney", "legacy-skill"),
+  general: { alwaysSkills: ["follow-project-conventions"] },
   targets: {
     maple: {
       colour: "accent",
@@ -58,7 +58,7 @@ export const SCOPED_REGISTRY: TargetRegistry = {
     },
     rattorney: {
       colour: "info",
-      description: "The request contract of Simon.",
+      description: "The request contract of the developer.",
       scopes: {
         use: {
           skills: ["use-rattorney"],
@@ -77,8 +77,8 @@ export const SCOPED_REGISTRY: TargetRegistry = {
 
 /** A registry that carries a domain and a project handbook that brings it along. Proves TST-RIZ-002, TST-RIZ-008, TST-RIZ-024, TST-RIZ-025 — the system requirements whose proof this suite carries. */
 export const DOMAIN_REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions", "design-craft"),
-  general: { alwaysSkills: ["follow-simons-conventions"] },
+  skills: skillEntriesOf("follow-project-conventions", "design-craft"),
+  general: { alwaysSkills: ["follow-project-conventions"] },
   domains: {
     "web-design": {
       description: "Web design principles.",
@@ -95,7 +95,7 @@ export const DOMAIN_REGISTRY: TargetRegistry = {
   targets: {
     board: {
       colour: "base",
-      description: "The board.",
+      description: "The remote server.",
       match: { hosts: ["192.0.2.10"] },
       domains: ["web-design"],
     },

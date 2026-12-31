@@ -82,7 +82,7 @@ async function setUpTool(machine: OnboardingMachine, instructions: readonly Targ
   return join(machine.home, "tool")
 }
 
-test("the untouched templates are open steps, and the replaced ones are none, for every kind of directory", async () => {
+test("the untouched templates are open steps, and the replaced ones are none, for every kind of directory (WF-RIZ-07)", async () => {
   await withMachine(async (machine) => {
     machine.put({
       "nothing-yet/": "",
@@ -333,7 +333,7 @@ test("the check tries a written text where git can tell what was written, and el
 test("a path counts as existing from the project directory and from the root of its repository", async () => {
   await withMachine(async (machine) => {
     machine.put({ ".git/": "", "shared/rules.md": "" })
-    const dir = await setUpTool(machine, [], "# Rules\n\nSee `cmd/main.go` and `shared/rules.md`, never `shared/gone.md`. The board is in `~/projects/board/README.md`.\n")
+    const dir = await setUpTool(machine, [], "# Rules\n\nSee `cmd/main.go` and `shared/rules.md`, never `shared/gone.md`. The remote server is in `~/projects/board/README.md`.\n")
     const { openSteps } = await check(machine, dir)
     assert.deepEqual(openSteps.map((step) => step.summary), ['The path "shared/gone.md" does not exist.'])
   })

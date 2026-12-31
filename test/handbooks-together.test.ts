@@ -21,21 +21,21 @@ import type { TargetRegistry } from "../src/targets/types.js"
 /**
  * The registry of the test: the project handbooks of the machine, with their hints.
  *
- * `simon-ide` names the repository, `harness` and `cmon-logging` name a project inside it,
+ * `workspace-ide` names the repository, `harness` and `cmon-logging` name a project inside it,
  * `board` names a repository and a host, `maple` names a project and a host, and `portal`
  * names a repository and a project.
  */
 const REGISTRY: TargetRegistry = {
   general: { description: "Global rules." },
   targets: {
-    "simon-ide": {
-      description: "The dotfiles of Simon.",
+    "workspace-ide": {
+      description: "The dotfiles of the developer.",
       match: { repos: ["sample-app"] },
     },
     harness: {
       description: "The harness of the agent.",
       match: {
-        paths: ["02_configs/opencode/simon-harness", "05_documentation/docs/harness", "07_agents_docs", "05_documentation"],
+        paths: ["02_configs/opencode/agent-harness", "05_documentation/docs/harness", "07_agents_docs", "05_documentation"],
       },
     },
     "cmon-logging": {
@@ -43,7 +43,7 @@ const REGISTRY: TargetRegistry = {
       match: { paths: ["08_devOps_projects/cmon-logging", "03_tools/lib/cmon_logging"] },
     },
     board: {
-      description: "The board of the company.",
+      description: "The remote server of the company.",
       match: {
         repos: ["homelab-host-docker"],
         hosts: ["192.0.2.10", "homelab-host", "git.example.invalid"],
@@ -102,11 +102,11 @@ async function handbooksOf(work: {
 test("the handbook of the repository joins the handbook of the project inside it", async () => {
   const joined = await handbooksOf({
     text: "work on the plugin of the harness",
-    paths: ["02_configs/opencode/simon-harness/plugin.ts"],
+    paths: ["02_configs/opencode/agent-harness/plugin.ts"],
     repo: "sample-app",
   })
 
-  assert.deepEqual(joined.handbooks, ["simon-ide", "harness"])
+  assert.deepEqual(joined.handbooks, ["workspace-ide", "harness"])
   assert.deepEqual(joined.competitors, [])
 })
 
@@ -117,13 +117,13 @@ test("the handbook of the repository joins the handbook of the other project ins
     repo: "sample-app",
   })
 
-  assert.deepEqual(joined.handbooks, ["simon-ide", "cmon-logging"])
+  assert.deepEqual(joined.handbooks, ["workspace-ide", "cmon-logging"])
 })
 
 test("the switch to the other project withdraws its handbook and keeps the one of the repository", async () => {
   const before = await handbooksOf({
     text: "work on the plugin of the harness",
-    paths: ["02_configs/opencode/simon-harness/plugin.ts"],
+    paths: ["02_configs/opencode/agent-harness/plugin.ts"],
     repo: "sample-app",
   })
   const after = await handbooksOf({
@@ -132,8 +132,8 @@ test("the switch to the other project withdraws its handbook and keeps the one o
     repo: "sample-app",
   })
 
-  assert.deepEqual(before.handbooks, ["simon-ide", "harness"])
-  assert.deepEqual(after.handbooks, ["simon-ide", "cmon-logging"])
+  assert.deepEqual(before.handbooks, ["workspace-ide", "harness"])
+  assert.deepEqual(after.handbooks, ["workspace-ide", "cmon-logging"])
 
   // The switch loads the handbooks that fit now: the handbook of the project that was left
   // is withdrawn, the handbook of the repository stays.
@@ -150,7 +150,7 @@ test("the switch to the other project withdraws its handbook and keeps the one o
     },
   )
 
-  assert.deepEqual(loaded, ["simon-ide", "cmon-logging"])
+  assert.deepEqual(loaded, ["workspace-ide", "cmon-logging"])
 })
 
 test("the handbook of the repository and the handbook of the project on the machine join the session", async () => {
@@ -171,7 +171,7 @@ test("the handbook of the project of a medical device keeps the handbook of the 
   })
 
   assert.deepEqual(joined.handbooks, ["portal"])
-  assert.deepEqual(joined.competitors.map((competitor) => competitor.id), ["simon-ide"])
+  assert.deepEqual(joined.competitors.map((competitor) => competitor.id), ["workspace-ide"])
 })
 
 test("the handbook of the machine keeps the handbook of the repository out", async () => {
@@ -180,7 +180,7 @@ test("the handbook of the machine keeps the handbook of the repository out", asy
     repo: "sample-app",
   })
 
-  assert.equal(joined.handbooks.includes("simon-ide"), false)
+  assert.equal(joined.handbooks.includes("workspace-ide"), false)
   assert.equal(joined.handbooks.includes("board"), true)
 })
 
@@ -189,8 +189,8 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
   const overlapping: TargetRegistry = {
     general: { description: "Global rules." },
     targets: {
-      "simon-ide": {
-        description: "The dotfiles of Simon.",
+      "workspace-ide": {
+        description: "The dotfiles of the developer.",
         match: { repos: ["sample-app"] },
       },
       harness: {
@@ -222,7 +222,7 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
     )
     assert.equal(byPath.ok, true)
     if (!byPath.ok) throw new Error("unreachable")
-    assert.deepEqual(byPath.identification.handbooks, ["simon-ide", "harness", "umbrella-site"])
+    assert.deepEqual(byPath.identification.handbooks, ["workspace-ide", "harness", "umbrella-site"])
     assert.deepEqual(byPath.identification.competitors ?? [], [])
 
     // A tie of words between nested handbooks never takes the handbook of the repository away
@@ -236,7 +236,7 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
     )
     assert.equal(wordTieNoModel.ok, true)
     if (!wordTieNoModel.ok) throw new Error("unreachable")
-    assert.deepEqual(wordTieNoModel.identification.handbooks, ["simon-ide"])
+    assert.deepEqual(wordTieNoModel.identification.handbooks, ["workspace-ide"])
 
     // ...and still asks the model when a model is available, joining its choice with the repository.
     let modelCalls = 0
@@ -262,7 +262,7 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
     assert.equal(modelCalls, 1)
     assert.equal(wordTieWithModel.ok, true)
     if (!wordTieWithModel.ok) throw new Error("unreachable")
-    assert.deepEqual(wordTieWithModel.identification.handbooks, ["umbrella-site", "simon-ide"])
+    assert.deepEqual(wordTieWithModel.identification.handbooks, ["umbrella-site", "workspace-ide"])
 
     // A tie of hosts between nested handbooks also keeps the repository handbook and asks the model.
     const hostTieNoModel = await identifyWork(
@@ -271,7 +271,7 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
     )
     assert.equal(hostTieNoModel.ok, true)
     if (!hostTieNoModel.ok) throw new Error("unreachable")
-    assert.deepEqual(hostTieNoModel.identification.handbooks, ["simon-ide"])
+    assert.deepEqual(hostTieNoModel.identification.handbooks, ["workspace-ide"])
 
     let hostModelCalls = 0
     const hostTieWithModel = await identifyWork(
@@ -293,7 +293,7 @@ test("SRQ-RIZ-003: a changed file claimed by two nested projects selects both an
     assert.equal(hostModelCalls, 1)
     assert.equal(hostTieWithModel.ok, true)
     if (!hostTieWithModel.ok) throw new Error("unreachable")
-    assert.deepEqual(hostTieWithModel.identification.handbooks, ["harness", "simon-ide"])
+    assert.deepEqual(hostTieWithModel.identification.handbooks, ["harness", "workspace-ide"])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

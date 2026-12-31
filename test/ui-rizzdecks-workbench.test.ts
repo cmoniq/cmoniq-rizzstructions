@@ -103,7 +103,7 @@ function createWorkbenchFixture() {
   }
 }
 
-test("discovers both tool and shared rizzdecks, live-compiles drafts, and saves atomically with pairings and outputs", async () => {
+test("WF-RIZ-03: discovers both tool and shared rizzdecks, live-compiles drafts, and saves atomically with pairings and outputs", async () => {
   const fx = createWorkbenchFixture()
   const ui = await startRizzstructionsUiServer({
     configDir: fx.configDir,

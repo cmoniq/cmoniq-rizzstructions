@@ -38,7 +38,6 @@ export interface ComposeEventDeliveriesInput {
   readonly incomingDeliveries: readonly ServiceDelivery[]
   readonly incomingMissing?: readonly ServiceMissing[]
   readonly includeContextMarks: boolean
-  readonly promptOnlyHost?: boolean
   readonly availableSource?: string
   readonly separator?: string
   readonly cancelledOrigins?: ReadonlySet<string>
@@ -114,7 +113,6 @@ export function composeMessage(input: ComposeMessageInput): CompositionResult {
   const byteLimit = Math.max(0, input.byteLimit)
   const promptLimit = input.promptEventByteLimit ?? ROOM_AT_PROMPT
   const toolLimit = input.toolEventByteLimit ?? ROOM_AT_TOOL_CALL
-  const promptOnlyHost = input.promptOnlyHost === true
   const isToolEvent = input.isToolEvent ?? (byteLimit >= toolLimit && byteLimit > 0)
   const includeContextMarks = input.includeContextMarks
   const budgetSizeOf = (text: string): number => utf8Bytes(text) + separatorBytes
@@ -152,8 +150,8 @@ export function composeMessage(input: ComposeMessageInput): CompositionResult {
     const waitsInVain = !isToolEvent && candidate.queued === true
     const maxLimit =
       byteLimit === 0
-        ? promptOnlyHost ? promptLimit : toolLimit
-        : promptOnlyHost || isToolEvent || waitsInVain ? byteLimit : Math.max(byteLimit, toolLimit)
+        ? toolLimit
+        : isToolEvent || waitsInVain ? byteLimit : Math.max(byteLimit, toolLimit)
     const rawBudget = budgetSizeOf(rawText)
     if (rawBudget <= maxLimit) {
       return { indexed, effectiveId: candidate.id, effectiveForm: intendedForm, effectiveText: rawText, downgradedFromFull: false, isTooLong: false, tooLongBudgetBytes: rawBudget }
@@ -256,7 +254,7 @@ export function composeMessage(input: ComposeMessageInput): CompositionResult {
       })
       record(makeDisposition(indexed, "placed", effectiveForm, downgradedFromFull ? "downgraded-oversized-full" : "placed", { id: effectiveId, text: effectiveText }))
     } else {
-      const waitsForTool = byteLimit > 0 && !isToolEvent && !promptOnlyHost && candidate.queued !== true && budgetSizeOf(effectiveText) > byteLimit && budgetSizeOf(effectiveText) <= toolLimit
+      const waitsForTool = byteLimit > 0 && !isToolEvent && candidate.queued !== true && budgetSizeOf(effectiveText) > byteLimit && budgetSizeOf(effectiveText) <= toolLimit
       const reason = byteLimit === 0 ? "event-has-no-budget" : waitsForTool ? "waits-for-tool-event" : "budget-exceeded"
       record(makeDisposition(indexed, "deferred", effectiveForm, reason, { attemptedBytes: utf8Bytes(effectiveText) }))
       remainingQueue.push({ ...candidate, queued: true })
@@ -317,7 +315,6 @@ export function composeEventDeliveries(input: ComposeEventDeliveriesInput): Comp
     byteLimit: byteLimitForEvent(input.event),
     includeContextMarks: input.includeContextMarks,
     isToolEvent: input.event.startsWith("tool."),
-    ...(input.promptOnlyHost !== undefined ? { promptOnlyHost: input.promptOnlyHost } : {}),
     ...(input.availableSource !== undefined ? { availableSource: input.availableSource } : {}),
     ...(input.separator !== undefined ? { separator: input.separator } : {}),
     ...(input.cancelledOrigins !== undefined ? { cancelledOrigins: input.cancelledOrigins } : {}),

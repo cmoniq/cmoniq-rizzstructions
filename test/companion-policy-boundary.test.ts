@@ -123,7 +123,7 @@ async function confirmHandoff(
   assert.equal(reply.applied, true)
 }
 
-test("t-93c969: changed quota advice contribution between selection and handoff never marks the newer target as seen", async (t) => {
+test("t-93c969: changed quota advice contribution between selection and handoff never marks the newer target as seen (WF-RIZ-06)", async (t) => {
   if (!existsSync(QUOTAPUS_BUNDLED_RIZZPLAY)) {
     t.skip("sibling quotapus rizzplay is unavailable in standalone repository")
     return

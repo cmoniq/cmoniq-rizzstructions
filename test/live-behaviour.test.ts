@@ -18,10 +18,10 @@ import { attachRizzstructionsProgram, startServiceHarness, type ServiceHarness }
 const COMPETING_REGISTRY: TargetRegistry = {
   general: {
     description: "Global rules.",
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
   },
   skills: {
-    "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
+    "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
     "maple-craft": { brief: "Maple craft brief.", nudge: "Maple craft." },
     "board-craft": { brief: "Board craft brief.", nudge: "Board craft." },
   },
@@ -273,7 +273,7 @@ test("Fault 2a: a rewritten general reminder speaks with its new wording, and re
 
   // Restored project-handbooks session after reload refreshes the rules of the handbook from disk.
   const persisted = new Map<string, any>([
-    ["s2", { target: { id: "maple", derived: true, loadedSkills: ["follow-simons-conventions", "maple-craft"] } }],
+    ["s2", { target: { id: "maple", derived: true, loadedSkills: ["follow-project-conventions", "maple-craft"] } }],
   ])
   const h = await startTargetsHarness(
     COMPETING_REGISTRY,
@@ -356,8 +356,8 @@ async function read(h: Harness, sessionID: string, filePath: string): Promise<vo
 test("TST-RIZ-003, TST-RIZ-015: a path that the agent only reads never makes a project handbook fit", async () => {
   const h = await startTargetsHarness()
   try {
-    // A session on maple reads the files of the board through three turns: the look of the
-    // drift sees the reads, and the board does not take over.
+    // A session on maple reads the files of the remote server through three turns: the look of the
+    // drift sees the reads, and the remote server does not take over.
     await say(h, "s1", "inspect configs/personal-assistant-stack/config.yaml")
     assert.equal(h.status.get("s1").target.id, "maple")
     for (let turn = 0; turn < 3; turn++) {
@@ -366,8 +366,8 @@ test("TST-RIZ-003, TST-RIZ-015: a path that the agent only reads never makes a p
     }
     assert.equal(h.status.get("s1").target.id, "maple")
 
-    // A session without a project handbook reads the files of the board: they do not make the
-    // handbook of the board fit.
+    // A session without a project handbook reads the files of the remote server: they do not make the
+    // handbook of the remote server fit.
     await say(h, "s2", "what do you think")
     await read(h, "s2", "homelab-host-docker/docker-compose.yml")
     await say(h, "s2", "and then")

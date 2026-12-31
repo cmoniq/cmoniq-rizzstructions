@@ -2,7 +2,7 @@
 title: "PRQ-RIZ-002 — Important instructions stay present"
 draft_state: ai-generated
 verified: 2026-12-26
-ai_reason: "Wording approved by Simon on 2026-12-26."
+ai_reason: "Wording approved by the developer on 2026-12-26."
 ---
 
 # PRQ-RIZ-002 — Important instructions stay present
@@ -19,7 +19,7 @@ needs them, and again after a compaction.
 ## Rationale
 
 An instruction helps most when it arrives at the moment it applies, and a compaction can remove
-it. Without reminders, Simon has to repeat his most important rules.
+it. Without reminders, the developer has to repeat his most important rules.
 
 ## Scope
 

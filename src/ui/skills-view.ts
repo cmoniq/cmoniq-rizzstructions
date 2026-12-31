@@ -309,8 +309,10 @@ window.STUDIO_SKILLS = {
     });
     const out = await res.json();
     if (!res.ok || !out.ok) {
-      showToast(out.error || "The skill files could not be written.", "err");
-      return out;
+      const errMsg = out.error || "The skill files could not be written.";
+      if (typeof showSaveError === "function") showSaveError(errMsg);
+      else showToast(errMsg, "err");
+      return { ok: false, error: errMsg };
     }
     skillsState.changed.clear();
     return out;

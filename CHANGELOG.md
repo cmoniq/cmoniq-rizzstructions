@@ -2,6 +2,26 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.17.0 - 2026-12-31
+
+### Added
+
+- Match `commandMatches` triggers by program and subcommand regardless of how the command is spelled.
+
+### Changed
+
+- Clarify workflow steps and document Antigravity tool-call text injection in the IDE comparison docs.
+
+### Fixed
+
+- Emit interface-map hints when a shell command reads a mapped file.
+- Preserve dirty editor state and show an explanation box when Studio Save & Apply fails.
+- Preserve handoff reports across parallel tool calls so delivered text is emitted once.
+
+### Documentation
+
+- Document how `commandMatches` parses commands and how events wait for parallel tool-call handoff reports.
+
 ## 0.16.0 - 2026-12-31
 
 ### added

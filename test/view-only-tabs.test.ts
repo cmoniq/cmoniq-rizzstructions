@@ -22,7 +22,7 @@ const CONTROLS = ["<input", "<textarea", "<select", "<button"]
 
 const REGISTRY: TargetRegistry = {
   general: {
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
     reminders: [
       {
         id: "precise",
@@ -43,7 +43,7 @@ const REGISTRY: TargetRegistry = {
   targets: {
     board: {
       colour: "error",
-      description: "The board of the grove.",
+      description: "The remote server of the grove.",
       match: { hosts: ["192.0.2.10"] },
       scopes: {
         develop: {
@@ -51,7 +51,7 @@ const REGISTRY: TargetRegistry = {
           conditionalInstructions: [
             {
               id: "watch-the-board",
-              label: "Watch the board",
+              label: "Watch the remote server",
               on: "prompt",
               forms: { full: "Watch it.", brief: "Watch it.", nudge: "Watch." },
             },
@@ -61,7 +61,7 @@ const REGISTRY: TargetRegistry = {
     },
   },
   domains: {
-    grove: { description: "The grove of the board." },
+    grove: { description: "The grove of the remote server." },
   },
 }
 
@@ -71,11 +71,11 @@ const MANUAL: TargetRegistry = {
 }
 
 const SKILL: StudioSkill = {
-  id: "follow-simons-conventions",
+  id: "follow-project-conventions",
   scope: { kind: "general" },
   alsoIn: [],
-  path: "skills/follow-simons-conventions/SKILL.md",
-  description: "The conventions of Simon.",
+  path: "skills/follow-project-conventions/SKILL.md",
+  description: "The conventions of the developer.",
   priority: "high",
   triggers: [{ tools: ["bash"] }],
   forms: {
@@ -92,7 +92,7 @@ function readOnlyTabs() {
   return renderReadOnlyTabs(REGISTRY, [SKILL])
 }
 
-test("the read-only tabs hold no control at all", () => {
+test("the read-only tabs hold no control at all (WF-RIZ-01, WF-RIZ-02)", () => {
   const tabs = readOnlyTabs()
   for (const [key, html] of Object.entries(tabs)) {
     for (const control of CONTROLS) {
@@ -104,13 +104,13 @@ test("the read-only tabs hold no control at all", () => {
 test("the read-only tabs show the rules as text", () => {
   const tabs = readOnlyTabs()
   assert.match(tabs.general, /PRECISE CHANGES/)
-  assert.match(tabs.general, /follow-simons-conventions/)
+  assert.match(tabs.general, /follow-project-conventions/)
   assert.match(tabs.general, /Do not stray\./)
-  assert.match(tabs.targets, /The board of the grove\./)
+  assert.match(tabs.targets, /The remote server of the grove\./)
   assert.match(tabs.targets, /targets\/board\/AGENTS\.md/)
-  assert.match(tabs.targets, /Watch the board/)
-  assert.match(tabs.domains, /The grove of the board\./)
-  assert.match(tabs.skills, /The conventions of Simon\./)
+  assert.match(tabs.targets, /Watch the remote server/)
+  assert.match(tabs.domains, /The grove of the remote server\./)
+  assert.match(tabs.skills, /The conventions of the developer\./)
   assert.match(tabs.skills, /Long form of the skill\./)
 })
 

@@ -11,7 +11,7 @@ import { startRizzstructionsUiServer } from "../src/ui/server.js"
 import { STUDIO_CLIENT_SHELL } from "../src/ui/studio-client-shell.js"
 import { buildRizzstructionsDiagnosticUiLink } from "../src/ui/ui-link.js"
 
-describe("rizzstructions Studio ?embed=pane, #rizzdeck/#skill deep links, and diagnostic uiLink", () => {
+describe("rizzstructions Studio ?embed=pane, #rizzdeck/#skill deep links, and diagnostic uiLink (WF-RIZ-01, WF-RIZ-03)", () => {
   it("renders data-embed=\"pane\" and #openFullLink on GET /?embed=pane and omits data-embed on GET /", async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "rizz-embed-ui-"))
     t.after(() => rmSync(dir, { recursive: true, force: true }))

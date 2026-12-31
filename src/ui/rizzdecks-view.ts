@@ -119,8 +119,10 @@ if (typeof window !== "undefined") {
       });
       const out = await res.json();
       if (!res.ok || !out.ok) {
-        if (typeof showToast === "function") showToast(out.error || "Rizzdeck save failed.", "err");
-        return { ok: false, error: out.error };
+        const errMsg = out.error || "Rizzdeck save failed.";
+        if (typeof showSaveError === "function") showSaveError(errMsg);
+        else if (typeof showToast === "function") showToast(errMsg, "err");
+        return { ok: false, error: errMsg };
       }
       RIZZDECKS.dirtyIds.clear();
       RIZZDECKS.dirtyBrandIds.clear();

@@ -2,7 +2,7 @@
 title: "UC-RIZ-003 — Keep my most important instructions in front of my agent"
 draft_state: ai-generated
 verified: 2026-12-26
-ai_reason: "Wording approved by Simon on 2026-12-26."
+ai_reason: "Wording approved by the developer on 2026-12-26."
 ---
 
 # UC-RIZ-003 — Keep my most important instructions in front of my agent
@@ -17,7 +17,7 @@ ai_reason: "Wording approved by Simon on 2026-12-26."
 
 ## The story
 
-Simon has written down his most important rules and skills once. After two hours and a compaction,
+the developer has written down his most important rules and skills once. After two hours and a compaction,
 the agent should still follow them without drowning the context. *rizzstructions gives the agent every reminder, rule and skill in full when its situation begins, again in full after a compaction while the work still needs it, and stays silent in between.*
 
 ## Actors

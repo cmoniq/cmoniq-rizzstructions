@@ -110,12 +110,11 @@ test("t-2b5679: exact UTF-8 boundaries and one byte over for both 7500 and 9500 
 
     const overByOne = exactByteCandidate("skill:utf8:full", exactBytes + 1, { multibytePrefix: "€🔥日本語-" })
     const over = composeMessage({
-      items: [overByOne],
+      // At a prompt a text of this size waits for a tool call once; a text that waited meets the exact limit.
+      items: [{ ...overByOne, queued: !isToolEvent }],
       byteLimit,
       includeContextMarks: true,
       isToolEvent,
-      // On prompt without waiting, 7501 fits later tool event so waits; pass queued=true to test exact prompt ceiling too.
-      promptOnlyHost: !isToolEvent,
     })
     assert.equal(over.placedPrompts.length, 1, `${label}: 1 byte over downgrades to brief`)
     assert.equal(over.placedPrompts[0]!.form, "brief", `${label}: never report brief as full`)
@@ -133,11 +132,11 @@ test("t-2b5679: custom separators, context marks on/off, missing reports, compet
   const exactCustom = exactByteCandidate("skill:sep:full", ROOM_AT_PROMPT - customSepBytes)
   const overCustom = exactByteCandidate("skill:sep:full", ROOM_AT_PROMPT - customSepBytes + 1)
   assert.equal(
-    composeMessage({ items: [exactCustom], byteLimit: ROOM_AT_PROMPT, separator: customSep, includeContextMarks: true, promptOnlyHost: true }).placedPrompts[0]!.form,
+    composeMessage({ items: [{ ...exactCustom, queued: true }], byteLimit: ROOM_AT_PROMPT, separator: customSep, includeContextMarks: true }).placedPrompts[0]!.form,
     "full",
   )
   assert.equal(
-    composeMessage({ items: [overCustom], byteLimit: ROOM_AT_PROMPT, separator: customSep, includeContextMarks: true, promptOnlyHost: true }).placedPrompts[0]!.form,
+    composeMessage({ items: [{ ...overCustom, queued: true }], byteLimit: ROOM_AT_PROMPT, separator: customSep, includeContextMarks: true }).placedPrompts[0]!.form,
     "brief",
   )
 
@@ -367,28 +366,6 @@ test("t-c5d606: impossible content produces an actionable refusal without suppre
   assert.match(res.text, /REFUSED: the instruction "notify:oversized"/)
   assert.match(res.text, /shorten the instruction or provide a brief form/)
   assert.ok(Buffer.byteLength(res.text, "utf8") <= ROOM_AT_PROMPT)
-})
-
-test("t-c5d606: prompt-only host shortens tool-sized full immediately instead of waiting in vain", () => {
-  const toolSized = exactByteCandidate("skill:tool-sized:full", 8_500, {
-    source: "/playbook/skills/tool-sized/SKILL.md",
-  })
-  const res = composeMessage({
-    items: [toolSized],
-    byteLimit: ROOM_AT_PROMPT,
-    includeContextMarks: false,
-    isToolEvent: false,
-    promptOnlyHost: true,
-  })
-
-  assert.equal(res.placedPrompts.length, 1)
-  assert.equal(res.placedPrompts[0]!.form, "brief")
-  assert.equal(res.dispositions[0]!.disposition, "placed")
-  assert.equal(res.dispositions[0]!.actualForm, "brief")
-  assert.equal(res.dispositions[0]!.reason, "downgraded-oversized-full")
-  assert.deepEqual(res.remainingQueue, [])
-  assert.match(res.text, /Read it before you go on: \/playbook\/skills\/tool-sized\/SKILL\.md/)
-  assert.doesNotMatch(res.text, /Informative note to all agents:/)
 })
 
 test("t-c5d606: queued full beats later nudge, new wording replaces stale wording, cancelled unsent item never leaks, no double-count across moments", () => {

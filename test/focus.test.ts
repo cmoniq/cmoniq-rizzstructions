@@ -45,7 +45,7 @@ function writeToolsRegistry(env: NodeJS.ProcessEnv, tools: Record<string, { enab
   writeFileSync(path, JSON.stringify({ version: 1, tools }), "utf8")
 }
 
-test("a session without a focus is delivered everything", () => {
+test("a session without a focus is delivered everything (WF-RIZ-05)", () => {
   const domain = prompt("rule:domain:general-development", "domain:general-development")
   assert.equal(focusAllowsPrompt(domain, undefined), true)
 })

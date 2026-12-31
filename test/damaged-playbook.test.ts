@@ -33,7 +33,7 @@ async function withMachine(
   }
 }
 
-test("doctor names the place of the error and never advises to replace the playbook", () =>
+test("WF-RIZ-10: doctor names the place of the error and never advises to replace the playbook", () =>
   withMachine(DAMAGED, async ({ targetsPath, command }) => {
     const { checks } = JSON.parse((await command("doctor", "--json")).stdout) as { checks: { name: string; ok: boolean; detail: string; remediation?: string }[] }
     const playbook = checks.find(({ name }) => name === "playbook")!

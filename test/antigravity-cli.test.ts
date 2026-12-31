@@ -76,28 +76,31 @@ test("the output of an Antigravity hook carries the conditional instruction into
   }
 })
 
-test("Antigravity tool.before and tool.after skip uncarried rizzstructions delivery without writing phantom state", async () => {
+test("the text of an Antigravity tool call reaches the agent before the next call of the model, also without the service", async () => {
   const fixture = writeFixture()
   try {
+    const session = { conversationId: "c-tool-text" }
     const before = await runAntigravityHook(fixture, {
+      ...session,
       hookEventName: "PreToolUse",
-      conversationId: "c-tool-skip",
       toolCall: { name: "run_command", args: { CommandLine: "git status" } },
     })
     assert.equal(before.stdout, "")
 
     const after = await runAntigravityHook(fixture, {
+      ...session,
       hookEventName: "PostToolUse",
-      conversationId: "c-tool-skip",
       toolCall: { name: "edit_file", args: { Path: "05_documentation/docs/index.md" } },
       result: "ok",
     })
-    assert.equal(after.stdout, "")
-    assert.equal(
-      existsSync(join(fixture.stateDir, "antigravity", "c-tool-skip.json")),
-      false,
-      "uncarried Antigravity tool hooks must not record phantom injected deliveries",
-    )
+    assert.equal(after.stdout, "", "Antigravity takes no text at a tool call")
+
+    const next = await runAntigravityHook(fixture, { ...session, hookEventName: "PreInvocation", invocationNum: 3 })
+    const text = (next.output?.injectSteps ?? []).map((step) => step.systemMessage.systemMessage).join("\n")
+    assert.match(text, /Run the Docusaurus build before pushing\./)
+
+    const later = await runAntigravityHook(fixture, { ...session, hookEventName: "PreInvocation", invocationNum: 4 })
+    assert.equal(later.stdout, "", "a text is spoken once")
   } finally {
     fixture.cleanup()
   }

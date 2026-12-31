@@ -27,7 +27,7 @@ export const REGISTRY: TargetRegistry = {
         develop: {
           rules: "targets/harness/AGENTS.md", rulesBrief: "Brief rules (targets/harness/AGENTS.md)", rulesNudge: "Nudge rules (targets/harness/AGENTS.md)",
           match: {
-            paths: ["02_configs/opencode/simon-harness"],
+            paths: ["02_configs/opencode/agent-harness"],
             keywords: ["opencode", "rizzstructions"],
           },
           conditionalInstructions: [
@@ -83,7 +83,7 @@ export const REGISTRY: TargetRegistry = {
 }
 
 export const DOCS_PATH = "05_documentation/docs/intro.md"
-export const WINDOWS_DOCS_PATH = "\\\\wsl.localhost\\Ubuntu\\home\\hmg70_simon\\sample-app\\05_documentation\\docs\\intro.md"
+export const WINDOWS_DOCS_PATH = "\\\\wsl.localhost\\Ubuntu\\home\\dev\\sample-app\\05_documentation\\docs\\intro.md"
 
 export const CLI = fileURLToPath(new URL("../../src/cli.js", import.meta.url))
 

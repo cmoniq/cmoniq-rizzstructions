@@ -109,7 +109,7 @@ async function confirmHandoff(
   assert.equal(res.status, 200)
 }
 
-test("t-10ecea Check 2: old v2 persisted state, hot reload, overlapping calls, forced interruption, outage fallback & reconnect, compaction, and deletion", async () => {
+test("t-10ecea Check 2: old v2 persisted state, hot reload, overlapping calls, forced interruption, outage fallback & reconnect, compaction, and deletion (WF-RIZ-05)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-accept-resilience-"))
   const configDir = join(dir, "playbook")
   const stateDir = join(dir, "state")

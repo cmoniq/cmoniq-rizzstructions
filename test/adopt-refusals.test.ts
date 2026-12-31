@@ -151,7 +151,7 @@ test("the command refuses a domain or a project handbook it does not know", asyn
 test("the command refuses two scopes at once", async () => {
   const box = sandbox({
     domains: { "web-design": { description: "The craft of the web." } },
-    targets: { board: { description: "The board of the house." } },
+    targets: { board: { description: "The remote server of the house." } },
   })
   const path = nativeSkill(box.home, "my-skill")
 
@@ -165,7 +165,7 @@ test("the command refuses two scopes at once", async () => {
 test("the command refuses a scope option that is empty", async () => {
   const box = sandbox({
     domains: { "web-design": { description: "The craft of the web." } },
-    targets: { board: { description: "The board of the house." } },
+    targets: { board: { description: "The remote server of the house." } },
   })
   const path = nativeSkill(box.home, "my-skill")
 
@@ -185,7 +185,7 @@ test("the command refuses a scope option that is empty", async () => {
 test("the command refuses a scope flag that carries no value", async () => {
   const box = sandbox({
     domains: { "web-design": { description: "The craft of the web." } },
-    targets: { board: { description: "The board of the house." } },
+    targets: { board: { description: "The remote server of the house." } },
   })
   const path = nativeSkill(box.home, "my-skill")
 

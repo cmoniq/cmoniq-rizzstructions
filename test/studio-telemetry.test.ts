@@ -91,7 +91,7 @@ function recordOf(session: string, seq = 1): InjectionStepRecord {
   }
 }
 
-test("the studio answers the sessions and the steps of the service", async () => {
+test("the studio answers the sessions and the steps of the service (WF-RIZ-04)", async () => {
   const configDir = makeConfigDir()
   const stateDir = makeStateDir()
   const env = machineEnv(stateDir)

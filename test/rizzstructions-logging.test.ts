@@ -124,7 +124,7 @@ test("the start of a run of the command line names the command the run was asked
   }
 })
 
-test("TST-RIZ-064: event outcome lines emit all required fields with identified_by naming paths or focus", async () => {
+test("WF-RIZ-09: TST-RIZ-064: event outcome lines emit all required fields with identified_by naming paths or focus", async () => {
   const { archive, dir } = await withService(
     async ({ url }) => {
       // 1. Unfocused write event matching target path -> identified_by=paths

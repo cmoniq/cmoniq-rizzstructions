@@ -16,9 +16,9 @@ import { skillEntriesOf } from "./ui-registry-double.js"
  */
 
 const REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions"),
+  skills: skillEntriesOf("follow-project-conventions"),
   general: {
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
     reminders: [{ id: "precise", title: "PRECISE CHANGES", enabled: true, forms: { full: "Long precise rule.", brief: "Long precise rule.", nudge: "Short precise." } }],
   },
   targets: {
@@ -38,7 +38,7 @@ function scratchWorld(): { dir: string; targetsPath: string } {
   return { dir, targetsPath }
 }
 
-test("the view-only studio refuses every request that changes something", async () => {
+test("WF-RIZ-01: the view-only studio refuses every request that changes something", async () => {
   const { dir, targetsPath } = scratchWorld()
   const before = readFileSync(targetsPath, "utf8")
 
@@ -81,6 +81,7 @@ test("the view-only page offers no way to change the rules", async () => {
     assert.match(html, /view-only-note/)
     assert.match(html, /class="view-only"/)
     assert.doesNotMatch(html, /id="saveBtn"/)
+    assert.doesNotMatch(html, /id="saveErrorBox"/)
     assert.doesNotMatch(html, /id="closeBtn"/)
 
     // The state says that the studio is view-only, so the page and the server

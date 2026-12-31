@@ -20,8 +20,8 @@ import { FakeQuotapus } from "./quotapus-double.js"
  * are used through their usage manuals, and the domains that cross the projects. Proves TST-RIZ-004, TST-RIZ-011, TST-RIZ-017, TST-RIZ-031 — the system requirements whose proof this suite carries.
  */
 export const DOMAIN_REGISTRY: TargetRegistry = {
-  general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-  skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." }, "shared-craft": { brief: "Shared craft brief.", nudge: "Shared craft." } },
+  general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
+  skills: { "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." }, "shared-craft": { brief: "Shared craft brief.", nudge: "Shared craft." } },
   targets: {
     noble: {
       description: "The game prototype.",
@@ -66,7 +66,7 @@ export const DOMAIN_REGISTRY: TargetRegistry = {
     "web-design": {
       description: "The craft of a web interface.",
       rules: "domains/web-design/AGENTS.md", rulesBrief: "Brief rules (domains/web-design/AGENTS.md)", rulesNudge: "Nudge rules (domains/web-design/AGENTS.md)",
-      skills: ["web-craft", "shared-craft", "follow-simons-conventions"],
+      skills: ["web-craft", "shared-craft", "follow-project-conventions"],
       match: { keywords: ["web design", "css layout"] },
       conditionalInstructions: [
         {

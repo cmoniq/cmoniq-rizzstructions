@@ -56,7 +56,7 @@ function sourceFiles(folder: string): string[] {
   return files
 }
 
-test("the refresh calls the push function of the tool and the tool writes the rizzplay", async () => {
+test("the refresh calls the push function of the tool and the tool writes the rizzplay (WF-RIZ-06)", async () => {
   const { env, dir } = machine()
   try {
     const deck = join(dir, "decks", "demo")

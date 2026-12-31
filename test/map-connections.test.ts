@@ -76,7 +76,7 @@ function createTempGitRepoWithWorktree(): {
   }
 }
 
-test("TST-RIZ-108: surfaces from, to, type, at and place on file read/edit once per file and session", async () => {
+test("TST-RIZ-108: surfaces from, to, type, at and place on file read/edit once per file and session (WF-RIZ-05)", async () => {
   const repoDir = mkdtempSync(join(tmpdir(), "rizz-map-src-"))
   try {
     mkdirSync(join(repoDir, "src"), { recursive: true })
@@ -160,6 +160,56 @@ test("TST-RIZ-108: surfaces from, to, type, at and place on file read/edit once 
     assert.match(pushed[2]!, /shop-api -> payments \(http\)/)
   } finally {
     rmSync(repoDir, { recursive: true, force: true })
+  }
+})
+
+/** The commands with which an agent reads `src/api.ts` through the shell, from the folder that holds `repo`. */
+const SHELL_READS: readonly (readonly [string, string])[] = [
+  ["a relative path behind a change of the folder", "cd repo && sed -n 1,20p src/api.ts"],
+  ["a relative path from the folder of the call", "cat repo/src/api.ts | head -5"],
+  ["a file of a search", "grep -n 'export' repo/src/plain.ts repo/src/api.ts"],
+  ["a script for another shell", "bash -c 'cd repo/src && wc -l api.ts'"],
+]
+
+/** Commands that read no mapped file. */
+const NO_READS: readonly (readonly [string, string])[] = [
+  ["a file without a connection", "cat repo/src/plain.ts"],
+  ["a file with the same name in another folder", "cat repo/docs/api.ts"],
+  ["the message of a commit", "git commit -m 'change repo/src/api.ts and more'"],
+  ["the text of a heredoc", "cat > notes.md <<'E'\nrepo/src/api.ts\nE"],
+]
+
+test("TST-RIZ-108: a mapped file that a shell command reads surfaces its connections once", async () => {
+  const baseDir = mkdtempSync(join(tmpdir(), "rizz-map-shell-"))
+  try {
+    for (const folder of ["src", "docs"]) mkdirSync(join(baseDir, "repo", folder), { recursive: true })
+    for (const file of ["src/api.ts", "src/plain.ts", "docs/api.ts"]) writeFileSync(join(baseDir, "repo", file), "export {}\n")
+    const data = makeConnectionData({
+      roots: { repo: join(baseDir, "repo") },
+      tools: {
+        components: [{ id: "shop-api" }, { id: "payments" }],
+        interfaces: [
+          { from: "shop-api", to: "payments", type: "http", at: "http://127.0.0.1:9100", src: ["repo:src/api.ts"], proof: "PAYMENTS" },
+        ],
+      },
+    })
+    const engine = new RizzstructionsEngine()
+    engine.replaceOwnerRules("rizzstructions", createMapConnectionInstructions({ owner: "rizzstructions", data, baseMap: createPublicMap() }))
+    const hintsOf = async (session: string, command: string): Promise<readonly string[]> => {
+      const pushed: string[] = []
+      await engine.evaluate(session, "tool.after", { tool: "Bash", command, cwd: baseDir }, { pushTranscript: (text) => void pushed.push(text) })
+      return pushed
+    }
+
+    for (const [name, command] of SHELL_READS) {
+      const hints = await hintsOf(name, command)
+      assert.equal(hints.length, 1, name)
+      assert.match(hints[0]!, /shop-api -> payments \(http\)/, name)
+      assert.deepEqual(await hintsOf(name, command), [], `${name}: once per file and session`)
+    }
+    for (const [name, command] of NO_READS) assert.deepEqual(await hintsOf(name, command), [], name)
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true })
   }
 })
 

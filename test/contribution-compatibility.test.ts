@@ -28,7 +28,7 @@ function sampleHostRoutedMcpSnapshot(idePid: number) {
   }
 }
 
-test("t-88bd63: compatibility matrix across old/new publishers, old/new consumers, and unsupported contract versions", async () => {
+test("t-88bd63: compatibility matrix across old/new publishers, old/new consumers, and unsupported contract versions (WF-RIZ-06)", async () => {
   const machine = createContributionTestMachine("riz-compat-")
   writeTestToolsRegistry(machine.env, { wotter: { enabled: true } })
   const service = await startRizzstructionsService({ configDir: machine.configDir, env: machine.env })

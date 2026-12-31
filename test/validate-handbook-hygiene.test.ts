@@ -34,7 +34,7 @@ function seedProjectAndConfig(work: string): { repo: string; cfg: string } {
   return { repo, cfg }
 }
 
-test("validate --project-dir catches missing/unprefixed repo paths and allows real paths & package exports", async () => {
+test("validate --project-dir catches missing/unprefixed repo paths and allows real paths & package exports (WF-RIZ-08)", async () => {
   const work = makeTempDir("rizz-hygiene-paths-")
   try {
     const { repo, cfg } = seedProjectAndConfig(work)

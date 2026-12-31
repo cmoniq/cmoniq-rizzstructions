@@ -38,7 +38,7 @@ const compact = (session: FocusedSession) => session.at("compaction", {})
 const waiting = (answer: Awaited<ReturnType<typeof ask>>): string[] =>
   broughtIn(answer).filter((id) => id === DECK_SKILL || id === PLAYBOOK_SKILL)
 
-test("a skill that no trigger called for since the last compaction leaves in silence, and its next match brings it", () =>
+test("a skill that no trigger called for since the last compaction leaves in silence, and its next match brings it (WF-RIZ-05)", () =>
   inSession(async (session) => {
     assert.deepEqual(waiting(await ask(session, "Change the form of the demo.")), [DECK_SKILL, PLAYBOOK_SKILL])
     assert.deepEqual(waiting(await compact(session)), [DECK_SKILL, PLAYBOOK_SKILL], "the first compaction follows a match")

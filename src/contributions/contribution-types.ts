@@ -11,7 +11,7 @@ import type { RizzplayContribution } from "@cmoniq/cmoniq-rizzler"
 export const CONTRIBUTION_CONTRACT_VERSION = 1
 
 /** Maximum UTF-8 byte length of JSON-serialized `contribute.facts` per publication. */
-export const MAX_CONTRIBUTION_FACTS_BYTES = 4096
+export const MAX_CONTRIBUTION_FACTS_BYTES = 8192
 
 /** Maximum UTF-8 byte length of any single string inside `contribute.facts`. */
 export const MAX_FACT_STRING_BYTES = 512

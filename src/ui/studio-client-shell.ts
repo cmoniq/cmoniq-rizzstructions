@@ -126,11 +126,19 @@ function render() {
 
 bindTabs();
 
+document.getElementById("saveErrorDismiss")?.addEventListener("click", () => {
+  clearSaveError();
+});
+
 document.getElementById("saveBtn")?.addEventListener("click", async () => {
+  clearSaveError();
   try {
     if (window.STUDIO_RIZZDECKS) {
       const deckOut = await window.STUDIO_RIZZDECKS.persist();
-      if (!deckOut || !deckOut.ok) return;
+      if (!deckOut || !deckOut.ok) {
+        showSaveError((deckOut && deckOut.error) || "Rizzdeck save failed.");
+        return;
+      }
     }
     const res = await fetch("/api/save", {
       method: "POST",
@@ -138,16 +146,26 @@ document.getElementById("saveBtn")?.addEventListener("click", async () => {
       body: JSON.stringify({ registry: state.registry, governed: state.governed || [] }),
     });
     const out = await res.json();
-    if (!res.ok || !out.ok) return showToast(out.error || "Save failed", "err");
+    if (!res.ok || !out.ok) {
+      showSaveError(out.error || "Save failed.");
+      return;
+    }
     // The bodies of the skills are files: they are written with the registry, so that the
     // agent reads a whole rule and never half a skill.
-    if (window.STUDIO_SKILLS) await window.STUDIO_SKILLS.persist();
+    if (window.STUDIO_SKILLS) {
+      const skillOut = await window.STUDIO_SKILLS.persist();
+      if (!skillOut || !skillOut.ok) {
+        showSaveError((skillOut && skillOut.error) || "The skill files could not be written.");
+        return;
+      }
+    }
+    clearSaveError();
     dirty = false;
-    document.getElementById("dirtyBadge").classList.remove("dirty");
+    document.getElementById("dirtyBadge")?.classList.remove("dirty");
     showToast("Saved & reloaded (" + (out.reloaded || []).length + " plugin(s) touched).", "ok");
     await loadState();
   } catch (err) {
-    showToast(String(err), "err");
+    showSaveError(String(err));
   }
 });
 

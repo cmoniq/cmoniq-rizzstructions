@@ -28,11 +28,30 @@ function markDirty() {
 
 function showToast(msg, kind = "ok") {
   const el = document.getElementById("toast");
+  if (!el) return;
   el.textContent = msg;
   el.className = "lc-toast" + (kind === "err" ? " is-error" : "");
   el.hidden = false;
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+
+function clearSaveError() {
+  const box = document.getElementById("saveErrorBox");
+  const text = document.getElementById("saveErrorText");
+  if (text) text.textContent = "";
+  if (box) box.hidden = true;
+}
+
+function showSaveError(msg) {
+  const box = document.getElementById("saveErrorBox");
+  const text = document.getElementById("saveErrorText");
+  if (box && text) {
+    text.textContent = String(msg || "Save failed.");
+    box.hidden = false;
+    return;
+  }
+  showToast(msg || "Save failed.", "err");
 }
 
 function esc(s) {

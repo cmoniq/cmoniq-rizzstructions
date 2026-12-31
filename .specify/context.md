@@ -3,7 +3,7 @@ title: "Context specification — rizzstructions"
 sidebar_position: 9
 description: "The context sections that rizzstructions writes into the context."
 draft_state: reviewed
-reviewed_by: Simon
+reviewed_by: The developer
 reviewed: 2026-12-07
 ---
 
@@ -11,7 +11,7 @@ reviewed: 2026-12-07
 
 The marks are written as SRQ-HRN-101 states.
 
-Simon approved and reviewed this specification on 2026-12-07 (SRQ-HRN-100 of the harness specification). One kind per prompt type, as the terms of rizzstructions name them — the conditional instruction is a kind of its own, added on 2026-12-07. rizzstructions writes no landmarks.
+The developer approved and reviewed this specification on 2026-12-07 (SRQ-HRN-100 of the harness specification). One kind per prompt type, as the terms of rizzstructions name them — the conditional instruction is a kind of its own, added on 2026-12-07. rizzstructions writes no landmarks.
 
 ## Context sections
 

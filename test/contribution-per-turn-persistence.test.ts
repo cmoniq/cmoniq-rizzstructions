@@ -10,7 +10,7 @@ import {
   postJson,
 } from "./contribution-companion-fixture.js"
 
-test("t-cb3a7c: per-turn cadence, factJoin formatting, and persisted session storedContributions survive service restart and compaction", async () => {
+test("t-cb3a7c: per-turn cadence, factJoin formatting, and persisted session storedContributions survive service restart and compaction (WF-RIZ-06)", async () => {
   const machine = createContributionTestMachine()
   const configDir = machine.configDir
   const memoryDir = join(machine.stateDir, "memory")

@@ -507,7 +507,7 @@ test("t-3c3699: intentional host differences across Claude Code, OpenCode, Codex
     })
     assert.match(codexFlush.renderedText, /Catalog full rules:/, "Codex flushes deferred compaction recovery on next speakable hook (H2)")
 
-    // H1 & H3: Antigravity strips context marks, observes PostToolUse silently (canSay: false), and flushes on next PreInvocation.
+    // H1 & H3: Antigravity strips context marks, takes no text at PostToolUse, and gets it at the next PreInvocation.
     const agSession = "ses-host-ag"
     await service.focusOn("antigravity", agSession, `target:${BASELINE_IDS.handbook}`)
     const agFirst = await runBaselineIdeHook(service, "antigravity", {
@@ -526,7 +526,7 @@ test("t-3c3699: intentional host differences across Claude Code, OpenCode, Codex
       toolCall: { name: "read_file", args: { Path: `${SANITIZED_HOST.cwd}/catalog/index.ts` } },
       result: "ok",
     })
-    assert.equal(agTool.rawStdout.trim(), "", "Antigravity PostToolUse is observe-only (H3)")
+    assert.equal(agTool.rawStdout.trim(), "", "Antigravity takes no text at PostToolUse (H3)")
     assert.deepEqual(agTool.uncarried, [])
 
     const agNext = await runBaselineIdeHook(service, "antigravity", {
@@ -535,7 +535,7 @@ test("t-3c3699: intentional host differences across Claude Code, OpenCode, Codex
       invocationNum: 0,
       lastUserInput: "Continue work",
     })
-    assert.match(agNext.renderedText, /Release craft rules:/, "Antigravity flushes mid-turn domain arrival on next PreInvocation (H3)")
+    assert.match(agNext.renderedText, /Release craft rules:/, "the text of the tool call comes at the next PreInvocation (H3)")
   } finally {
     await service.close()
     workspace.cleanup()

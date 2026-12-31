@@ -28,10 +28,10 @@ import { FakeQuotapus } from "./quotapus-double.js"
 const SCOPED_REGISTRY: TargetRegistry = {
   general: {
     description: "Global rules.",
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
   },
   skills: {
-    "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
+    "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
     "noble-dev": { brief: "Noble dev brief.", nudge: "Noble dev." },
     "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
     "use-rattorney": { brief: "Use rattorney brief.", nudge: "Use rattorney." },

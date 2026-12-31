@@ -32,7 +32,7 @@ const RIZZSTRUCTIONS_ROOT = resolve(THIS_DIR, "../..")
 const RIZZLER_ROOT = resolve(RIZZSTRUCTIONS_ROOT, "../rizzler")
 
 describe("owner-only and less-privileged contributions through one generic lifecycle (SRQ-RIZ-110)", () => {
-  it("runs an owner-only privileged signal and a less-privileged contribution through the identical lifecycle without onboarding parity", async () => {
+  it("WF-RIZ-06: runs an owner-only privileged signal and a less-privileged contribution through the identical lifecycle without onboarding parity", async () => {
     const machine = createContributionTestMachine("riz-priv-tiers-")
     try {
       // Simulate an ordinary project directory inspected by both an ordinary tool and `rizzstructions onboard`.

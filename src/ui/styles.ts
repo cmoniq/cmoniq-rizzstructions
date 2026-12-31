@@ -63,6 +63,8 @@ const STUDIO_LAYOUT_STYLES = `
   .skill-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
   .domain-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
   .view-only-note { margin: var(--space-3) var(--space-5); }
+  .save-error-box { margin: var(--space-3) var(--space-5); }
+  .save-error-box:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .ro-section { margin-bottom: var(--space-4); }
   .ro-card { margin-bottom: var(--space-2); }
   .ro-head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
@@ -132,7 +134,7 @@ const STUDIO_LAYOUT_STYLES = `
     nav.tabs .lc-win-tab { padding: var(--space-2) var(--space-3); display: inline-flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
     main { padding: var(--space-3); }
     .studio-footer { padding: 0 var(--space-3) var(--space-4); }
-    .view-only-note { margin: var(--space-2) var(--space-3); }
+    .view-only-note, .save-error-box { margin: var(--space-2) var(--space-3); }
     .test-bar, .test-bar-single { grid-template-columns: minmax(0, 1fr); }
     .skills-workbench, .rizzdecks-workbench { grid-template-columns: minmax(0, 1fr); }
     .skills-list, .rizzdecks-list { max-block-size: 260px; }

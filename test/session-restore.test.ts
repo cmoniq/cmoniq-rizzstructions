@@ -20,11 +20,11 @@ test("a session that starts again takes its state from the record of the session
   const quotapus = await FakeQuotapus.start()
   try {
     const registry: TargetRegistry = {
-      general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-      skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." } },
+      general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
+      skills: { "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." }, "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." }, "web-craft": { brief: "Web craft brief.", nudge: "Web craft." } },
       targets: {
         board: {
-          description: "The board.",
+          description: "The remote server.",
           rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
           skills: ["board-craft"],
         },
@@ -49,7 +49,7 @@ test("a session that starts again takes its state from the record of the session
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(join(dir, "domains", "web-design", "AGENTS.md"), "# Web design rules")
     writeFileSync(join(dir, "targets", "board", "skills", "board-craft", "SKILL.md"),
-      "---\nname: board-craft\ndescription: the craft of the board\n---\nBody")
+      "---\nname: board-craft\ndescription: the craft of the remote server\n---\nBody")
     writeFileSync(join(dir, "targets", "maple", "skills", "talk-to-maple", "SKILL.md"),
       "---\nname: talk-to-maple\ndescription: talk to maple\n---\nBody")
     writeFileSync(
@@ -66,7 +66,7 @@ test("a session that starts again takes its state from the record of the session
       target: {
         id: "board",
         derived: true,
-        loadedSkills: ["board-craft", "follow-simons-conventions"],
+        loadedSkills: ["board-craft", "follow-project-conventions"],
         useTargets: [{ id: "maple" }],
         domains: [{ id: "web-design", source: "match" }],
       },
@@ -104,11 +104,11 @@ test("a session that starts again keeps the project handbook it had, even when t
   const quotapus = await FakeQuotapus.start()
   try {
     const registry: TargetRegistry = {
-      general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-      skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." } },
+      general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
+      skills: { "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "board-craft": { brief: "Board craft brief.", nudge: "Board craft." } },
       targets: {
         board: {
-          description: "The board.",
+          description: "The remote server.",
           rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
           skills: ["board-craft"],
           match: { hosts: ["192.0.2.10"] },
@@ -121,7 +121,7 @@ test("a session that starts again keeps the project handbook it had, even when t
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(
       join(dir, "targets", "board", "skills", "board-craft", "SKILL.md"),
-      "---\nname: board-craft\ndescription: the craft of the board\n---\nBody",
+      "---\nname: board-craft\ndescription: the craft of the remote server\n---\nBody",
     )
 
     const h = await startSessionHarness({ configDir: dir, modelEndpoint: quotapus.address })
@@ -132,7 +132,7 @@ test("a session that starts again keeps the project handbook it had, even when t
       target: {
         id: "board",
         derived: true,
-        loadedSkills: ["board-craft", "follow-simons-conventions"],
+        loadedSkills: ["board-craft", "follow-project-conventions"],
       },
     })
 
@@ -164,9 +164,9 @@ test("restored session keeps matched domains and use scopes on context after ses
   const quotapus = await FakeQuotapus.start()
   try {
     const registry: TargetRegistry = {
-      general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
+      general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
       skills: {
-        "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
+        "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
         "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
         "use-cmon-logging": { brief: "Use cmon-logging brief.", nudge: "Use cmon-logging." },
       },

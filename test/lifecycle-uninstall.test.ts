@@ -32,7 +32,7 @@ function run(box: Sandbox, args: readonly string[]): Promise<CliRunResult> {
   return runCliInProcess(args, { env: box.env })
 }
 
-test("rizzstructions uninstall removes installed IDE plugin slots and leaves editor settings untouched", async () => {
+test("rizzstructions uninstall removes installed IDE plugin slots and leaves editor settings untouched (WF-RIZ-10)", async () => {
   const box = createSandbox()
   try {
     const opencodeDir = join(box.env.XDG_CONFIG_HOME as string, "opencode")

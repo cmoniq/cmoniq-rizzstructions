@@ -1,18 +1,14 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   createAntigravityAdapter,
   createClaudeCodeAdapter,
   createCodexAdapter,
   createOpenCodeAdapter,
-  isolatedIdeEnv,
   runHook,
 } from "@cmoniq/cmoniq-ide-adapter"
 import {
-  CROSS_IDE_REGISTRY,
   createSpiedRizzTool,
   parseAdditionalContext,
   parseAntigravityText,
@@ -28,7 +24,7 @@ import {
  * capability-driven observeOnly + deferred compaction recovery (SRQ-RIZ-037, SRQ-RIZ-067, SRQ-AIA-003).
  */
 
-test("Claude Code 30-step single-prompt session brings skills/reminders once and fires accountability + domain rules mid-turn", async () => {
+test("Claude Code 30-step single-prompt session brings skills/reminders once and fires accountability + domain rules mid-turn (WF-RIZ-05)", async () => {
   const fx = await startCrossIdeFixture()
   const session = "cc-30"
   const { tool, uncarried } = createSpiedRizzTool(fx.configDir, fx.env)
@@ -231,100 +227,45 @@ test("Codex defers PostCompact recovery (canSay: false) with zero uncarried drop
   }
 })
 
-test("Antigravity observes tool hooks silently (canSay: false) and flushes the mirror and the domain on the next prompt", async () => {
+test("Antigravity brings the texts of the tool hooks before the next call of the model, and none again at the next prompt", async () => {
   const fx = await startCrossIdeFixture()
-  const session = "ag-observe"
+  const session = "ag-tool-texts"
   const adapter = createAntigravityAdapter()
   const allUncarried: unknown[] = []
   const run = async (payload: Record<string, unknown>) => {
     // Hook-per-process IDE: fresh tool instance on every hook call.
     const { tool, uncarried } = createSpiedRizzTool(fx.configDir, fx.env)
-    const res = await runHook({ adapter, tools: [tool], payload })
+    const res = await runHook({ adapter, tools: [tool], payload: { conversationId: session, ...payload } })
     allUncarried.push(...uncarried)
     return { stdout: res.stdout.trim(), text: parseAntigravityText(res.stdout) }
+  }
+  const edit = async (path: string) => {
+    const toolCall = { name: "edit_file", args: { Path: path } }
+    assert.equal((await run({ hookEventName: "PreToolUse", toolCall })).stdout, "", "a tool hook takes no text")
+    assert.equal((await run({ hookEventName: "PostToolUse", toolCall, result: "ok" })).stdout, "", "a tool hook takes no text")
   }
 
   try {
     await publishWorkingContract(fx, "antigravity", session, [])
-    const turn1 = await run({
-      hookEventName: "PreInvocation",
-      conversationId: session,
-      invocationNum: 0,
-      lastUserInput: "Fix preact vnode diff ordering",
-    })
-    assert.match(turn1.text, /SKILL: preact-workflow \(full\)/)
-    assert.doesNotMatch(turn1.text, /SKILL: tdd-skill/)
+    const prompt = await run({ hookEventName: "PreInvocation", invocationNum: 0, lastUserInput: "Fix preact vnode diff ordering" })
+    assert.match(prompt.text, /SKILL: preact-workflow \(full\)/)
+    assert.doesNotMatch(prompt.text, /SKILL: tdd-skill/)
 
-    // Twelve tool calls during autonomous turn: all observeOnly -> silent stdout, zero uncarried drops.
     await publishWorkingContract(fx, "antigravity", session, ["src/diff/index.js"])
-    for (let i = 1; i <= 12; i++) {
-      const targetPath =
-        i === 1
-          ? "/work/preact-app/src/diff/index.js"
-          : i === 2
-            ? "/work/preact-app/test/diff.test.js"
-            : `/work/preact-app/src/diff/r${i}.js`
-      const before = await run({
-        hookEventName: "PreToolUse",
-        conversationId: session,
-        toolCall: { name: "edit_file", args: { Path: targetPath } },
-      })
-      assert.equal(before.stdout, "")
-      const after = await run({
-        hookEventName: "PostToolUse",
-        conversationId: session,
-        toolCall: { name: "edit_file", args: { Path: targetPath } },
-        result: "ok",
-      })
-      assert.equal(after.stdout, "")
-    }
-    assert.equal(allUncarried.length, 0)
+    await edit("/work/preact-app/src/diff/index.js")
+    const afterCode = await run({ hookEventName: "PreInvocation", invocationNum: 1 })
+    assert.match(afterCode.text, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
 
-    // Next PreInvocation (canSay: true) flushes the mirror and the testing-craft domain observed on PostToolUse.
-    const turn2 = await run({
-      hookEventName: "PreInvocation",
-      conversationId: session,
-      invocationNum: 0,
-      lastUserInput: "Continue with the remaining verification",
-    })
-    assert.match(turn2.text, /Accountability check — newly modified file\(s\): src\/diff\/index\.js/)
-    assert.doesNotMatch(turn2.text, /checkpoint/i)
-    assert.match(turn2.text, /SKILL: tdd-skill \(full\)/)
-    assert.match(turn2.text, /# Testing Craft Rules/)
+    await edit("/work/preact-app/test/diff.test.js")
+    const afterTest = await run({ hookEventName: "PreInvocation", invocationNum: 2 })
+    assert.match(afterTest.text, /SKILL: tdd-skill \(full\)/)
+    assert.match(afterTest.text, /# Testing Craft Rules/)
+
+    const nextPrompt = await run({ hookEventName: "PreInvocation", invocationNum: 0, lastUserInput: "Continue with the remaining verification" })
+    assert.doesNotMatch(nextPrompt.text, /SKILL: tdd-skill \(full\)|# Testing Craft Rules/)
+    assert.equal(allUncarried.length, 0)
   } finally {
     await fx.cleanup()
-  }
-})
-
-test("offline observeOnly tool hooks stay silent and write no phantom state file when service is unreachable", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rizz-cross-ide-offline-"))
-  writeFileSync(join(root, "targets.json"), JSON.stringify(CROSS_IDE_REGISTRY, null, 2))
-  const stateDir = join(root, "state")
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...isolatedIdeEnv(root),
-    RIZZSTRUCTIONS_CONFIG_DIR: root,
-    RIZZSTRUCTIONS_STATE_DIR: stateDir,
-    RIZZSTRUCTIONS_SERVICE_URL: "http://127.0.0.1:9",
-    RIZZSTRUCTIONS_SERVICE_AUTOSTART: "0",
-  }
-  try {
-    const { tool, uncarried } = createSpiedRizzTool(root, env)
-    const res = await runHook({
-      adapter: createAntigravityAdapter(),
-      tools: [tool],
-      payload: {
-        hookEventName: "PostToolUse",
-        conversationId: "offline-ag",
-        toolCall: { name: "edit_file", args: { Path: "/work/preact-app/test/a.test.js" } },
-        result: "ok",
-      },
-    })
-    assert.equal(uncarried.length, 0)
-    assert.equal(res.stdout.trim(), "")
-    assert.equal(existsSync(join(stateDir, "antigravity", "offline-ag.json")), false)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
   }
 })
 

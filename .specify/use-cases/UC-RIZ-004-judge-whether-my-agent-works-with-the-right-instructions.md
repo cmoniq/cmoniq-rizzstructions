@@ -17,10 +17,10 @@ ai_reason: "Updated during Wave B3 requirements review (2026-12-10): focused on 
 
 ## The story
 
-Simon watches an agent work and wonders whether it carries the right instructions — too many, too
-few, the wrong ones, or the important ones too weakly. *Simon looks at the session in rizzstructions
-studio and sees at a glance what the agent carries now and how that changed. Either Simon is content,
-or Simon sees which instruction to change — and changes it (UC-RIZ-002).*
+the developer watches an agent work and wonders whether it carries the right instructions — too many, too
+few, the wrong ones, or the important ones too weakly. *The developer looks at the session in rizzstructions
+studio and sees at a glance what the agent carries now and how that changed. Either the developer is content,
+or the developer sees which instruction to change — and changes it (UC-RIZ-002).*
 
 ## Actors
 
@@ -57,6 +57,6 @@ rizzstructions has recorded the session history (UC-RIZ-006).
 
 | # | Criterion | How it is checked |
 |---|---|---|
-| 1 | For the session watched, the developer can say either "it fits" or which prompt, scope, or priority will be changed | use by Simon |
+| 1 | For the session watched, the developer can say either "it fits" or which prompt, scope, or priority will be changed | use by the developer |
 | 2 | Every prompt of the session, its share of the mix, and steps since last delivery can be read without colour and without hover | test |
 | 3 | Every delivery of a prompt can be inspected with its form, reason, tokens, and on-demand text, both live and via timeline replay or offline disk fallback | test |

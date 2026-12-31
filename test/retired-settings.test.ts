@@ -26,7 +26,7 @@ async function playbookCheckOf(registry: object) {
   }
 }
 
-test("a playbook that still names the budget and a cadence stays valid, and the doctor names each place", async () => {
+test("a playbook that still names the budget and a cadence stays valid, and the doctor names each place (WF-RIZ-10)", async () => {
   const { ok, detail } = await playbookCheckOf({
     attention: { tokensPerWindow: 2400, windowSteps: 16, promptBytes: 5600, toolBytes: 1800, heartbeatInterval: 12 },
     general: { conditionalInstructions: [INSTRUCTION, { ...INSTRUCTION, id: "daily", cadence: { kind: "every-n", n: 20 } }] },

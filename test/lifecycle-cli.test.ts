@@ -38,7 +38,7 @@ function run(box: Sandbox, args: readonly string[]): Promise<CliRunResult> {
   return runCliInProcess(args, { env: box.env })
 }
 
-test("packs prints the catalogue of the starter packs as a JSON document on stdout", async () => {
+test("packs prints the catalogue of the starter packs as a JSON document on stdout (WF-RIZ-10)", async () => {
   const box = sandbox()
   try {
     const answer = await run(box, ["packs", "--json"])

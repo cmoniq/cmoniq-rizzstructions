@@ -188,7 +188,7 @@ async function runHostStep(
   return { text: injected.join("\n\n"), latencyMs: performance.now() - t0 }
 }
 
-test("t-10ecea Check 1 & 3: representative workload replays faithfully across all 4 IDEs with quoted-vs-real command, read-vs-edit, silent one-off expiry, explicit withdrawal replacement, and latency/byte parity", async () => {
+test("t-10ecea Check 1 & 3: representative workload replays faithfully across all 4 IDEs with quoted-vs-real command, read-vs-edit, silent one-off expiry, explicit withdrawal replacement, and latency/byte parity (WF-RIZ-05)", async () => {
   const workspace = materializeBaselineWorkspace({ enableSquirrelevant: true })
   const service = await startBaselineServiceHarness(workspace)
   const metricsByIde: ReplayMetrics[] = []
@@ -233,7 +233,7 @@ test("t-10ecea Check 1 & 3: representative workload replays faithfully across al
         unsupported,
       )
       if (ide === "antigravity") {
-        assert.equal(s3.text, "", "Antigravity PostToolUse is observe-only (canSay: false)")
+        assert.equal(s3.text, "", "Antigravity takes no text at PostToolUse itself")
       } else {
         const s3Bytes = Buffer.byteLength(s3.text, "utf8")
         assert.ok(s3Bytes > 0 && s3Bytes <= ROOM_AT_TOOL_CALL, `${ide}: tool bytes ${s3Bytes} out of bounds`)
@@ -241,7 +241,7 @@ test("t-10ecea Check 1 & 3: representative workload replays faithfully across al
       }
 
       // Step 4: Turn 2 prompt -> silent one-off expiry (zero withdrawal notice for momentary rule);
-      // On Antigravity, verify a mid-turn focus arrival during observe-only PostToolUse flushes cleanly on next PreInvocation.
+      // On Antigravity, verify a mid-turn focus arrival at PostToolUse comes at the next PreInvocation.
       if (ide === "antigravity") {
         await service.focusOn(ide, session, `target:${BASELINE_IDS.handbook}`, `domain:${BASELINE_IDS.domain}`, `domain:${BASELINE_IDS.overflowDomain}`)
       }

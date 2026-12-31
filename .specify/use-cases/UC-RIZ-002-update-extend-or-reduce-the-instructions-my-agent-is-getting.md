@@ -17,7 +17,7 @@ ai_reason: "Updated during Wave B3 requirements review (2026-12-10) to include t
 
 ## The story
 
-Simon wants to add a rule for his board, shorten a reminder, and remove a skill that he no
+the developer wants to add a rule for his board, shorten a reminder, and remove a skill that he no
 longer needs. He does not want to pass any of this on to an agent. *He changes it once in
 rizzstructions studio. From then on, agents automatically get the new version when it fits their work.*
 

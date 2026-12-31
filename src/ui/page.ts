@@ -111,7 +111,7 @@ ${STUDIO_STYLES}
     <button id="infoOpenBtn" class="lc-info-trigger lc-pane-hide" type="button" aria-label="Explain rizzstructions studio" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModalLayer" title="How to read rizzstructions studio">i</button>
   </div>
 </header>
-${viewOnly ? '<div class="lc-explain-box open view-only-note"><p>View-only: this studio shows the rules and changes nothing.</p></div>' : ""}
+${viewOnly ? '<div class="lc-explain-box open view-only-note"><p>View-only: this studio shows the rules and changes nothing.</p></div>' : '<div id="saveErrorBox" class="lc-explain-box bad save-error-box" role="alert" hidden><p><span class="lc-explain-label">Save failed</span><span id="saveErrorText"></span></p><button id="saveErrorDismiss" class="lc-button lc-button-small" type="button">Dismiss</button></div>'}
 <nav class="lc-window-tabs tabs" role="tablist" aria-label="Studio sections">
 ${STUDIO_TABS_HTML}
 </nav>

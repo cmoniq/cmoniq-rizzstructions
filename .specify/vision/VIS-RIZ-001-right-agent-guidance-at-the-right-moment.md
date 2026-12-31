@@ -2,7 +2,7 @@
 title: "VIS-RIZ-001 — Right agent guidance at the right moment"
 draft_state: ai-generated
 verified: 2026-12-25
-ai_reason: "Simon stated the first sentence on 2026-12-24 and approved the three points on 2026-12-25 with the correction that sections of a skill or a handbook can be delivered. The page itself is not reviewed yet."
+ai_reason: "the developer stated the first sentence on 2026-12-24 and approved the three points on 2026-12-25 with the correction that sections of a skill or a handbook can be delivered. The page itself is not reviewed yet."
 ---
 
 # VIS-RIZ-001 — Right agent guidance at the right moment

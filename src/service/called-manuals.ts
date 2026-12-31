@@ -4,7 +4,7 @@ import { escapeRegExp } from "../targets/helpers.js"
 import { namesOfHint } from "../targets/match-hints.js"
 import { hasUsageManual } from "../targets/registry.js"
 import type { TargetRegistry } from "../targets/types.js"
-import { commandsRunBy, TEXT_PROGRAMS } from "./run-commands.js"
+import { commandsRunBy, TEXT_PROGRAMS } from "@cmoniq/cmoniq-ide-adapter"
 
 /**
  * The usage manuals that a tool call selects (SRQ-RIZ-003).

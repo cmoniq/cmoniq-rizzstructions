@@ -120,7 +120,6 @@ export interface ComposeMessageInput {
   readonly availableSource?: string
   readonly toolEventByteLimit?: number
   readonly promptEventByteLimit?: number
-  readonly promptOnlyHost?: boolean
   readonly isToolEvent?: boolean
   readonly cancelledOrigins?: ReadonlySet<string>
   /** Origins currently active after this step; queued withdrawals for these origins are cancelled as reactivated. */

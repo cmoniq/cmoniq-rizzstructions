@@ -7,15 +7,16 @@
  * more than 10 connections — once per file and session, treating a file in a linked Git worktree
  * as the same file in the primary checkout.
  */
-import { isAbsolute } from "node:path"
+import { basename, isAbsolute, resolve } from "node:path"
 import type { ConnectionData } from "@cmoniq/cmoniq-config"
-import { isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
+import { commandsRunBy, isWritingTool } from "@cmoniq/cmoniq-ide-adapter"
 import type { MapDocument, PlacedConnection } from "@cmoniq/cmoniq-map"
 import type { PromptPriority } from "../core/prompt.js"
 import type { ConditionalInstruction, InstructionContext } from "../core/types.js"
 import {
   createMapSourceIndexLoader,
   lookupFileConnections,
+  type MapSourceIndex,
 } from "./map-source-index.js"
 
 export {
@@ -154,6 +155,35 @@ function extractTouchedPaths(payload: Record<string, unknown>): readonly string[
   return paths
 }
 
+/**
+ * The words of a shell command that can name a file of the map, as absolute paths.
+ *
+ * Agents read many files through the shell. Only the commands that really run count, so the
+ * message of a commit and the text of a heredoc name no file. A relative word stands in the
+ * folder of the call or in the one a `cd` of the command changed to. A word that the shell still
+ * has to expand, such as `src/*.ts`, is not recognised.
+ */
+function extractPathsOfCommand(command: unknown, baseDir: string | undefined, index: MapSourceIndex): readonly string[] {
+  if (typeof command !== "string") return []
+  // The names are compared first: looking up a path asks the file system.
+  const mappedNames = new Set([...index.byPath.keys()].map((path) => basename(path)))
+  const paths: string[] = []
+  let dir = baseDir
+  for (const { program, words } of commandsRunBy(command)) {
+    if (program === "cd") {
+      const target = words[words.length - 1]!
+      if (dir !== undefined || isAbsolute(target)) dir = resolve(dir ?? "/", target)
+      continue
+    }
+    for (const word of words) {
+      if (!mappedNames.has(basename(word))) continue
+      if (isAbsolute(word)) paths.push(word)
+      else if (dir !== undefined) paths.push(resolve(dir, word))
+    }
+  }
+  return paths
+}
+
 function extractDirectPath(payload: Record<string, unknown>): string | undefined {
   if (typeof payload.path === "string" && payload.path.trim().length > 0) return payload.path.trim()
   const input = (payload.input ?? {}) as Record<string, unknown>
@@ -203,11 +233,14 @@ export function createMapConnectionInstructions(
       on: ["tool.before", "tool.after"],
       priority: "critical",
       when: (ctx) => {
-        const touched = extractTouchedPaths(ctx.payload)
-        if (touched.length === 0) return false
         const index = loadIndex()
         if (!index || index.byPath.size === 0) return false
         const baseDir = extractBaseDir(ctx.payload)
+        const touched = [
+          ...extractTouchedPaths(ctx.payload),
+          ...extractPathsOfCommand(ctx.payload.command, baseDir, index),
+        ]
+        if (touched.length === 0) return false
         const notes = mapNotesOf(ctx)
 
         for (const filePath of touched) {

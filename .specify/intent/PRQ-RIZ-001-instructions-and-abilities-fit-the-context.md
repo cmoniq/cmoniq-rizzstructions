@@ -2,7 +2,7 @@
 title: "PRQ-RIZ-001 — Instructions and abilities fit the context"
 draft_state: ai-generated
 verified: 2026-11-29
-ai_reason: "Written from the proposal and the wording that Simon approved on 2026-11-29. He has not reviewed this page itself."
+ai_reason: "Written from the proposal and the wording that the developer approved on 2026-11-29. He has not reviewed this page itself."
 ---
 
 # PRQ-RIZ-001 — Instructions and abilities fit the context
@@ -18,7 +18,7 @@ with the context of its work.
 
 ## Rationale
 
-Simon works on several projects with different rules, skills and servers. If an agent
+the developer works on several projects with different rules, skills and servers. If an agent
 gets all of them, the important ones get lost. If it gets the wrong ones, it works by the rules of
 another project. The context is what instructions and abilities are aligned **with**; it is not
 something that rizzstructions delivers.

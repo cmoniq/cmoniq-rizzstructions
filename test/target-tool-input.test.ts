@@ -17,9 +17,9 @@ test("OpenCode V2 tool input using path (not filePath) activates matched domains
   const quotapus = await FakeQuotapus.start()
   try {
     const registry: TargetRegistry = {
-      general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
+      general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
       skills: {
-        "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
+        "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." },
         "use-cmon-logging": { brief: "Use cmon-logging brief.", nudge: "Use cmon-logging." },
       },
       targets: {

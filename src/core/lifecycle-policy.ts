@@ -39,7 +39,7 @@ export type InstructionSemantics = "one-off" | "ongoing"
  *
  * - `"legacy-compatible"`: preserves pre-t-91ce46 externally observable expiry notices during the
  *   structural unified-ledger migration (`t-6c37df`).
- * - `"explicit-ongoing"`: Simon's 1A policy (`t-91ce46`) — silent expiry for one-off reminders,
+ * - `"explicit-ongoing"`: The developer's 1A policy (`t-91ce46`) — silent expiry for one-off reminders,
  *   explicit withdrawal notice for emitted ongoing guidance only while its text still stands in context.
  */
 export type ExpiryPolicyMode = "legacy-compatible" | "explicit-ongoing"

@@ -38,7 +38,7 @@ const REGISTRY: TargetRegistry = {
   },
   targets: {
     board: {
-      description: "The board.",
+      description: "The remote server.",
       rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
       match: { hosts: ["192.0.2.10"] },
     },
@@ -178,7 +178,7 @@ test("the identification of the session asks quotapus with the name of the tool 
   }
 })
 
-test("the answer of quotapus decides the project handbook of the session", async () => {
+test("WF-RIZ-05: the answer of quotapus decides the project handbook of the session", async () => {
   const h = await startHarness({ answer: '{"target":"board","confidence":0.9}' })
   try {
     await h.run("session:prompt", { sessionID: "s1", prompt: { text: REQUEST } })

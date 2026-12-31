@@ -7,7 +7,7 @@
  * all of them.
  */
 
-import { executedCommandsOf } from "../service/run-commands.js"
+import { executedCommandsOf } from "@cmoniq/cmoniq-ide-adapter"
 import { namesOneOf } from "./names-path.js"
 import type { InstructionEvent } from "./types.js"
 

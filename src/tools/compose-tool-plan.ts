@@ -31,7 +31,6 @@ export interface ComposeToolDeliveriesInput {
   readonly missing: readonly ServiceMissing[]
   readonly state: SessionState
   readonly includeContextMarks: boolean
-  readonly promptOnlyHost?: boolean
   readonly cancelledOrigins?: ReadonlySet<string>
   readonly activeOrigins?: ReadonlySet<string>
 }
@@ -91,7 +90,6 @@ export function composeToolDeliveries(input: ComposeToolDeliveriesInput): Compos
     missing,
     state,
     includeContextMarks,
-    promptOnlyHost,
     cancelledOrigins,
     activeOrigins,
   } = input
@@ -110,7 +108,6 @@ export function composeToolDeliveries(input: ComposeToolDeliveriesInput): Compos
     incomingDeliveries: [...(preservation ? [preservation] : []), ...terraforms, ...eligiblePrompts],
     incomingMissing: reports,
     includeContextMarks,
-    ...(promptOnlyHost !== undefined ? { promptOnlyHost } : {}),
     ...(cancelledOrigins !== undefined ? { cancelledOrigins } : {}),
     ...(activeOrigins !== undefined ? { activeOrigins } : {}),
   })

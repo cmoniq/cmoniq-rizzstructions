@@ -188,7 +188,7 @@ test("SRQ-RIZ-003: Claude Code emits the handbook status line only when it says 
   const registry: TargetRegistry = {
     targets: {
       board: {
-        description: "The board host.",
+        description: "The remote server host.",
         scopes: {
           develop: {
             rules: "targets/board/AGENTS.md",

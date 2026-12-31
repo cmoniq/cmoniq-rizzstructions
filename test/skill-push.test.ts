@@ -22,10 +22,10 @@ import { attachRizzstructionsProgram, startServiceHarness, type ServiceHarness }
 const PUSH_REGISTRY: TargetRegistry = {
   general: {
     description: "Global rules.",
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
   },
   skills: {
-    "follow-simons-conventions": { brief: "Follow Simon's conventions brief.", nudge: "Follow conventions." },
+    "follow-project-conventions": { brief: "Follow the developer's conventions brief.", nudge: "Follow conventions." },
     "noble-dev": { brief: "Develop Noble Rot brief.", nudge: "Noble Rot dev." },
     "maple-dev": { brief: "Develop Maple brief.", nudge: "Maple dev." },
     "talk-to-maple": { brief: "Talk to Maple brief.", nudge: "Talk to Maple." },
@@ -62,7 +62,7 @@ const PUSH_REGISTRY: TargetRegistry = {
     "web-design": {
       description: "The craft of a web interface.",
       rules: "domains/web-design/AGENTS.md", rulesBrief: "Brief rules (domains/web-design/AGENTS.md)", rulesNudge: "Nudge rules (domains/web-design/AGENTS.md)",
-      skills: ["web-craft", "follow-simons-conventions"],
+      skills: ["web-craft", "follow-project-conventions"],
       match: { keywords: ["web design", "css layout"] },
     },
   },

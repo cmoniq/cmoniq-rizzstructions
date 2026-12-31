@@ -397,7 +397,7 @@ test("t-ccdfed: crowded and sparse replays through real IDE hooks (including obs
     assert.deepEqual([...allEmitted].sort(), [...expectedCrowded].sort(), "no unplaced item silently dropped")
     assert.equal(new Set(allEmitted).size, allEmitted.length, "no origin emitted twice")
 
-    // 2. Sparse replay on Antigravity (prompt-only host with observe-only PostToolUse) and Codex (observe-only PostCompact).
+    // 2. Sparse replay on Antigravity (no text at PostToolUse itself) and Codex (observe-only PostCompact).
     const agSession = "ses-replay-ag-sparse"
     await service.focusOn("antigravity", agSession, `target:${BASELINE_IDS.handbook}`)
     const agPrompt = await runBaselineIdeHook(service, "antigravity", {

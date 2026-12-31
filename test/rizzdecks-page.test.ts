@@ -67,7 +67,7 @@ const toolOf = (report: Report, tool: string) => {
   return found
 }
 
-test("the studio offers the tab Rizzdecks and keeps the cards of General Reminders", async () => {
+test("the studio offers the tab Rizzdecks and keeps the cards of General Reminders (WF-RIZ-02)", async () => {
   await withStudio(async ({ url }) => {
     const page = await (await fetch(`${url}/`)).text()
     assert.match(page, /<button id="tabRizzdecks"[^>]*>Rizzdecks<\/button>/)

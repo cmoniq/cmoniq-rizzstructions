@@ -93,7 +93,7 @@ function setSession(panel: Sandbox): void {
   panel.run(`swimlaneSetSession("opencode", "s1", ${records})`)
 }
 
-test("the sessions tab of the studio carries the historic timeline", () => {
+test("the sessions tab of the studio carries the historic timeline (WF-RIZ-04)", () => {
   const panel = panelSandbox(recordsOfSession)
   const markup = String(panel.run("renderSessionsTab()"))
   assert.match(markup, /id="swimlaneCanvas"/)

@@ -144,7 +144,7 @@ test("the skills of the session are pushed into the context, never advertised", 
     const registry: TargetRegistry = {
       general: { description: "Global rules." },
       skills: { "board-craft": { brief: "Board craft brief.", nudge: "Board craft." } },
-      targets: { board: { description: "The board.", rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)", skills: ["board-craft"], match: { hosts: ["192.0.2.10"] } } },
+      targets: { board: { description: "The remote server.", rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)", skills: ["board-craft"], match: { hosts: ["192.0.2.10"] } } },
     }
     mkdirSync(join(dir, "targets", "board", "skills", "board-craft"), { recursive: true })
     writeFileSync(join(dir, "cmoniq-tools.json"), JSON.stringify({ version: 1, tools: { squirrelevant: { enabled: true } } }))
@@ -152,7 +152,7 @@ test("the skills of the session are pushed into the context, never advertised", 
     writeFileSync(join(dir, "targets", "board", "AGENTS.md"), "# Board rules")
     writeFileSync(
       join(dir, "targets", "board", "skills", "board-craft", "SKILL.md"),
-      "---\nname: board-craft\ndescription: the craft of the board\n---\nBody",
+      "---\nname: board-craft\ndescription: the craft of the remote server\n---\nBody",
     )
 
     const h = await startSessionHarness({ configDir: dir, modelEndpoint: quotapus.address })

@@ -18,7 +18,7 @@ const BRANDS = resolve(PACKAGE, "../lib/cmoniq-brands")
 
 const run = (...args: string[]) => spawnSync(process.execPath, [GENERATOR, ...args], { encoding: "utf8" })
 
-test("a pairing that both tools name has both directions and both gains, any other has one", () => {
+test("a pairing that both tools name has both directions and both gains, any other has one (WF-RIZ-02)", () => {
   const list = [
     { from: "alpha", to: "beta", gain: "alpha gains" },
     { from: "beta", to: "alpha", gain: "beta gains" },

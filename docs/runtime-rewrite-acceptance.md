@@ -34,7 +34,7 @@ node --test --import ./dist/test/suite-setup.js \
 | `claude-code` (`2.1.340`) | 7 | `<= 7,500` B | `<= 9,500` B | Silent | Confirmed (0 notices) | Confirmed (`replaced=3, uncarried=0`) | 0 | 8–71 ms |
 | `opencode` (`2.5.1`) | 7 | `<= 7,500` B | `<= 9,500` B | Silent | Confirmed (0 notices) | Confirmed (`replaced=3, uncarried=0`) | 0 | 6–19 ms |
 | `codex` (`0.177.4`) | 7 | `<= 7,500` B | `<= 9,500` B | Silent | Confirmed (0 notices) | Confirmed (`replaced=3, uncarried=0`) | 0 | 6–17 ms |
-| `antigravity` (`1.5.27`) | 7 | `<= 7,500` B | `0` B (`canSay: false` on `PostToolUse`) | Silent | Confirmed (0 notices) | Confirmed (`replaced=6, uncarried=0`) | 0 | 5–15 ms |
+| `antigravity` (`1.5.27`) | 7 | `<= 7,500` B | `<= 9,500` B (before the next call of the model) | Silent | Confirmed (0 notices) | Confirmed (`replaced=6, uncarried=0`) | 0 | 5–15 ms |
 
 ### Baseline Comparison & Explained Behavioural Differences
 
@@ -52,8 +52,8 @@ node --test --import ./dist/test/suite-setup.js \
 - **Intentional host differences (`H1`–`H4`):**
   - `claude-code` and `opencode` emit `squirrelevant` context marks when enabled; `codex` and
     `antigravity` strip them (`supportsContextMarks: false`).
-  - `antigravity` `PostToolUse` is observe-only (`canSay: false`): state/scope/contribution
-    updates flush on the next `PreInvocation`.
+  - `antigravity` takes no text at `PreToolUse` and `PostToolUse`: `ide-adapter` keeps the text
+    and puts it into the session at the `PreInvocation` before the next call of the model.
   - `codex` `PostCompact` is observe-only (`canSay: false`): compaction recovery defers cleanly
     to the next speakable hook (`PreToolUse` / `UserPromptSubmit`).
 
@@ -86,10 +86,9 @@ Verified in `test/runtime-rewrite-resilience-acceptance.test.ts` and `test/hando
    delivery to the last observable host boundary (`stdout-write`, `hook-answer`,
    `synthetic-write`, `compaction-system`, `result-mutation`) only. It never claims the model
    read, retained, or obeyed the injected text.
-2. **Observe-only `antigravity` `PostToolUse`:** Transient command-only triggers matched solely
-   on an observe-only `PostToolUse` do not carry across turns; durable state/focus/contribution
-   updates (`reqcoon/chain-propagation-instruction`, `rattorney/post-edit-mirror`,
-   `rattorney/deferred-wakeup`, focus changes) flush on the next `PreInvocation`.
+2. **Texts of an `antigravity` tool call:** `ide-adapter` confirms them when it keeps them
+   (`next-model-call`). A text whose turn ends before the next call of the model comes with the
+   next prompt of the session.
 3. **Native transcript withdrawal:** None of the four IDEs natively deletes an earlier transcript
    message; withdrawal therefore relies on `Tool.report()` notice replacement.
 4. **Sandbox-only test environment notes:** `reqcoon/test/records-service.test.ts` (14 CouchDB

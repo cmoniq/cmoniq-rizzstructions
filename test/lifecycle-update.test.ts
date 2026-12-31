@@ -44,7 +44,7 @@ function stampOf(path: string): bigint {
   return statSync(path, { bigint: true }).mtimeNs
 }
 
-test("update re-applies the wiring of the installation and keeps the playbook and the rules files of the developer", async () => {
+test("update re-applies the wiring of the installation and keeps the playbook and the rules files of the developer (WF-RIZ-10)", async () => {
   const box = sandbox()
   try {
     mkdirSync(join(box.env.XDG_CONFIG_HOME as string, "opencode"), { recursive: true })

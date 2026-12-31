@@ -37,7 +37,7 @@ const REMINDER = {
   forms: { full: "The long rule.", brief: "The short rule.", nudge: "The shortest rule." },
 }
 
-test("the command line writes a reminder into the registry", async () => {
+test("the command line writes a reminder into the registry (WF-RIZ-08)", async () => {
   const dir = configDir()
   const answer = await run(["reminder", "set", "precise", "--json", JSON.stringify(REMINDER), "--config", dir])
 
@@ -172,7 +172,7 @@ test("the command line writes a target into the registry and takes it out again"
     "set",
     "board",
     "--json",
-    JSON.stringify({ colour: "error", description: "The board of the house.", match: { hosts: ["192.0.2.10"] } }),
+    JSON.stringify({ colour: "error", description: "The remote server of the house.", match: { hosts: ["192.0.2.10"] } }),
     "--config",
     dir,
   ])
@@ -318,7 +318,7 @@ test("the command line validates the registry of a config dir and a file", async
 
 test("the read commands of the registry answer with a JSON document", async () => {
   const dir = configDir({
-    targets: { board: { colour: "error", description: "The board of the house." } },
+    targets: { board: { colour: "error", description: "The remote server of the house." } },
     general: { reminders: [{ id: "precise", title: "PRECISE", forms: { full: "a", brief: "b", nudge: "c" } }] },
   })
 
@@ -333,9 +333,9 @@ test("the read commands of the registry answer with a JSON document", async () =
   const described = JSON.parse(describe.stdout) as { command: string; id: string; description: string }
   assert.equal(described.command, "targets describe")
   assert.equal(described.id, "board")
-  assert.ok(described.description.includes("The board of the house."))
+  assert.ok(described.description.includes("The remote server of the house."))
 
-  const test = await run(["targets", "test", "--text", "the board of the house", "--json", "--config", dir])
+  const test = await run(["targets", "test", "--text", "the remote server of the house", "--json", "--config", dir])
   assert.equal(test.status, 0, test.stderr)
   const tested = JSON.parse(test.stdout) as { command: string; develop: string[] }
   assert.equal(tested.command, "targets test")
@@ -449,7 +449,7 @@ test("the studio and the command line write the same registry", async () => {
         { id: "precise", title: "PRECISE CHANGES", enabled: true, forms: { full: "a", brief: "b", nudge: "c" } },
       ],
     },
-    targets: { board: { colour: "error", description: "The board of the house." } },
+    targets: { board: { colour: "error", description: "The remote server of the house." } },
   }
 
   const studioDir = configDir()
@@ -473,7 +473,7 @@ test("the studio and the command line write the same registry", async () => {
     "set",
     "board",
     "--json",
-    JSON.stringify({ colour: "error", description: "The board of the house." }),
+    JSON.stringify({ colour: "error", description: "The remote server of the house." }),
     "--config",
     cliDir,
   ])

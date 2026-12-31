@@ -16,7 +16,7 @@ import { attachRizzstructionsProgram, startServiceHarness, type ServiceHarness }
  * What rizzstructions does on its own when the work moves on.
  *
  * Two rules are tested here: the project handbook that fits the work takes over the session,
- * and the overlay that no longer fits leaves it. Both are automatic — a choice that Simon
+ * and the overlay that no longer fits leaves it. Both are automatic — a choice that the developer
  * named stands, and then the agent asks him.
  * Proves TST-RIZ-015, TST-RIZ-016 — the system requirements whose proof this suite carries.
  */
@@ -25,7 +25,7 @@ const REGISTRY: TargetRegistry = {
   general: { description: "Global rules." },
   targets: {
     board: {
-      description: "The board.",
+      description: "The remote server.",
       rules: "targets/board/AGENTS.md", rulesBrief: "Brief rules (targets/board/AGENTS.md)", rulesNudge: "Nudge rules (targets/board/AGENTS.md)",
       match: { hosts: ["192.0.2.10"] },
     },
@@ -159,7 +159,7 @@ function words(system: Array<{ type: string; text: string }>): string {
 test("the project handbook that fits the work takes over the session", async () => {
   const h = await startHarness()
   try {
-    // The work is about the board: the handbook that fits it is derived, not named by Simon.
+    // The work is about the remote server: the handbook that fits it is derived, not named by the developer.
     // The rules of the handbook travel with the transcript of the session.
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "check ssh on 192.0.2.10" } })
     assert.match(said(h.transcript), /# Board rules/)
@@ -177,7 +177,7 @@ test("the project handbook that fits the work takes over the session", async () 
     assert.equal(h.status.get("s1").target.id, "portal")
     assert.match(words(system), /The work moved to "portal" work/)
     // The agent is not asked to switch: the switch happened.
-    assert.doesNotMatch(words(system), /Tell Simon which project handbook fits/)
+    assert.doesNotMatch(words(system), /Tell the developer which project handbook fits/)
 
     // The rules of the new handbook travel with the transcript of the next turn, and the
     // rules of the old one leave the session with a terraform.
@@ -204,7 +204,7 @@ test("an overlay that a match put on falls away when the work leaves it", async 
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "please ping maple about the agenda" } })
     assert.match(said(h.transcript), /# Maple usage manual/)
 
-    // The work moves on: the work at hand is the last turns of Simon, so the overlay falls
+    // The work moves on: the work at hand is the last turns of the developer, so the overlay falls
     // away when three turns without its work have passed.
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "now the database schema of the app" } })
     await run(h.hooks, "session:prompt", { sessionID: "s1", prompt: { text: "and the tests of it" } })

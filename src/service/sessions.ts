@@ -259,13 +259,15 @@ export class ServiceSessions {
     })
   }
 
-  /** Commit or roll back one in-flight event according to its observable IDE handoff outcome (`POST /handoff`). */
-  async commitHandoff(report: ServiceHandoffReport): Promise<ServiceHandoffAnswer> {
+  /**
+   * Commit or roll back one in-flight event according to its observable IDE handoff outcome (`POST /handoff`).
+   *
+   * It runs beside the queue of the session: the next event of the session waits in the queue for this report.
+   */
+  commitHandoff(report: ServiceHandoffReport): ServiceHandoffAnswer {
     const key = sessionKey(report)
-    return this.sessionQueue.run(key, async () => {
-      const engine = this.engines.get(key)
-      return engine ? this.handoffs.applyReport(key, report, this.handoffDeps(engine)) : { ok: true, applied: false, reason: "unknown-event" }
-    })
+    const engine = this.engines.get(key)
+    return engine ? this.handoffs.applyReport(key, report, this.handoffDeps(engine)) : { ok: true, applied: false, reason: "unknown-event" }
   }
 
   private handoffDeps(engine: RizzstructionsEngine): HandoffCommitDeps {
@@ -292,12 +294,14 @@ export class ServiceSessions {
 
   /** Evaluate the instructions due for the moments of a session (serialized per session). */
   async evaluate(request: ServiceEventRequest, http?: EventHttpContext): Promise<ServiceEventAnswer> {
-    return this.sessionQueue.run(sessionKey(request), () => this.evaluateSession(request, http))
+    const arrivedAt = Date.now()
+    return this.sessionQueue.run(sessionKey(request), () => this.evaluateSession(request, arrivedAt, http))
   }
-  private async evaluateSession(request: ServiceEventRequest, http?: EventHttpContext): Promise<ServiceEventAnswer> {
+
+  private async evaluateSession(request: ServiceEventRequest, arrivedAt: number, http?: EventHttpContext): Promise<ServiceEventAnswer> {
     const key = sessionKey(request)
     const engine = this.engine(request)
-    this.handoffs.finalizeDangling(key, this.handoffDeps(engine))
+    await this.handoffs.settleInFlight(key, arrivedAt, this.handoffDeps(engine))
     const observeOnly = request.observeOnly === true
     const flushCompaction = !observeOnly && engine.hasPendingCompaction(key)
     const effectiveRequest: ServiceEventRequest =

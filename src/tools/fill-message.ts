@@ -114,7 +114,6 @@ export function fillMessage<W extends { readonly text: string }>(
     /** The prompts that an earlier message had no room for. */
     readonly waited: readonly ServiceDelivery[]
     readonly includeContextMarks: boolean
-    readonly promptOnlyHost?: boolean
     readonly availableSource?: string
     readonly separator?: string
     readonly cancelledOrigins?: ReadonlySet<string>
@@ -173,7 +172,6 @@ export function fillMessage<W extends { readonly text: string }>(
     separator: options.separator ?? DEFAULT_MESSAGE_SEPARATOR,
     includeContextMarks: options.includeContextMarks,
     isToolEvent: event.startsWith("tool."),
-    ...(options.promptOnlyHost !== undefined ? { promptOnlyHost: options.promptOnlyHost } : {}),
     ...(options.availableSource !== undefined ? { availableSource: options.availableSource } : {}),
     ...(options.cancelledOrigins !== undefined ? { cancelledOrigins: options.cancelledOrigins } : {}),
   })

@@ -102,7 +102,7 @@ test("a conditional instruction that is switched off is never spoken", () => {
   try {
     const matched = evaluate(
       "prompt",
-      { prompt: "edit the plugin", path: "02_configs/opencode/simon-harness/plugins/x.ts" },
+      { prompt: "edit the plugin", path: "02_configs/opencode/agent-harness/plugins/x.ts" },
       fixture.configDir,
     )
 
@@ -121,7 +121,7 @@ test("the conditional instruction of a prompt speaks when the prompt says it", (
   try {
     const matched = evaluate(
       "prompt",
-      { prompt: "please edit the plugin", path: "02_configs/opencode/simon-harness/plugins/x.ts" },
+      { prompt: "please edit the plugin", path: "02_configs/opencode/agent-harness/plugins/x.ts" },
       fixture.configDir,
     )
 

@@ -174,7 +174,7 @@ for (const [name, { entry, at, notAt }] of Object.entries(CASES)) {
   })
 }
 
-test("a rule comes again in full words after the next prompt of the session", async () => {
+test("a rule comes again in full words after the next prompt of the session (WF-RIZ-07)", async () => {
   await withMachine(async (machine, dir) => {
     const quote = "Never delete the volume `orders`."
     assert.equal((await setRules(machine, [{ file: "AGENTS.md", quote, command: "docker volume rm" }])).status, 0)

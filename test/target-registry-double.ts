@@ -8,8 +8,8 @@
 import type { TargetRegistry } from "../src/index.js"
 
 export const SAMPLE_REGISTRY: TargetRegistry = {
-  general: { description: "Global rules.", alwaysSkills: ["follow-simons-conventions"] },
-  skills: { "follow-simons-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "use-portal-qms": { brief: "Portal QMS brief.", nudge: "Follow Portal QMS." } },
+  general: { description: "Global rules.", alwaysSkills: ["follow-project-conventions"] },
+  skills: { "follow-project-conventions": { brief: "Follow conventions brief.", nudge: "Follow conventions." }, "use-portal-qms": { brief: "Portal QMS brief.", nudge: "Follow Portal QMS." } },
   targets: {
     board: {
       colour: "error",

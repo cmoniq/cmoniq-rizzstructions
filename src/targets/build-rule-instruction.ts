@@ -5,7 +5,7 @@
  * word for word and one place; the trigger, the example and the three forms follow from that.
  */
 import type { PromptCondition } from "../core/prompt.js"
-import { executedCommandsOf } from "../service/run-commands.js"
+import { commandsRunBy, executedCommandsOf } from "@cmoniq/cmoniq-ide-adapter"
 import type { TargetInstructionSpec } from "./types.js"
 
 /** The place at which a rule matters, as a person writes it: a command, a file or folder, or a text that is written. */
@@ -36,17 +36,18 @@ const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 function findCommand(written: string): FoundPlace {
   const gap = GAP.exec(written)
   const command = (gap ? written.slice(0, gap.index) : written).trim()
-  const executed = executedCommandsOf(command)
-  if (executed.length !== 1) {
+  // One command can have two readings (`npx cf deploy`), so the programs count, not the lines.
+  const programs = commandsRunBy(command).filter((run) => run.program !== undefined)
+  if (programs.length !== 1) {
     return {
-      fault: executed.length === 0
+      fault: programs.length === 0
         ? `"${written}" names no command; write the command as it is typed, up to the first value that changes`
-        : `"${written}" holds ${executed.length} commands; write one entry for each command that needs the rule`,
+        : `"${written}" holds ${programs.length} commands; write one entry for each command that needs the rule`,
     }
   }
   // In `git tag v<version>` the gap leaves the last word open.
   const lastWordOpen = gap !== null && !/^\s/.test(gap[0])
-  const pattern = executed[0]!.split(/\s+/).map(escapePattern).join(BETWEEN_WORDS)
+  const pattern = executedCommandsOf(command)[0]!.split(/\s+/).map(escapePattern).join(BETWEEN_WORDS)
   return {
     condition: { commandMatches: `(?<![\\w-])${pattern}${lastWordOpen ? "" : "(?!\\S)"}` },
     place: { command },

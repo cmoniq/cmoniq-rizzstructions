@@ -65,7 +65,7 @@ async function check(machine: OnboardingMachine, dir: string): Promise<Checked["
 
 const summariesOf = (steps: Checked["openSteps"]) => steps.map(({ step, summary }) => [step, summary])
 
-test("a rule that is left out of an answered section shows up as its place, once every section has an answer", async () => {
+test("a rule that is left out of an answered section shows up as its place, once every section has an answer (WF-RIZ-07)", async () => {
   await withShop(async (machine, dir) => {
     await writeHandbook(machine, dir, [MIGRATION, TEXTS, TEMPLATES])
     assert.deepEqual(summariesOf(await check(machine, dir)), [["section", 'The section "Contributing" of "CONTRIBUTING.md" has neither a quote nor a reason.']])

@@ -37,7 +37,7 @@ async function governedMachine(): Promise<{ env: NodeJS.ProcessEnv; dir: string;
     JSON.stringify(
       {
         general: { alwaysSkills: [], reminders: [] },
-        targets: { board: { colour: "error", description: "The board of the house." } },
+        targets: { board: { colour: "error", description: "The remote server of the house." } },
         domains: {},
       },
       null,

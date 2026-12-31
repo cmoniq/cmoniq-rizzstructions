@@ -12,7 +12,7 @@ import { machine, pushEntry, writeDeck, writeRegistry } from "./rizzplays-test-m
  * error output.
  */
 
-test("the commands of the rizzplays answer with a JSON document on stdout", async () => {
+test("the commands of the rizzplays answer with a JSON document on stdout (WF-RIZ-08)", async () => {
   const { env, dir } = machine()
   try {
     const deck = join(dir, "decks", "demo")

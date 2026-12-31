@@ -37,7 +37,7 @@ function makeTempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }
 
-test("onboard inspects a git repository root, stays strictly read-only, and prints runnable playbook commands", async () => {
+test("onboard inspects a git repository root, stays strictly read-only, and prints runnable playbook commands (WF-RIZ-07)", async () => {
   const work = makeTempDir("rizz-onboard-repo-")
   try {
     const repo = join(work, "acme-widget")

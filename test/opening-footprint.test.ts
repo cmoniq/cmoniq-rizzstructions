@@ -188,7 +188,7 @@ test("t-49f618: sparse mixed history produces reproducible identical output with
   }
 })
 
-test("t-49f618: crowded real-hook opening history reproduces identical summary via library and `rizzstructions trace --opening --json`", async () => {
+test("WF-RIZ-09: t-49f618: crowded real-hook opening history reproduces identical summary via library and `rizzstructions trace --opening --json`", async () => {
   const workspace = materializeBaselineWorkspace({ enableSquirrelevant: true })
   const service = await startBaselineServiceHarness(workspace)
   const session = "ses-crowded-footprint"

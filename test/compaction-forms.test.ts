@@ -12,7 +12,7 @@ function transcriptSink(): { sink: DeliverySink; texts: string[] } {
   return { sink: { pushTranscript: (text) => void texts.push(text) }, texts }
 }
 
-test("a compaction speaks every reminder in full, whatever its priority", async () => {
+test("a compaction speaks every reminder in full, whatever its priority (WF-RIZ-05)", async () => {
   const engine = new RizzstructionsEngine()
   const { sink, texts } = transcriptSink()
 

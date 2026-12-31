@@ -10,12 +10,15 @@ import { createServer } from "node:http"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createContext, runInContext } from "node:vm"
 import { setCmoniqToolUi } from "@cmoniq/cmoniq-config"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
 import { STUDIO_CLIENT_INFO, STUDIO_INFO_FLAVORS } from "../src/ui/studio-client-info.js"
+import { STUDIO_CLIENT_SHELL } from "../src/ui/studio-client-shell.js"
+import { studioClientState } from "../src/ui/studio-client-state.js"
 import { BASE_REGISTRY } from "./ui-registry-double.js"
 
-test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets, and saves atomically", async () => {
+test("WF-RIZ-01: rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets, and saves atomically", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(BASE_REGISTRY, null, 2))
 
@@ -40,6 +43,7 @@ test("rizzstructions ui MVP server serves HTML, enforces CSRF, dry-runs targets,
     assert.match(html, /collectStudioPaletteActions/)
     assert.match(html, /Open UI guide/)
     assert.match(html, /id="infoOpenBtn" class="lc-info-trigger lc-pane-hide"/)
+    assert.match(html, /id="saveErrorBox" class="lc-explain-box bad save-error-box" role="alert" hidden/)
     assert.match(html, /id="infoModalLayer" class="lc-modal-layer"/)
     assert.match(html, /id="infoDialog" class="lc-info-dialog"/)
     const byFlavor = new Map(STUDIO_INFO_FLAVORS.map((f) => [f.id, f]))
@@ -184,4 +188,106 @@ test("rizzstructions studio GET /api/cockpits dynamically expands and shrinks as
     await ui?.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("Save & Apply renders persistent lc-explain-box errors and keeps dirty when /api/save or skill-file persistence fails (WF-RIZ-01)", async () => {
+  type Handler = () => Promise<void> | void
+  const listeners = new Map<string, Handler[]>()
+  const makeEl = (id: string, hidden = false) => {
+    const classes = new Set<string>()
+    return {
+      id,
+      hidden,
+      textContent: "",
+      className: "",
+      href: "",
+      classList: {
+        add: (c: string) => classes.add(c),
+        remove: (c: string) => classes.delete(c),
+        has: (c: string) => classes.has(c),
+      },
+      addEventListener: (_evt: string, fn: Handler) => {
+        const list = listeners.get(id) ?? []
+        list.push(fn)
+        listeners.set(id, list)
+      },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    }
+  }
+  const els = {
+    dirtyBadge: makeEl("dirtyBadge"),
+    saveBtn: makeEl("saveBtn"),
+    saveErrorBox: makeEl("saveErrorBox", true),
+    saveErrorText: makeEl("saveErrorText"),
+    saveErrorDismiss: makeEl("saveErrorDismiss"),
+    toast: makeEl("toast", true),
+    app: makeEl("app"),
+  }
+  let saveResponse = { ok: true, status: 200, body: { ok: true, reloaded: ["opencode"] } as Record<string, unknown> }
+  let skillResult: { ok: boolean; error?: string } = { ok: false, error: "skill disk full" }
+
+  const sandbox: Record<string, unknown> = {
+    window: {
+      location: { href: "http://127.0.0.1:4174/", search: "", hash: "" },
+      innerWidth: 1280,
+      addEventListener: () => {},
+      dispatchEvent: () => {},
+      STUDIO_SKILLS: { persist: async () => skillResult },
+      STUDIO_RIZZDECKS: { persist: async () => ({ ok: true, results: [] }) },
+    },
+    document: {
+      documentElement: { getAttribute: () => "dark", setAttribute: () => {}, removeAttribute: () => {} },
+      getElementById: (id: string) => (els as Record<string, unknown>)[id] ?? null,
+      querySelectorAll: () => [],
+    },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    history: { replaceState: () => {} },
+    CustomEvent: class { constructor(public type: string, public init?: unknown) {} },
+    URL,
+    URLSearchParams,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    bindTabs: () => {},
+    applyTabState: () => {},
+    studioTabContent: () => "",
+    bindEvents: () => {},
+    fetch: async (url: string) => {
+      if (url === "/api/state") {
+        return { ok: true, status: 200, json: async () => ({ registry: BASE_REGISTRY, signals: {}, governed: [] }) }
+      }
+      return { ok: saveResponse.ok, status: saveResponse.status, json: async () => saveResponse.body }
+    },
+  }
+  const ctx = createContext(sandbox)
+  runInContext(`${studioClientState("nonce-1", false, "{}", {})}\n${STUDIO_CLIENT_SHELL}`, ctx)
+  await new Promise((r) => setTimeout(r, 10))
+
+  // 1. Skill file write failure after /api/save 200 must keep dirty and show #saveErrorBox (never success toast)
+  runInContext("markDirty();", ctx)
+  assert.equal(els.dirtyBadge.classList.has("dirty"), true)
+  for (const fn of listeners.get("saveBtn") ?? []) await fn()
+  assert.equal(els.saveErrorBox.hidden, false)
+  assert.equal(els.saveErrorText.textContent, "skill disk full")
+  assert.equal(els.dirtyBadge.classList.has("dirty"), true)
+  assert.equal(els.toast.hidden, true)
+
+  // Dismiss hides the error banner
+  for (const fn of listeners.get("saveErrorDismiss") ?? []) await fn()
+  assert.equal(els.saveErrorBox.hidden, true)
+
+  // 2. /api/save validation failure renders persistent #saveErrorBox and preserves dirty
+  saveResponse = { ok: false, status: 400, body: { ok: false, error: "missing brief form" } }
+  for (const fn of listeners.get("saveBtn") ?? []) await fn()
+  assert.equal(els.saveErrorBox.hidden, false)
+  assert.equal(els.saveErrorText.textContent, "missing brief form")
+  assert.equal(els.dirtyBadge.classList.has("dirty"), true)
+
+  // 3. When both succeed, error clears, dirty clears, and success toast appears
+  saveResponse = { ok: true, status: 200, body: { ok: true, reloaded: ["opencode"] } }
+  skillResult = { ok: true }
+  for (const fn of listeners.get("saveBtn") ?? []) await fn()
+  assert.equal(els.saveErrorBox.hidden, true)
+  assert.equal(els.dirtyBadge.classList.has("dirty"), false)
+  assert.match(els.toast.textContent, /Saved & reloaded/)
 })

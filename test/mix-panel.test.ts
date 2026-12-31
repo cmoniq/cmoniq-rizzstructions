@@ -83,7 +83,7 @@ function freshRecord(): Record<string, unknown> {
   }
 }
 
-test("the tab of the mix carries the live view, the list and one detail panel", () => {
+test("the tab of the mix carries the live view, the list and one detail panel (WF-RIZ-04)", () => {
   const panel = panelSandbox(recordsOfSession)
   const markup = String(panel.run("renderSessionsTab()"))
   assert.match(markup, /id="mixCanvas"/, "the live view stands in the tab")

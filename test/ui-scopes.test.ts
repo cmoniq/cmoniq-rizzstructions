@@ -14,7 +14,7 @@ import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.j
 import { STUDIO_CLIENT_SCOPE_CARD, STUDIO_CLIENT_SCOPE_VALUES } from "../src/ui/studio-client-scopes.js"
 import { SCOPED_REGISTRY, skillEntriesOf } from "./ui-registry-double.js"
 
-test("the studio saves a target with both scopes atomically and keeps the CSRF gate", async () => {
+test("WF-RIZ-01: the studio saves a target with both scopes atomically and keeps the CSRF gate", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-scopes-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(SCOPED_REGISTRY, null, 2))
 

@@ -117,8 +117,6 @@ export interface ServiceEventRequest extends ServiceSession {
   readonly eventKind?: string
   /** Whether the host supports SRQ-HRN-101 context section marks (and `squirrelevant` is enabled). */
   readonly includeContextMarks?: boolean
-  /** True for prompt-only hosts (e.g. Antigravity) whose tool calls cannot carry `say`. */
-  readonly promptOnlyHost?: boolean
 }
 
 /**

@@ -24,7 +24,7 @@ async function withMachine(body: (machine: OnboardingMachine) => Promise<void>):
   }
 }
 
-test("init --yes names rizzstructions onboard as the next step for each project", async () => {
+test("init --yes names rizzstructions onboard as the next step for each project (WF-RIZ-07)", async () => {
   await withMachine(async (machine) => {
     const preview = await machine.run(["init", "--ide", "none", "--json"])
     assert.equal(preview.status, 1)

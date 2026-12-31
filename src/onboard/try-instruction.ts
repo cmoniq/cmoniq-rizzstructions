@@ -12,7 +12,7 @@ import {
 import { findProjectRoot } from "../core/find-project-root.js"
 import { PROMPT_CONDITIONS } from "../core/prompt-conditions.js"
 import { eventList, type PromptCondition } from "../core/prompt.js"
-import { executedCommandsOf } from "../service/run-commands.js"
+import { executedCommandsOf } from "@cmoniq/cmoniq-ide-adapter"
 import type { InstructionExample, TargetInstructionSpec } from "../targets/types.js"
 import type { OpenStep } from "./check-onboarding.js"
 

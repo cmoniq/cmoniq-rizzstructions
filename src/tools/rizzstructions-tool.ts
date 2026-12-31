@@ -180,7 +180,6 @@ async function handleEvent(
 
   const includeContextMarks =
     (toolContext?.supportsContextMarks ?? true) && isCmoniqToolEnabled("squirrelevant", env)
-  const promptOnlyHost = event.ide === "antigravity"
   const useHandoffCommit = toolContext?.reportsHandoff === true
   const eventId = randomUUID()
   const startedAt = Date.now()
@@ -195,7 +194,6 @@ async function handleEvent(
             eventId,
             eventKind: event.kind,
             includeContextMarks,
-            promptOnlyHost,
           }
         : {}),
       ...(observeOnly ? { observeOnly: true } : {}),
@@ -242,7 +240,6 @@ async function handleEvent(
             : [{ reason: "service-unreachable", detail: MISSING_SERVICE_DETAIL }],
         state: stateWithCompaction,
         includeContextMarks,
-        promptOnlyHost,
       })
   options.onComposed?.(event, plan)
 

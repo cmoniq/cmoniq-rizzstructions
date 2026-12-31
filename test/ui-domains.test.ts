@@ -13,7 +13,7 @@ import vm from "node:vm"
 import { startRizzstructionsUiServer, type TargetRegistry } from "../src/index.js"
 import { DOMAIN_REGISTRY } from "./ui-registry-double.js"
 
-test("the studio saves a domain behind the CSRF gate", async () => {
+test("WF-RIZ-01: the studio saves a domain behind the CSRF gate", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-domain-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(DOMAIN_REGISTRY, null, 2))
 
@@ -140,7 +140,7 @@ test("the dry-run of the studio resolves the domains", async () => {
     assert.deepEqual(carried.domains.map((d) => [d.id, d.source]), [["web-design", "project"]])
 
     // A domain without hints never comes on its own.
-    const quiet = await dryRun("a day of quiet work on the board")
+    const quiet = await dryRun("a day of quiet work on the remote server")
     assert.deepEqual(quiet.domains, [])
   } finally {
     await ui.close()

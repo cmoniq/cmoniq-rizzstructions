@@ -12,7 +12,7 @@ import { nativeSkill, onDisk, run, sandbox } from "./adopt-harness.js"
  * folders of the IDEs in it, and a playbook with a registry in it.
  */
 
-test("the command takes a native skill file into the general layer of the playbook", async () => {
+test("the command takes a native skill file into the general layer of the playbook (WF-RIZ-08)", async () => {
   const box = sandbox()
   const path = nativeSkill(box.home, "my-skill")
 
@@ -104,7 +104,7 @@ test("the command takes the situation in which a domain needs the skill, with th
 test("the command takes the skill into the domain and into the project handbook that are named", async () => {
   const box = sandbox({
     domains: { "web-design": { description: "The craft of the web." } },
-    targets: { board: { description: "The board of the house." } },
+    targets: { board: { description: "The remote server of the house." } },
   })
 
   const domainPath = nativeSkill(box.home, "domain-skill")
@@ -157,7 +157,7 @@ test("SRQ-RIZ-044: adopt into a project whose develop scope has no skills list k
     },
     targets: {
       board: {
-        description: "The board of the house.",
+        description: "The remote server of the house.",
         skills: ["existing-skill"],
         scopes: {
           develop: {

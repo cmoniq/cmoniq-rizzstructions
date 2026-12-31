@@ -92,7 +92,7 @@ const LONG_HISTORY: readonly ImportedCommit[] = [
   { files: { "src/nineteen/a.ts": "not merged\n" }, branch: "other", from: "main" },
 ]
 
-test("a rule with 20 matching commits gets the question, and one with 19 gets none", async () => {
+test("a rule with 20 matching commits gets the question, and one with 19 gets none (WF-RIZ-07)", async () => {
   await withHistory(LONG_HISTORY, async (machine, dir) => {
     await writeHandbook(machine, dir, [
       rule(SPELLING, { path: "src/twenty/" }),

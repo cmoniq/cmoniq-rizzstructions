@@ -593,9 +593,15 @@ test("t-d4924c (Check 4): old vs new clients (unconfirmed-legacy vs confirmed), 
       toolCall: { name: "run_command", args: { CommandLine: "deployctl status" } },
       result: "ok",
     })
-    assert.equal(agToolObs.renderedText, "", "Antigravity PostToolUse is observe-only")
+    assert.equal(agToolObs.renderedText, "", "an Antigravity tool hook takes no text itself")
+    const agNextCall = await runBaselineIdeHook(harness, "antigravity", {
+      hookEventName: "PreInvocation",
+      conversationId: agSid,
+      invocationNum: 1,
+    })
     const agHist = harness.readHistory("antigravity", agSid, true)
-    assert.equal(agHist.length, 1, "observe-only tool call writes no phantom delivery history")
+    assert.match(agNextCall.renderedText, /USING BEACON DEPLOY/, "the text of the tool call comes before the next call of the model")
+    assert.deepEqual(agHist.map((r) => r.moment), ["prompt", "post-tool"], "the history holds the text at its tool call")
     assert.ok(agHist[0]!.deliveries.some((d) => d.id === BASELINE_IDS.domainRule))
   } finally {
     await harness.close()

@@ -1,5 +1,5 @@
 /**
- * Comprehensive verification of Simon's 1A expiry and withdrawal policy (`t-91ce46`, `SRQ-RIZ-049`):
+ * Comprehensive verification of the developer's 1A expiry and withdrawal policy (`t-91ce46`, `SRQ-RIZ-049`):
  *
  * 1. One-off conditional instructions (from both playbook and governed rizzplays) expire silently
  *    without withdrawal notices while preserving once-per-turn nudge knowledge, same-event rollover,
@@ -292,7 +292,7 @@ test("t-91ce46 (Check 1): same one-off command through playbook and governed riz
   }
 })
 
-test("t-91ce46 (Check 2): emitted ongoing rules losing scope, focus, or reaching until emit one origin-specific withdrawal across nested handbooks, triggered ongoing skills, retained siblings, and scope re-entry", async () => {
+test("WF-RIZ-05: t-91ce46 (Check 2): emitted ongoing rules losing scope, focus, or reaching until emit one origin-specific withdrawal across nested handbooks, triggered ongoing skills, retained siblings, and scope re-entry", async () => {
   const { env, dir } = machine()
   const historyDir = join(dir, "history")
   const configDir = env["RIZZSTRUCTIONS_CONFIG_DIR"]!

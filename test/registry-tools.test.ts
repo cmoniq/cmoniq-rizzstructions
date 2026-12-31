@@ -14,7 +14,7 @@ import { startServiceHarness } from "./service-harness.js"
  * reads are the defaults of the tools themselves.
  */
 
-/** The registry of the targets: the board is found by the host of its machine. */
+/** The registry of the targets: the remote server is found by the host of its machine. */
 const REGISTRY = {
   general: { description: "Global rules." },
   targets: {

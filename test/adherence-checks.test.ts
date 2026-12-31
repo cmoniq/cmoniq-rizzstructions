@@ -61,7 +61,7 @@ function textLine(timestamp: string, level: "INFO" | "WARN" | "ERROR", fields: s
   return `${timestamp} | ${level.padEnd(8)} | run-checks:logCheckResult:186 | dev | check finished | event=rizzler.adherence_check.finished ${fields} | cmon_trace=01TESTTRACE000000000000000`
 }
 
-test("counts per-author-session failed/passed split by pre-result delivery, dedupes retries and landings, handles error/not-applicable/no-author-session", async () => {
+test("WF-RIZ-09: counts per-author-session failed/passed split by pre-result delivery, dedupes retries and landings, handles error/not-applicable/no-author-session", async () => {
   await withTempEnv(async ({ configDir, historyDir, rizzlerLogDir, env }) => {
     const rizzId = "rizzplay:reqcoon:skill:req-house-style"
 

@@ -452,3 +452,35 @@ test("end-to-end: conditional instruction and skill stay silent on prose/heredoc
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("SRQ-RIZ-112: a trigger matches the program and the subcommand, however the command is spelled", () => {
+  const COMMIT = "(?:^|[\\s;&|(])git[ \\t]+commit(?=$|[\\s;&|)])"
+  const UPDATE = "\\bwotter\\s+update\\b"
+  const RELEASE = "^publish_tool\\.mjs\\s+release\\b"
+  const matches: ReadonlyArray<readonly [string, string]> = [
+    [COMMIT, "git -C /repo/app commit -m 'x'"],
+    [COMMIT, "git -c user.name=x --no-pager commit --amend"],
+    [COMMIT, "git --no-optional-locks -C /repo commit -q -F -"],
+    [COMMIT, "cd /repo && timeout 60 git --git-dir=/repo/.git commit"],
+    [UPDATE, "node 08_devOps_projects/wotter/dist/src/cli.js update --wait"],
+    [UPDATE, "node --enable-source-maps /srv/wotter/dist/src/cli.js update"],
+    [UPDATE, "/usr/local/bin/wotter update opencode"],
+    [UPDATE, "wotter --json update"],
+    [RELEASE, "node 08_devOps_projects/lib/publish_tool.mjs release rattorney"],
+  ]
+  for (const [pattern, command] of matches) {
+    assert.deepEqual(bothMatch({ commandMatches: pattern }, { tool: "bash", command }), { prompt: true, skill: true }, command)
+  }
+
+  const others: ReadonlyArray<readonly [string, string]> = [
+    [COMMIT, "git -C /repo/commit status"],
+    [COMMIT, "git -C commit log"],
+    [COMMIT, "git log --grep commit"],
+    [UPDATE, "node 08_devOps_projects/reqcoon/dist/src/cli.js update"],
+    [UPDATE, "node -e 'wotter update'"],
+    [UPDATE, "cat wotter/dist/src/cli.js update"],
+  ]
+  for (const [pattern, command] of others) {
+    assert.deepEqual(bothMatch({ commandMatches: pattern }, { tool: "bash", command }), { prompt: false, skill: false }, command)
+  }
+})

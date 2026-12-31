@@ -4,7 +4,7 @@
  * Covers all 5 task verification checks:
  * 1. Overflow deferral (A never recorded, B records actual form & bytes once), brief-with-source
  *    held knowledge, non-suppressing refusal/silence/queued/failed attempts, compaction directive
- *    never becoming context knowledge, and Simon 1A expiry/withdrawal confirmation (`replaced` via report()).
+ *    never becoming context knowledge, and the developer 1A expiry/withdrawal confirmation (`replaced` via report()).
  * 2. Dropped responses, duplicate & out-of-order reports, old wording after change, stale reports
  *    after compaction or deletion, competing same-session requests, and cross-IDE same-session isolation.
  * 3. Restart with deferred items (emit, withdraw without phantom notice, replace/drop stale advice,
@@ -86,7 +86,7 @@ function readSessionMemoryFile(memoryDir: string, program: string, session: stri
   return JSON.parse(readFileSync(join(memoryDir, `${key}.json`), "utf8")) as Record<string, unknown>
 }
 
-test("t-d4924c (Check 1): overflow deferral records actual form & bytes once at B, brief-with-source counts as held, refusal/failure/silence never suppress, compaction directive never becomes knowledge, and withdrawal commits only after carried/replaced", async () => {
+test("WF-RIZ-05: t-d4924c (Check 1): overflow deferral records actual form & bytes once at B, brief-with-source counts as held, refusal/failure/silence never suppress, compaction directive never becomes knowledge, and withdrawal commits only after carried/replaced", async () => {
   const { env, dir } = machine()
   const configDir = env["RIZZSTRUCTIONS_CONFIG_DIR"]!
   const historyDir = join(dir, "history")

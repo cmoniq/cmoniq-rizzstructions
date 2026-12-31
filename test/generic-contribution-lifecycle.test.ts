@@ -28,7 +28,7 @@ function listTsFiles(dir: string): string[] {
   return out
 }
 
-test("t-759e82: src/ holds zero branches or references for fixture companions", () => {
+test("t-759e82: src/ holds zero branches or references for fixture companions (WF-RIZ-06)", () => {
   const srcRoot = fileURLToPath(new URL("../../src", import.meta.url))
   for (const file of listTsFiles(srcRoot)) {
     const content = readFileSync(file, "utf8")

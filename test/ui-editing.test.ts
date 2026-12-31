@@ -15,9 +15,9 @@ import { skillEntriesOf } from "./ui-registry-double.js"
  * writes the registry as a whole. These tests compare that the removal reaches the file.
  */
 const REGISTRY: TargetRegistry = {
-  skills: skillEntriesOf("follow-simons-conventions"),
+  skills: skillEntriesOf("follow-project-conventions"),
   general: {
-    alwaysSkills: ["follow-simons-conventions"],
+    alwaysSkills: ["follow-project-conventions"],
     reminders: [
       { id: "precise", title: "PRECISE CHANGES", enabled: true, forms: { full: "Long precise rule.", brief: "Long precise rule.", nudge: "Long precise rule." } },
       { id: "breath", title: "BREATH & ALIGN", enabled: true, forms: { full: "Long breath only.", brief: "Long breath only.", nudge: "Long breath only." } },
@@ -64,7 +64,7 @@ function onDisk(dir: string): TargetRegistry {
   return JSON.parse(readFileSync(join(dir, "targets.json"), "utf8")) as TargetRegistry
 }
 
-test("the studio saves the registry without the reminder that was removed", async () => {
+test("the studio saves the registry without the reminder that was removed (WF-RIZ-01)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-reminder-"))
   const studio = await startStudio(dir)
   try {

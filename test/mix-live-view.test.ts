@@ -126,7 +126,7 @@ function setSession(run: (script: string) => void, records: Record<string, unkno
   run(`mixSetSession("opencode", "s1", ${JSON.stringify(records)})`)
 }
 
-test("the mix draws one circle per prompt, for all its forms", () => {
+test("the mix draws one circle per prompt, for all its forms (WF-RIZ-04)", () => {
   const { mix, run } = mixSandbox()
   setSession(run, [
     recordOf(1, [

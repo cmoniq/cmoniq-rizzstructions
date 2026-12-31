@@ -39,7 +39,7 @@ function captureStdout(fn: () => number | Promise<number>): Promise<{ code: numb
     })
 }
 
-test("rizzstructions telemetry, feedback, doctor status, pulses, and purge honor SRQ-RIZ-078", async () => {
+test("rizzstructions telemetry, feedback, doctor status, pulses, and purge honor SRQ-RIZ-078 (WF-RIZ-10)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-telemetry-"))
   const env: NodeJS.ProcessEnv = {
     HOME: dir,

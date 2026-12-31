@@ -29,7 +29,7 @@ function skillFiles(folder: string): string[] {
     .sort()
 }
 
-test("the unadoption gives the skills of the tool back: every IDE has the skill files and the store none", async () => {
+test("the unadoption gives the skills of the tool back: every IDE has the skill files and the store none (WF-RIZ-08)", async () => {
   const box = machine()
   // OpenCode is on the machine as well: the folder of its configuration is there.
   mkdirSync(join(box.env["OPENCODE_CONFIG_DIR"]!), { recursive: true })

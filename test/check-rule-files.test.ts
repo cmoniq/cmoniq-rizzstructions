@@ -79,7 +79,7 @@ async function check(machine: OnboardingMachine, dir: string): Promise<Listed> {
 
 const stepsOf = ({ openSteps }: Listed, ...kinds: string[]) => openSteps.filter(({ step }) => kinds.includes(step))
 
-test("the guide and the check list every rule file with its quotes, places and reasons", async () => {
+test("the guide and the check list every rule file with its quotes, places and reasons (WF-RIZ-07)", async () => {
   await withCrate(async (machine, dir) => {
     const files = ["AGENTS.md", "CONTRIBUTING.md", "docs/a/AGENTS.md", "docs/b/AGENTS.md"]
     const untouched = files.map((file) => ({ file, rules: [], reasons: [] }))

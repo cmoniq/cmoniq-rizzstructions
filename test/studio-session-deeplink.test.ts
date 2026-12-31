@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { startRizzstructionsUiServer } from "../src/ui/server.js"
 
-test("studio page embeds sibling cockpit URLs from cmoniq-tools.json and wires #session deep links", async () => {
+test("studio page embeds sibling cockpit URLs from cmoniq-tools.json and wires #session deep links (WF-RIZ-04)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-studio-link-"))
   const configDir = join(dir, "config")
   const toolsFile = join(dir, "cmoniq-tools.json")

@@ -35,7 +35,7 @@ const AMBIGUOUS_REGISTRY: TargetRegistry = {
   general: { description: "Global rules." },
   targets: {
     board: {
-      description: "The board host.",
+      description: "The remote server host.",
       scopes: {
         develop: {
           match: { hosts: ["192.0.2.10"], keywords: ["targets.json"] },

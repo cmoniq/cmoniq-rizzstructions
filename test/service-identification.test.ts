@@ -33,7 +33,7 @@ const REGISTRY: TargetRegistry = {
   general: { description: "Global rules." },
   targets: {
     board: {
-      description: "The board of the company.",
+      description: "The remote server of the company.",
       scopes: {
         develop: {
           match: { hosts: ["192.0.2.10"], keywords: ["targets.json"] },
@@ -43,8 +43,8 @@ const REGISTRY: TargetRegistry = {
               label: "board reminder",
               on: "prompt",
               priority: "normal",
-              trigger: { when: { promptMatches: "board" }, followUpAction: "Work the way of working of the board." },
-              forms: { full: "The board has its own way of working.", brief: "The board has its own way of working.", nudge: "The board has its own way of working." },
+              trigger: { when: { promptMatches: "remote server" }, followUpAction: "Work the way of working of the remote server." },
+              forms: { full: "The remote server has its own way of working.", brief: "The remote server has its own way of working.", nudge: "The remote server has its own way of working." },
             },
           ],
         },
@@ -70,7 +70,7 @@ function makeConfigDir(): string {
  *
  * A service that names no address of the gateway has no model at all: the tests that want a
  * model name the double of quotapus, and the tests that want none get an environment in
- * which the gateway is not configured — the machine of the test is not the machine of Simon.
+ * which the gateway is not configured — the machine of the test is not the machine of the developer.
  */
 async function startService(
   configDir: string,
@@ -273,7 +273,7 @@ test("a program that publishes nothing gets the instructions of the identified p
       session: "s1",
       moments: ["prompt"],
       configDir,
-      overrides: { prompt: "the board of the company is down" },
+      overrides: { prompt: "the remote server of the company is down" },
     })
 
     // The instruction of the project handbook speaks, although the program published nothing.
@@ -281,7 +281,7 @@ test("a program that publishes nothing gets the instructions of the identified p
     assert.ok(delivery)
     assert.equal(delivery?.form, "full")
     assert.equal(delivery?.scope, "target:board")
-    assert.ok(delivery?.text.includes("The board has its own way of working."))
+    assert.ok(delivery?.text.includes("The remote server has its own way of working."))
   } finally {
     await quotapus.stop()
     await service.close()

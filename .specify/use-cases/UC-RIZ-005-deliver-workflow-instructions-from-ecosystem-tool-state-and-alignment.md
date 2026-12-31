@@ -2,7 +2,7 @@
 title: "UC-RIZ-005 — Deliver workflow instructions from ecosystem tool state and alignment"
 draft_state: ai-generated
 verified: 2026-12-26
-ai_reason: "Wording approved by Simon on 2026-12-26."
+ai_reason: "Wording approved by the developer on 2026-12-26."
 ---
 
 # UC-RIZ-005 — Deliver workflow instructions from ecosystem tool state and alignment
@@ -18,7 +18,7 @@ ai_reason: "Wording approved by Simon on 2026-12-26."
 ## The story
 
 While an agent works under an active request contract in `rattorney` or edits files tracked by
-`reqcoon`, Simon wants the agent reminded of its open requests, newly changed files, and affected requirements at the exact moment they matter. *Ecosystem tools send their
+`reqcoon`, the developer wants the agent reminded of its open requests, newly changed files, and affected requirements at the exact moment they matter. *Ecosystem tools send their
 live session state to rizzstructions, and rizzstructions delivers the fitting workflow instructions
 into the session automatically.*
 

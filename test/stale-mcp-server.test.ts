@@ -91,7 +91,6 @@ async function askEvent(
     readonly moments?: readonly string[]
     readonly eventKind?: string
     readonly eventId?: string
-    readonly promptOnlyHost?: boolean
   },
 ): Promise<ServiceEventAnswer> {
   const res = await fetch(`${service.url}/event`, {
@@ -107,7 +106,6 @@ async function askEvent(
             commitMode: "handoff",
             eventId: opts.eventId,
             eventKind: opts.eventKind ?? "prompt",
-            ...(opts.promptOnlyHost !== undefined ? { promptOnlyHost: opts.promptOnlyHost } : {}),
           }
         : {}),
       configDir,

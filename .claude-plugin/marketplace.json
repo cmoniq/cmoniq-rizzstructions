@@ -2,7 +2,7 @@
   "name": "rizzstructions",
   "description": "rizzstructions: conditional instructions for coding agents",
   "owner": {
-    "name": "Simon"
+    "name": "the developer"
   },
   "plugins": [
     {

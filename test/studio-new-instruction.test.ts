@@ -64,7 +64,7 @@ test("a new instruction of the Studio waits only for moments that rizzstructions
 })
 
 for (const { when, met, unmet } of CONDITIONS) {
-  test(`a new instruction of the Studio with ${JSON.stringify(when)} reaches the agent`, async () => {
+  test(`WF-RIZ-01: a new instruction of the Studio with ${JSON.stringify(when)} reaches the agent`, async () => {
     const instruction: TargetInstructionSpec = {
       ...clickAddInstruction(),
       trigger: { when, followUpAction: "Look at the page." },

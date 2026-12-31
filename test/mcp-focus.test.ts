@@ -29,7 +29,7 @@ function toolText(response: { result?: unknown }): string {
   return first.text ?? ""
 }
 
-test("the server offers the tool that names the work of the session", () => {
+test("the server offers the tool that names the work of the session (WF-RIZ-05)", () => {
   const env = testEnv()
   const list = handleRizzstructionsMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, env)
   assert.ok(list)

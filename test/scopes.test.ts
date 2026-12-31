@@ -83,7 +83,7 @@ test("a mixed target keeps the flat rules of develop and adds the use scope besi
   const spec: TargetSpec = {
     rules: "targets/harness/AGENTS.md", rulesBrief: "Brief rules (targets/harness/AGENTS.md)", rulesNudge: "Nudge rules (targets/harness/AGENTS.md)",
     skills: ["improve-opencode-config"],
-    match: { paths: ["02_configs/opencode/simon-harness"] },
+    match: { paths: ["02_configs/opencode/agent-harness"] },
     scopes: {
       use: {
         skills: ["opencode-config-viz"],
@@ -95,7 +95,7 @@ test("a mixed target keeps the flat rules of develop and adds the use scope besi
   const scopes = normalizeTargetScopes(spec)
   assert.equal(scopes.develop.rules, "targets/harness/AGENTS.md")
   assert.deepEqual(scopes.develop.skills, ["improve-opencode-config"])
-  assert.deepEqual(scopes.develop.match, { paths: ["02_configs/opencode/simon-harness"] })
+  assert.deepEqual(scopes.develop.match, { paths: ["02_configs/opencode/agent-harness"] })
   assert.deepEqual(scopes.use?.skills, ["opencode-config-viz"])
   assert.deepEqual(scopes.use?.match, { keywords: ["opencode config viz"] })
   assert.equal(scopes.use?.rules, undefined)

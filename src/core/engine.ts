@@ -26,7 +26,7 @@ export interface RizzstructionsEngineOptions {
   maxTrace?: number
   /** The environment of the machine the engine runs on (for example `wsl`). */
   env?: readonly string[]
-  /** End-of-window expiry policy mode (defaults to `"explicit-ongoing"`, Simon's 1A policy). */
+  /** End-of-window expiry policy mode (defaults to `"explicit-ongoing"`, the developer's 1A policy). */
   expiryPolicyMode?: ExpiryPolicyMode
   /** Called every time a prompt is delivered. */
   onDeliver?: (delivered: DeliveredInstruction) => void

@@ -18,9 +18,9 @@ import { SKILLS_VIEW } from "../src/ui/skills-view.js"
  * that is worked on, the usage manual of that project handbook and a domain.
  */
 const REGISTRY: TargetRegistry = {
-  general: { alwaysSkills: ["follow-simons-conventions"], reminders: [] },
+  general: { alwaysSkills: ["follow-project-conventions"], reminders: [] },
   skills: {
-    "follow-simons-conventions": {
+    "follow-project-conventions": {
       priority: "high",
       brief: "the short form of the conventions",
       nudge: "the one-line nudge of the conventions",
@@ -58,7 +58,7 @@ function writeSkill(dir: string, path: string, name: string, description: string
 function makeConfigDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "rizz-ui-skills-"))
   writeFileSync(join(dir, "targets.json"), JSON.stringify(REGISTRY, null, 2))
-  writeSkill(dir, join("general", "skills", "follow-simons-conventions", "SKILL.md"), "follow-simons-conventions", "the conventions of Simon", "the body of the conventions")
+  writeSkill(dir, join("general", "skills", "follow-project-conventions", "SKILL.md"), "follow-project-conventions", "the conventions of the developer", "the body of the conventions")
   writeSkill(dir, join("targets", "maple", "skills", "talk-to-maple", "SKILL.md"), "talk-to-maple", "how to talk to Maple", "the body of Maple")
   return dir
 }
@@ -71,7 +71,7 @@ async function listSkills(url: string): Promise<Array<Record<string, any>>> {
   return body.skills
 }
 
-test("the studio lists the skills of the registry and the files on disk with their place", async () => {
+test("the studio lists the skills of the registry and the files on disk with their place (WF-RIZ-01)", async () => {
   const dir = makeConfigDir()
   const ui = await startRizzstructionsUiServer({ configDir: dir, port: 0 })
   try {
@@ -80,25 +80,25 @@ test("the studio lists the skills of the registry and the files on disk with the
 
     // Every skill of the registry is listed, with the place it belongs to.
     assert.deepEqual([...byId.keys()].sort(), [
-      "follow-simons-conventions",
+      "follow-project-conventions",
       "redmine-writer",
       "talk-to-maple",
       "web-craft",
     ])
-    assert.deepEqual(byId.get("follow-simons-conventions")!.scope, { kind: "general" })
+    assert.deepEqual(byId.get("follow-project-conventions")!.scope, { kind: "general" })
     assert.deepEqual(byId.get("talk-to-maple")!.scope, { kind: "target", owner: "maple", role: "develop" })
     assert.deepEqual(byId.get("redmine-writer")!.scope, { kind: "target", owner: "maple", role: "use" })
     assert.deepEqual(byId.get("web-craft")!.scope, { kind: "domain", owner: "web-design" })
 
     // The registry says what the skill is worth and when it is needed now.
-    assert.equal(byId.get("follow-simons-conventions")!.priority, "high")
-    assert.deepEqual(byId.get("follow-simons-conventions")!.triggers, [{ tools: ["edit"] }])
+    assert.equal(byId.get("follow-project-conventions")!.priority, "high")
+    assert.deepEqual(byId.get("follow-project-conventions")!.triggers, [{ tools: ["edit"] }])
     // A skill the registry does not describe is of the normal priority.
     assert.equal(byId.get("talk-to-maple")!.priority, "normal")
 
     // The body of the skill is read from the file it lives in.
-    assert.equal(byId.get("follow-simons-conventions")!.path, join("general", "skills", "follow-simons-conventions", "SKILL.md"))
-    assert.equal(byId.get("follow-simons-conventions")!.forms.full.text.trim(), "the body of the conventions")
+    assert.equal(byId.get("follow-project-conventions")!.path, join("general", "skills", "follow-project-conventions", "SKILL.md"))
+    assert.equal(byId.get("follow-project-conventions")!.forms.full.text.trim(), "the body of the conventions")
   } finally {
     await ui.close()
     rmSync(dir, { recursive: true, force: true })
@@ -112,8 +112,8 @@ test("the studio reports explicitly written and missing forms of each skill with
     const skills = await listSkills(ui.url)
     const byId = new Map(skills.map((skill) => [skill.id, skill]))
 
-    // All three forms are explicitly written for follow-simons-conventions.
-    const conventions = byId.get("follow-simons-conventions")!
+    // All three forms are explicitly written for follow-project-conventions.
+    const conventions = byId.get("follow-project-conventions")!
     assert.equal(conventions.forms.full.source, "body")
     assert.equal(conventions.forms.brief.source, "registry")
     assert.equal(conventions.forms.brief.text, "the short form of the conventions")
@@ -261,7 +261,7 @@ test("the preview names the skills that come with the first message, and the len
     // The example leads to the project handbook, and its skills would be loaded.
     assert.deepEqual(preview.handbooks, ["maple"])
     assert.deepEqual(preview.skills.map((s) => s.id).sort(), [
-      "follow-simons-conventions",
+      "follow-project-conventions",
       "talk-to-maple",
     ])
     // The length is the one of the full form, so that nobody pays for a long skill unseen.

@@ -244,7 +244,7 @@ test("a failure a publisher reports is kept as an error", async () => {
       program: "claude-code",
       session: "s1",
       namespace: "contract",
-      value: { error: "the board is unreachable" },
+      value: { error: "the remote server is unreachable" },
     })
 
     const answer = await ask(service, {
@@ -255,7 +255,7 @@ test("a failure a publisher reports is kept as an error", async () => {
     })
     const failure = answer.missing.find((report) => report.reason === "published-error")
     assert.ok(failure, "the failure is reported")
-    assert.match(failure.detail, /the board is unreachable/)
+    assert.match(failure.detail, /the remote server is unreachable/)
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })

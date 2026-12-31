@@ -27,6 +27,22 @@ import type { SessionMemory } from "./session-memory.js"
 /** Maximum recently finalized event ids remembered per session for duplicate-report idempotency. */
 const MAX_FINALIZED_EVENT_IDS = 64
 
+/**
+ * How long after an answer its handoff report may still be on the way (SRQ-RIZ-047).
+ *
+ * The hook of a parallel tool call asks before the hook of the first call has reported. Reports
+ * arrived 6 to 24 ms after the answer in real sessions.
+ */
+const HANDOFF_REPORT_GRACE_MS = 250
+
+/**
+ * How long after its arrival an event may wait for the reports of earlier events, all of them together.
+ *
+ * It bounds the wait behind many parallel hooks that never report: the caller of an event gives up
+ * after 1500 ms.
+ */
+const REPORT_WAIT_BUDGET_MS = 500
+
 /** Inputs needed to plan and compose one handoff-mode event on the service. */
 export interface PlanHandoffEventInput {
   readonly key: string
@@ -76,6 +92,8 @@ function reportedKeyOf(report: ServiceMissing): string {
 export class SessionHandoffManager {
   private readonly inFlight = new Map<string, PendingEventHandoff>()
   private readonly finalizedIds = new Map<string, string[]>()
+  /** Wakes the event that waits for the report of the in-flight handoff of its session. */
+  private readonly reportWaiters = new Map<string, () => void>()
 
   constructor(private readonly memory: SessionMemory) {}
 
@@ -107,8 +125,33 @@ export class SessionHandoffManager {
     })
   }
 
-  /** Finalize any prior uncommitted in-flight handoff for `key` as `"unknown"` before a newer event. */
-  finalizeDangling(key: string, deps: HandoffCommitDeps): void {
+  /**
+   * Settle the in-flight handoff of `key` before a newer event is planned: wait for a report that may
+   * still be on the way, then finalize a handoff without a report as `"unknown"`. `arrivedAt` is the time
+   * at which the newer event reached the service.
+   */
+  async settleInFlight(key: string, arrivedAt: number, deps: HandoffCommitDeps): Promise<void> {
+    const prior = this.inFlight.get(key)
+    if (!prior) return
+    const waitUntil = Math.min(prior.createdAt + HANDOFF_REPORT_GRACE_MS, arrivedAt + REPORT_WAIT_BUDGET_MS)
+    const remainingMs = waitUntil - Date.now()
+    if (remainingMs > 0) await this.waitForReport(key, remainingMs)
+    this.finalizeDangling(key, deps)
+  }
+
+  private async waitForReport(key: string, timeoutMs: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs)
+      this.reportWaiters.set(key, () => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
+    this.reportWaiters.delete(key)
+  }
+
+  /** Finalize an uncommitted in-flight handoff for `key` as `"unknown"`. */
+  private finalizeDangling(key: string, deps: HandoffCommitDeps): void {
     const prior = this.inFlight.get(key)
     if (!prior) return
     this.inFlight.delete(key)
@@ -171,7 +214,6 @@ export class SessionHandoffManager {
       incomingDeliveries: reconciled.incomingDeliveries,
       incomingMissing: combinedMissing,
       includeContextMarks: request.includeContextMarks ?? true,
-      ...(request.promptOnlyHost !== undefined ? { promptOnlyHost: request.promptOnlyHost } : {}),
       activeOrigins: reconciled.activeRuleIds,
       deliveryReasons: reconciled.deliveryReasons,
     })
@@ -256,6 +298,7 @@ export class SessionHandoffManager {
     this.inFlight.delete(key)
     this.rememberFinalized(key, report.eventId)
     finalizePendingHandoff(pending, report, deps)
+    this.reportWaiters.get(key)?.()
     return { ok: true, applied: true, reason: "committed" }
   }
 

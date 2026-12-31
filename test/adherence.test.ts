@@ -396,7 +396,7 @@ test("evaluateAdherence throws AdherenceDirectoryError for missing or non-direct
   })
 })
 
-test("CLI adherence supports --json, --rizz, --history, missing default history, and exit-2 refusals", async () => {
+test("WF-RIZ-09: CLI adherence supports --json, --rizz, --history, missing default history, and exit-2 refusals", async () => {
   await withTempWorkspace(async ({ root, configDir, historyDir, xdgConfig, xdgState }) => {
     writePlaybook(configDir, {
       general: {
@@ -628,10 +628,10 @@ test("evaluates situationCheck into not-needed, not-followed, and followed (even
       makeRecord({ seq: 1, at: 1000, deliveries: [{ id: "skill:validate-harness-config:full", form: "full", reason: "activation", tokens: 10 }] }),
       makeRecord({ seq: 2, at: 2000, work: { tool: "edit", path: "README.md" } }),
       makeRecord({ seq: 3, at: 3000, deliveries: [{ id: "skill:validate-harness-config:brief", form: "brief", reason: "trigger", tokens: 8 }] }),
-      makeRecord({ seq: 4, at: 4000, work: { tool: "edit", path: "02_configs/opencode/simon-harness/opencode.json" } }),
+      makeRecord({ seq: 4, at: 4000, work: { tool: "edit", path: "02_configs/opencode/agent-harness/opencode.json" } }),
       makeRecord({ seq: 5, at: 5000, work: { tool: "bash", command: "npm test" } }),
       makeRecord({ seq: 6, at: 6000, deliveries: [{ id: "skill:validate-harness-config:nudge", form: "nudge", reason: "trigger", tokens: 4 }] }),
-      makeRecord({ seq: 7, at: 7000, work: { tool: "bash", command: "python3 02_configs/opencode/simon-harness/validate_config.py" } }),
+      makeRecord({ seq: 7, at: 7000, work: { tool: "bash", command: "python3 02_configs/opencode/agent-harness/validate_config.py" } }),
       makeRecord({
         seq: 8,
         at: 8000,

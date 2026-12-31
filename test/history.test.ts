@@ -99,7 +99,7 @@ async function collectEvents(
   return records
 }
 
-test("the service writes the record of every evaluated step", async () => {
+test("the service writes the record of every evaluated step (WF-RIZ-09)", async () => {
   const configDir = makeConfigDir()
   const historyDir = makeHistoryDir()
   const service = await startService(configDir, historyDir)

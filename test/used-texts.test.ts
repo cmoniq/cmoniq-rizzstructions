@@ -37,7 +37,7 @@ function withDir(run: (dir: string) => void): void {
   }
 }
 
-test("a text that comes again in a session is one use, and the same text in two sessions is kept once", () => {
+test("a text that comes again in a session is one use, and the same text in two sessions is kept once (WF-RIZ-09)", () => {
   withDir((dir) => {
     const used = new UsedTexts(dir)
     used.add(step("s1", [delivery("skill:fix:full", "Reproduce first.")]))
