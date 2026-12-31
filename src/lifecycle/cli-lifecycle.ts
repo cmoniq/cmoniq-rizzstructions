@@ -5,6 +5,8 @@
  * the error output. With `--json` the result is a JSON document, so that an agent reads the
  * machine-readable answer and the human-readable notes stay on the side.
  */
+import { readConnectionData, readMapExtension } from "@cmoniq/cmoniq-config"
+import { formatDoctorConnectionLines, inspectDoctorConnections } from "@cmoniq/cmoniq-map"
 import { listStarterPacks } from "../starter/catalog.js"
 import {
   CLI_REFUSED,
@@ -203,18 +205,28 @@ async function runDoctorCommand(args: readonly string[], json: boolean): Promise
       remediation: check.remediation ?? "",
     })
   }
+  const connections = inspectDoctorConnections(
+    "rizzstructions",
+    () => readConnectionData(process.env),
+    () => readMapExtension(process.env),
+  )
   printDocument(
     {
       command: "doctor",
       ok: result.ok,
       telemetry: result.telemetry,
       checks: result.checks,
+      connections,
+      openingFootprint: result.openingFootprint,
       ...(result.uiLink ? { uiLink: result.uiLink } : {}),
     },
-    result.checks.map((check) => {
-      const way = check.remediation ? ` -> ${check.remediation}` : ""
-      return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`
-    }),
+    [
+      ...result.checks.map((check) => {
+        const way = check.remediation ? ` -> ${check.remediation}` : ""
+        return `${check.ok ? "ok  " : "FAIL"} ${check.name}: ${check.detail}${way}`
+      }),
+      ...formatDoctorConnectionLines(connections).map((line) => `map  ${line}`),
+    ],
     json,
   )
   return result.ok ? 0 : 1

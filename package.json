@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-rizzstructions",
   "mcpName": "io.github.cmoniq/rizzstructions",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Just-in-time agent instructions, playbooks, and craft domains",
   "keywords": [
     "cmoniq",
@@ -71,10 +71,11 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@cmoniq/cmoniq-config": "^0.10.0",
-    "@cmoniq/cmoniq-ide-adapter": "^0.16.0",
-    "@cmoniq/cmoniq-logging": "^0.7.0",
-    "@cmoniq/cmoniq-rizzler": "^0.8.0"
+    "@cmoniq/cmoniq-config": "^0.11.0",
+    "@cmoniq/cmoniq-ide-adapter": "^0.18.0",
+    "@cmoniq/cmoniq-logging": "^0.8.0",
+    "@cmoniq/cmoniq-map": "^0.2.0",
+    "@cmoniq/cmoniq-rizzler": "^0.9.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

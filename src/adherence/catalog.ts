@@ -6,9 +6,11 @@
  */
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { companionAdherenceSpecs } from "../companions/companion-catalogue.js"
 import { refusalOfFollowUpCheck, refusalOfSituationCheck } from "../core/prompt-conditions.js"
 import type { FollowUpCheck, SituationCheck } from "../core/prompt.js"
 import { listRizzplayFiles, readStoredRizzplay } from "../rizzplays/store.js"
+import type { InjectionDelivery, InjectionStepRecord } from "../service/history-protocol.js"
 import { normalizeDomain, normalizeTargetScopes, readTargetRegistry } from "../targets/registry.js"
 import type { TargetInstructionSpec, TargetRegistry } from "../targets/types.js"
 
@@ -26,42 +28,8 @@ export interface AdherenceRizzSpec {
   readonly hasWorkUntil: boolean
 }
 
-/** Built-in engine prompts registered in the adherence catalog (`SRQ-RIZ-086`). */
-export const BUILTIN_ADHERENCE_SPECS: readonly AdherenceRizzSpec[] = [
-  {
-    id: "request-reading",
-    source: "builtin",
-    followUpChecks: [
-      { tools: ["read_request", "mcp__rattorney__read_request", "rattorney_read_request"] },
-      { commandMatches: "\\brattorney\\s+request\\s+reading\\b" },
-    ],
-    hasWorkUntil: false,
-  },
-  {
-    id: "requirement-identification",
-    source: "builtin",
-    followUpChecks: [
-      {
-        tools: [
-          "reqcoon_search",
-          "mcp__reqcoon__reqcoon_search",
-          "reqcoon_reqcoon_search",
-          "reqcoon_show",
-          "mcp__reqcoon__reqcoon_show",
-          "reqcoon_reqcoon_show",
-        ],
-      },
-      { commandMatches: "\\breqcoon\\s+(?:search|show)\\b" },
-    ],
-    hasWorkUntil: false,
-  },
-  { id: "accountability-card", source: "builtin", hasWorkUntil: false },
-  { id: "post-edit-mirror", source: "builtin", hasWorkUntil: false },
-  { id: "chain-propagation-instruction", source: "builtin", hasWorkUntil: false },
-  { id: "quota-advice", source: "builtin", hasWorkUntil: false },
-  { id: "stale-mcp-server", source: "builtin", hasWorkUntil: false },
-  { id: "offline-mode", source: "builtin", hasWorkUntil: false },
-]
+/** Built-in live-state prompts contributed across the companion policy boundary (`SRQ-RIZ-086`). */
+export const BUILTIN_ADHERENCE_SPECS: readonly AdherenceRizzSpec[] = companionAdherenceSpecs()
 
 /**
  * Canonical rizz identifier behind a history delivery or transition id.
@@ -75,6 +43,28 @@ export function canonicalRizzId(deliveryId: string): string {
   return parts.length >= 2 ? `${parts[0]}:${parts[1]}` : deliveryId
 }
 
+/**
+ * Whether a recorded delivery entry counts as an actual non-withdrawal emission that opens an
+ * adherence follow-up window (`full`, `brief`, or `nudge`; excludes `notice` / `withdrawal`).
+ */
+export function isCountedAdherenceDelivery(delivery: InjectionDelivery): boolean {
+  return (
+    delivery.reason !== "withdrawal" &&
+    (delivery.form === "full" || delivery.form === "brief" || delivery.form === "nudge")
+  )
+}
+
+/**
+ * Actual emission timestamp (UTC epoch ms) for one delivery under the `t-b75ef8` recording
+ * contract, falling back to `record.emittedAt` and then `record.at` for legacy records.
+ */
+export function deliveryEmissionTimeOf(
+  delivery: InjectionDelivery,
+  record: Pick<InjectionStepRecord, "at" | "emittedAt">,
+): number {
+  return delivery.emittedAt ?? record.emittedAt ?? record.at
+}
+
 /** Whether an `until` value is a work-condition object (not `step-end`, `turn-end`, or `scope-end`). */
 export function isWorkConditionUntil(until: unknown): boolean {
   return until !== null && typeof until === "object" && !Array.isArray(until)
@@ -86,10 +76,22 @@ function validFollowUpCheck(candidate: unknown): FollowUpCheck | undefined {
   return refusalOfFollowUpCheck(candidate, "") === undefined ? (candidate as FollowUpCheck) : undefined
 }
 
-/** Return `situationCheck` only when valid and paired with a valid `followUpCheck`. */
-function validSituationCheck(candidate: unknown, followUpCheck: FollowUpCheck | undefined): SituationCheck | undefined {
-  if (candidate === undefined || followUpCheck === undefined) return undefined
-  return refusalOfSituationCheck(candidate, followUpCheck, "") === undefined ? (candidate as SituationCheck) : undefined
+/** Return valid alternative `followUpChecks` when present and non-empty. */
+function validFollowUpChecks(candidate: unknown): readonly FollowUpCheck[] | undefined {
+  if (!Array.isArray(candidate) || candidate.length === 0) return undefined
+  const checks = candidate.map(validFollowUpCheck).filter((entry): entry is FollowUpCheck => entry !== undefined)
+  return checks.length > 0 ? checks : undefined
+}
+
+/** Return `situationCheck` only when valid and paired with a valid `followUpCheck` or `followUpChecks`. */
+function validSituationCheck(
+  candidate: unknown,
+  followUpCheck: FollowUpCheck | undefined,
+  followUpChecks?: readonly FollowUpCheck[],
+): SituationCheck | undefined {
+  if (candidate === undefined || (followUpCheck === undefined && (followUpChecks?.length ?? 0) === 0)) return undefined
+  const anchor = followUpCheck ?? followUpChecks?.[0]
+  return refusalOfSituationCheck(candidate, anchor, "") === undefined ? (candidate as SituationCheck) : undefined
 }
 
 function addInstructionSpecs(
@@ -116,6 +118,7 @@ function mergeRizzplaySpec(
   catalog: Map<string, AdherenceRizzSpec>,
   id: string,
   followUpCheck: FollowUpCheck | undefined,
+  followUpChecks: readonly FollowUpCheck[] | undefined,
   situationCheck: SituationCheck | undefined,
   hasWorkUntil: boolean,
 ): void {
@@ -125,17 +128,20 @@ function mergeRizzplaySpec(
       id,
       source: "rizzplay",
       ...(followUpCheck ? { followUpCheck } : {}),
+      ...(followUpChecks ? { followUpChecks } : {}),
       ...(situationCheck ? { situationCheck } : {}),
       hasWorkUntil,
     })
     return
   }
   const mergedCheck = existing.followUpCheck ?? followUpCheck
+  const mergedChecks = existing.followUpChecks ?? followUpChecks
   const mergedSituation = existing.situationCheck ?? situationCheck
   catalog.set(id, {
     id,
     source: existing.source,
     ...(mergedCheck ? { followUpCheck: mergedCheck } : {}),
+    ...(mergedChecks ? { followUpChecks: mergedChecks } : {}),
     ...(mergedSituation ? { situationCheck: mergedSituation } : {}),
     hasWorkUntil: existing.hasWorkUntil || hasWorkUntil,
   })
@@ -227,32 +233,50 @@ export function loadAdherenceCatalog(options: {
     for (const skill of stored.rizzplay.skills ?? []) {
       rizzplaySkillIds.add(skill.id)
       const followUpCheck = validFollowUpCheck(skill.followUpCheck)
+      const followUpChecks = validFollowUpChecks(skill.followUpChecks)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:skill:${skill.id}`,
         followUpCheck,
-        validSituationCheck(skill.situationCheck, followUpCheck),
+        followUpChecks,
+        validSituationCheck(skill.situationCheck, followUpCheck, followUpChecks),
         false,
       )
     }
     for (const reminder of stored.rizzplay.reminders ?? []) {
       const followUpCheck = validFollowUpCheck(reminder.followUpCheck)
+      const followUpChecks = validFollowUpChecks(reminder.followUpChecks)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:reminder:${reminder.id}`,
         followUpCheck,
-        validSituationCheck(reminder.situationCheck, followUpCheck),
+        followUpChecks,
+        validSituationCheck(reminder.situationCheck, followUpCheck, followUpChecks),
         isWorkConditionUntil(reminder.until),
       )
     }
     for (const instruction of stored.rizzplay.conditionalInstructions ?? []) {
       const followUpCheck = validFollowUpCheck(instruction.followUpCheck)
+      const followUpChecks = validFollowUpChecks(instruction.followUpChecks)
       mergeRizzplaySpec(
         catalog,
         `rizzplay:${stored.tool}:instruction:${instruction.id}`,
         followUpCheck,
-        validSituationCheck(instruction.situationCheck, followUpCheck),
+        followUpChecks,
+        validSituationCheck(instruction.situationCheck, followUpCheck, followUpChecks),
         isWorkConditionUntil(instruction.until),
+      )
+    }
+    for (const contribution of stored.rizzplay.contributions ?? []) {
+      const followUpCheck = validFollowUpCheck(contribution.followUpCheck)
+      const followUpChecks = validFollowUpChecks(contribution.followUpChecks ?? contribution.settledBy)
+      mergeRizzplaySpec(
+        catalog,
+        contribution.wireId ?? contribution.ref,
+        followUpCheck,
+        followUpChecks,
+        validSituationCheck(contribution.situationCheck, followUpCheck, followUpChecks),
+        false,
       )
     }
   }
@@ -271,4 +295,26 @@ export function loadAdherenceCatalog(options: {
   }
 
   return catalog
+}
+
+/**
+ * Load generic `canonicalRef -> wireId` aliases from compiled rizzplay `contributions[]`.
+ *
+ * Allows both historical stable `wireId` deliveries and canonical `<owner>/<id>` deliveries
+ * to resolve to the same owner-declared `followUpChecks` without any companion-specific branch.
+ */
+export function loadAdherenceContributionAliases(
+  env: NodeJS.ProcessEnv = process.env,
+): Map<string, string> {
+  const aliases = new Map<string, string>()
+  for (const path of listRizzplayFiles(env)) {
+    const stored = readStoredRizzplay(path)
+    if (!stored?.rizzplay) continue
+    for (const contribution of stored.rizzplay.contributions ?? []) {
+      if (contribution.wireId && contribution.wireId !== contribution.ref) {
+        aliases.set(contribution.ref, contribution.wireId)
+      }
+    }
+  }
+  return aliases
 }

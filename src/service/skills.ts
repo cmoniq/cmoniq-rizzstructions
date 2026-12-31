@@ -2,9 +2,10 @@ import { contextSectionText } from "../core/context-sections.js"
 import { namedIds, type FocusState } from "../core/focus.js"
 import { terraformSection, terraformText } from "../core/terraform.js"
 import type { SkillStep } from "../skills/held-skills.js"
+import { compileRegistrySkillCatalogue } from "../skills/registry-skill-catalogue.js"
 import {
-  joinCalledSkills,
-  resolveSessionSkills,
+  joinCatalogueCalledSkills,
+  resolveCatalogueSessionSkills,
   type RefusedSkill,
   type SessionSkillContext,
 } from "../skills/session.js"
@@ -16,11 +17,10 @@ import type { TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceDelivery, ServiceEventRequest, ServiceWithdrawal } from "./protocol.js"
 
 /**
- * The skills of a session, as the service resolves them.
+ * Public skill-resolution and formatting helpers.
  *
- * The service is the one that resolves the skills of a session: it knows the state the
- * program published and the work that is at hand. The program receives the forms of the
- * skills and the entries that hold them.
+ * Production session evaluation runs skills through the unified per-session ledger inside
+ * `RizzstructionsEngine`; these exports remain for external callers and preview utilities.
  */
 
 /** The skills of a session. */
@@ -54,12 +54,7 @@ export interface ServiceSkillSession {
   readonly machineEnv?: readonly string[]
 }
 
-/**
- * The work of the moment: the last tool call, the last thing the user said and the open requests.
- *
- * The prompt of the work is the last thing the user said: a trigger answers to what the
- * agent is asked to do now, not to the request of the whole session.
- */
+/** The work of the moment: the last tool call, the last thing the user said and the open requests. */
 export function workOfFacts(
   facts: ServiceEventRequest["overrides"],
   requests: readonly string[] = [],
@@ -95,21 +90,25 @@ export function rememberRecentPath(
   return next
 }
 
-/**
- * The skills of a session, with the scopes the work leads to.
- *
- * The scopes come from the state the program published (SRQ-RIZ-040): the service uses
- * what the program knows about the session, not a second derivation of its own. A program
- * that published nothing falls back to the deterministic resolution. With a focus, the tool calls
- * select the usage manuals, and the focus adds the scopes and the skills it names (SRQ-RIZ-003).
- */
+/** Resolve the skills of a session using the compiled registry skill catalogue. */
 export function resolveServiceSkills(
   request: ServiceEventRequest,
   registry: TargetRegistry | undefined,
   configDir: string,
-  { published, joined, idle, recentPaths = [], focus, calledManuals = [], requests, changedPaths = [], machineEnv = [] }: ServiceSkillSession,
+  {
+    published,
+    joined,
+    idle,
+    recentPaths = [],
+    focus,
+    calledManuals = [],
+    requests,
+    changedPaths = [],
+    machineEnv = [],
+  }: ServiceSkillSession,
 ): ServiceSkills {
-  if (!registry) return { skills: [], refused: [], joined: [...joined] }
+  const catalogue = compileRegistrySkillCatalogue(registry, configDir)
+  if (!catalogue.registry) return { skills: [], refused: [], joined: [...joined] }
 
   const work = workOfFacts(request.overrides, requests, changedPaths)
   const facts = request.overrides ?? {}
@@ -117,7 +116,7 @@ export function resolveServiceSkills(
     ? selectedScopes(published)
     : (() => {
         const paths = recentPaths.length > 0 ? [...recentPaths] : facts.path ? [facts.path] : []
-        const resolved = resolveScopes(registry, configDir, {
+        const resolved = resolveScopes(catalogue.registry, configDir, {
           text: facts.prompt ?? "",
           paths,
           ...(facts.repo ?? facts.cwd ? { repo: facts.repo ?? facts.cwd } : {}),
@@ -129,16 +128,15 @@ export function resolveServiceSkills(
         }
       })()
 
-  const scopes = scopesForMachineEnv(registry, scopesUnderFocus(focus, selected, calledManuals), machineEnv)
-  joinCalledSkills(registry, scopes, work, joined, machineEnv, idle)
-
+  const scopes = scopesForMachineEnv(catalogue.registry, scopesUnderFocus(focus, selected, calledManuals), machineEnv)
+  joinCatalogueCalledSkills(catalogue, scopes, work, joined, machineEnv, idle)
   const context: SessionSkillContext = {
     work,
     joined: [...joined],
     machineEnv,
     ...(focus ? { named: namedIds(focus, "skill") } : {}),
   }
-  const { skills, refused } = resolveSessionSkills(configDir, registry, scopes, context)
+  const { skills, refused } = resolveCatalogueSessionSkills(catalogue, scopes, context)
   return { skills, refused, joined: [...joined] }
 }
 

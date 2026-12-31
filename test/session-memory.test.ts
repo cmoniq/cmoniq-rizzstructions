@@ -40,13 +40,13 @@ async function deliveredBy(contract: PublishedContract, restartBefore?: number):
 /** The texts of every kind that the first message of the work brings. */
 const FIRST_TEXTS = [/^rule:target:shop full$/m, /^rule:domain:web-design full$/m, /^reminder:stay-calm full$/m, /:skill:use-demo full$/m]
 
-for (const [name, contract, check] of [
-  ["at work", AT_WORK, /^accountability-card full$/m],
-  ["without a reading", BEFORE_READING, /^request-reading full$/m],
+for (const [name, contract] of [
+  ["at work", AT_WORK],
+  ["without a reading", BEFORE_READING],
 ] as const) {
   test(`a restart of the service changes nothing in what the work brings: a session ${name}`, async (t) => {
     const undisturbed = await deliveredBy(contract)
-    for (const text of [...FIRST_TEXTS, check]) assert.match(undisturbed[0]!.join("\n"), text)
+    for (const text of FIRST_TEXTS) assert.match(undisturbed[0]!.join("\n"), text)
     for (let step = 1; step < WORK.length; step++) {
       await t.test(`a restart before step ${step + 1}`, async () => assert.deepEqual(await deliveredBy(contract, step), undisturbed))
     }

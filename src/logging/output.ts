@@ -9,8 +9,8 @@ import {
   type Logger,
   type W3cHeaders,
 } from "@cmoniq/cmoniq-logging"
-import { RUN_STARTED } from "./events.js"
-import { getLogger } from "./logger.js"
+import { CLI_FAILED, RUN_STARTED } from "./events.js"
+import { closeLogger, getLogger } from "./logger.js"
 
 /**
  * The output of rizzstructions: the result on the standard output, the verdicts on the error
@@ -54,6 +54,31 @@ export function reportWarning(message: string, event: string, fields: LogFields 
  */
 export function reportRunStart(command: string, fields: LogFields = {}): void {
   getLogger().info(`the run starts: ${command}`, { event: RUN_STARTED, command, ...fields })
+}
+
+/**
+ * The end of a run: the process ends with the exit code of the run once the whole output is written.
+ *
+ * A pipe takes only the first part of a long output at once. The rest waits in this process until
+ * the reader goes on, and `process.exit` would drop it.
+ */
+export async function exitAfterOutput(code: number): Promise<void> {
+  const errors = await Promise.all([process.stdout, process.stderr].map(waitForWrites))
+  // A reader that has left early wants no more output, so the run has not failed.
+  const failure = errors.find((error) => error && error.code !== "EPIPE")
+  if (failure) reportRefusal(`ERROR: the output could not be written: ${failure.message}`, CLI_FAILED)
+  const exitCode = failure ? 1 : code
+  // The logger closes with the exit code of the run, so that the end line of the run
+  // carries it: a run that ends without an exit code says `exit_code=missing`.
+  closeLogger(exitCode)
+  process.exit(exitCode)
+}
+
+/** Waits for the open writes of a stream and answers with the error that stopped them. */
+function waitForWrites(stream: NodeJS.WriteStream): Promise<NodeJS.ErrnoException | null | undefined> {
+  // Without a listener, Node ends the process with a stack trace before the answer is read.
+  stream.on("error", () => {})
+  return new Promise((resolve) => stream.write("", resolve))
 }
 
 /**

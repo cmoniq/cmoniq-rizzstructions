@@ -365,6 +365,7 @@ window.STUDIO_SWIMLANE = {
   groups: () => SWIMLANE.groups,
   markers: () => SWIMLANE.markers,
   compactions: () => SWIMLANE.compactions,
+  evidence: () => SWIMLANE.evidence,
   records: () => SWIMLANE.records,
   axis: () => SWIMLANE.axis,
   windowRange: () => SWIMLANE.window,

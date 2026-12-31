@@ -7,13 +7,6 @@ import type { ConditionalInstruction } from "../src/core/types.js"
 import { compileServiceRules } from "../src/service/rules.js"
 import { readToolConfig } from "../src/service/tool-config.js"
 
-/**
- * Write the registry of the tools with a rattorney entry that names the given config files.
- *
- * The path of the registry is the answer: the tests read the toggles of rattorney through it.
- * The entry of reqcoon carries the state of the registry: absent, registered and disabled, or
- * registered and enabled.
- */
 function writeRegistry(
   dir: string,
   configFiles?: readonly string[],
@@ -38,101 +31,34 @@ function writeRegistry(
   return registryPath
 }
 
-/** The instructions of rattorney that the service compiles for the environment. */
 async function contractRules(
   dir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<readonly ConditionalInstruction[]> {
-  // The machine of the test: its own store of the rizzplays.
   const machine = { ...env, RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook") }
   const rules = await compileServiceRules(undefined, dir, [], machine)
   return rules.byOwner.get("request-contract") ?? []
 }
 
-/** The ids of the instructions of rattorney that the service compiles for the environment. */
-async function contractIds(dir: string, env: NodeJS.ProcessEnv): Promise<string[]> {
-  return (await contractRules(dir, env)).map((rule) => rule.id)
-}
-
-test("a rattorney without a config file keeps every instruction but the offline mode", async () => {
+test("all retired rattorney and reqcoon built-ins stay absent from generic rizzstructions rules", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
   try {
     const registry = writeRegistry(dir)
-    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("requirement-identification"), "the requirement identification stays")
-    assert.ok(ids.includes("accountability-card"), "the accountability stays")
-    assert.ok(!ids.includes("offline-mode"), "the offline cache is off by default")
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("the requests of rattorney off holds every instruction of the request contract", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
-  try {
-    const configPath = join(dir, "config.json")
-    writeFileSync(configPath, JSON.stringify({ features: { requests: false } }))
-    const registry = writeRegistry(dir, [configPath])
     const rules = await contractRules(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.equal(rules.length, 0, "a session without requests gets no instruction about them")
+    assert.equal(rules.length, 0, "request-contract built-ins are now owned by rattorney and reqcoon contributions")
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test("the reqcoon of the registry disabled holds the requirement identification alone", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
-  try {
-    const registry = writeRegistry(dir, undefined, "disabled")
-    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(!ids.includes("requirement-identification"), "the requirements are not searched")
-    assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("accountability-card"), "the accountability stays")
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("the reqcoon lookup of rattorney off holds the requirement identification alone", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
-  try {
-    const configPath = join(dir, "config.json")
-    writeFileSync(configPath, JSON.stringify({ features: { reqcoonLookup: false } }))
-    const registry = writeRegistry(dir, [configPath])
-    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(!ids.includes("requirement-identification"), "the requirements are not searched")
-    assert.ok(ids.includes("request-reading"), "the four-ears reading cue stays")
-    assert.ok(ids.includes("accountability-card"), "the accountability stays")
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("the offline cache of rattorney holds the offline mode", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
-  try {
-    const configPath = join(dir, "config.json")
-    writeFileSync(configPath, JSON.stringify({ store: { offline_cache: true } }))
-    const registry = writeRegistry(dir, [configPath])
-    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(ids.includes("offline-mode"), "the offline mode comes with the cache")
-    assert.ok(ids.includes("accountability-card"), "the accountability stays")
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("a config file of rattorney that cannot be read holds every instruction but the offline mode", async () => {
+test("a broken rattorney config file never breaks generic rule compilation", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rizz-rattorney-toggles-"))
   try {
     const configPath = join(dir, "config.json")
     writeFileSync(configPath, "{ not json")
     const registry = writeRegistry(dir, [configPath])
-    const ids = await contractIds(dir, { CMONIQ_TOOLS_FILE: registry })
-    assert.ok(ids.includes("accountability-card"), "a broken file changes nothing")
-    assert.ok(ids.includes("requirement-identification"), "a broken file changes nothing")
-    assert.ok(!ids.includes("offline-mode"), "a broken file names no cache")
+    const rules = await contractRules(dir, { CMONIQ_TOOLS_FILE: registry })
+    assert.equal(rules.length, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -17,6 +17,8 @@
  *   would carry a context that the gateway never saw
  */
 
+import { connectTo } from "@cmoniq/cmoniq-logging"
+
 /** The name that rizzstructions gives itself in a call to quotapus: a label, not a secret. */
 export const RIZZSTRUCTIONS_TOOL = "rizzstructions"
 
@@ -136,6 +138,7 @@ export async function askQuotapus(options: AskQuotapusOptions): Promise<Quotapus
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutSeconds * 1000)
   try {
+    connectTo(options.endpoint, "http", ["squirrelevant", "quotapus"])
     const response = await doFetch(`${options.endpoint.replace(/\/+$/, "")}${COMPLETIONS_ROUTE}`, {
       method: "POST",
       headers: { "content-type": "application/json" },

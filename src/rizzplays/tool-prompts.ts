@@ -8,25 +8,46 @@
  */
 import type { ConditionalInstruction } from "../core/types.js"
 import { governedTools } from "./governed-tools.js"
-import { compileRizzplayPrompts } from "./prompts.js"
+import { compileRizzplayEntries, type CompiledRizzplayEntry } from "./prompts.js"
 import { sessionSurface } from "./surface.js"
 import { filesOfTool, pickSurface, readStoredRizzplay } from "./store.js"
 
-/** The prompts of every governed tool, grouped by the owner that holds them. */
-export function toolPromptsByOwner(
+/** One compiled rizzplay entry paired with its owning tool, selected IDE surface, and backing file. */
+export interface CompiledToolRizzplayEntry extends CompiledRizzplayEntry {
+  readonly tool: string
+  readonly surface: string
+  readonly source: string
+}
+
+/** All normalized rizzplay entries of every enabled governed tool for the session's IDE surface. */
+export function toolCatalogueEntries(
   env: NodeJS.ProcessEnv,
   program: string,
-): Map<string, readonly ConditionalInstruction[]> {
-  const byOwner = new Map<string, readonly ConditionalInstruction[]>()
+): CompiledToolRizzplayEntry[] {
+  const all: CompiledToolRizzplayEntry[] = []
   for (const tool of governedTools(env)) {
     const surface = sessionSurface(program, tool.name, env)
     const file = pickSurface(filesOfTool(env, tool.name), surface)
     if (file === undefined) continue
     const stored = readStoredRizzplay(file)
     if (stored === undefined) continue
-    const prompts = compileRizzplayPrompts(stored.rizzplay, tool.name).map((prompt) => ({ ...prompt, source: file }))
-    if (prompts.length === 0) continue
-    byOwner.set(tool.name, prompts)
+    for (const entry of compileRizzplayEntries(stored.rizzplay, tool.name, { source: file })) {
+      all.push({ ...entry, tool: tool.name, surface, source: file })
+    }
+  }
+  return all
+}
+
+/** The prompts of every governed tool, grouped by the owner that holds them. */
+export function toolPromptsByOwner(
+  env: NodeJS.ProcessEnv,
+  program: string,
+): Map<string, readonly ConditionalInstruction[]> {
+  const byOwner = new Map<string, ConditionalInstruction[]>()
+  for (const entry of toolCatalogueEntries(env, program)) {
+    const list = byOwner.get(entry.tool) ?? []
+    list.push(entry.instruction)
+    byOwner.set(entry.tool, list)
   }
   return byOwner
 }

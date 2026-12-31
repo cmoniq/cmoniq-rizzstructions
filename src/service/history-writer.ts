@@ -1,11 +1,16 @@
 import type { RizzstructionsEngine } from "../core/engine.js"
 import type { SessionScopeIds } from "../targets/session-scopes.js"
-import { activePromptsOf, deliveriesOf, failureKey, scopesOf, transitionsOf } from "./history-record.js"
-import type { InjectionFailure, InjectionStepRecord, InjectionWork } from "./history-protocol.js"
+import { deliveriesOf, failureKey, scopesOf, type DeliveryRecordMeta } from "./history-record.js"
+import type {
+  InjectionFailure,
+  InjectionSelectionSummary,
+  InjectionStepRecord,
+  InjectionWork,
+  StoredDeliveryEvidence,
+} from "./history-protocol.js"
 import type { HistoryStore } from "./history-store.js"
 import type { ServiceDelivery, ServiceEventRequest } from "./protocol.js"
 import type { RegistryDeliveryGroup } from "./registry-deliveries.js"
-import { stepOf } from "./session-step.js"
 
 /**
  * The writer of the history: one record per evaluated step of a session.
@@ -16,15 +21,15 @@ import { stepOf } from "./session-step.js"
 
 /** What the writer needs to write the records of a moment. */
 export interface HistoryWriterInput {
-  /** The engine that holds the state of the session. */
-  readonly engine: RizzstructionsEngine
-  /** The key of the session inside the engine. */
-  readonly key: string
+  /** Retained for caller compatibility; snapshots come from each group directly. */
+  readonly engine?: RizzstructionsEngine
+  /** Retained for caller compatibility; snapshots come from each group directly. */
+  readonly key?: string
   /** The moment that was evaluated. */
   readonly request: ServiceEventRequest
   /** The scopes that belong to the session. */
   readonly scopes: SessionScopeIds
-  /** What every moment of the request produced. */
+  /** What every moment of the request produced, with each moment's captured step and active snapshot. */
   readonly groups: readonly RegistryDeliveryGroup[]
   /** The instructions of the skills, which the session delivers once for the whole request. */
   readonly skillDeliveries: readonly ServiceDelivery[]
@@ -41,8 +46,18 @@ export interface HistoryWriterInput {
   readonly recordedFailures?: Set<string>
   /** The store the records go to. */
   readonly history: HistoryStore
-  /** The clock of the writer. */
+  /** The clock of the writer (anchored to step evaluation time so delayed handoffs never skew step order). */
   readonly now?: () => number
+  /** Correlation id of the evaluated event (`POST /event` / `POST /handoff`). */
+  readonly eventId?: string
+  /** Explicit delivery evidence quality for every record produced by this write. */
+  readonly evidence?: StoredDeliveryEvidence
+  /** Actual emission confirmation timestamp attached to records that emitted at least one delivery. */
+  readonly emittedAt?: number
+  /** Per-delivery handoff metadata keyed by `ServiceDelivery` reference. */
+  readonly deliveryMeta?: ReadonlyMap<ServiceDelivery, DeliveryRecordMeta>
+  /** Selected-versus-emitted summary aligned 1-to-1 with `groups`. */
+  readonly groupSelections?: readonly InjectionSelectionSummary[]
 }
 
 /** The records of the steps of a request, in the order the steps happened. */
@@ -65,18 +80,25 @@ export function writeHistory(input: HistoryWriterInput): InjectionStepRecord[] {
         ? [...group.failures, ...input.skillFailures]
         : group.failures
     const failures = newFailuresOf(candidateFailures, recordedFailures)
+    const selection = input.groupSelections?.[index]
+    const stepEmittedAt = deliveries.length > 0 ? input.emittedAt : undefined
     const record = input.history.append({
       seq: 0,
       at: now(),
       program: input.request.program,
       session: input.request.session,
-      step: stepOf(input.engine, input.key),
+      step: group.step,
       moment: group.moment,
+      ...(input.eventId ? { eventId: input.eventId } : {}),
+      ...(groups.length > 1 || input.eventId ? { momentIndex: index } : {}),
+      ...(input.evidence ? { evidence: input.evidence } : {}),
+      ...(stepEmittedAt !== undefined ? { emittedAt: stepEmittedAt } : {}),
+      ...(selection ? { selection } : {}),
       ...(workOf(input.request) ? { work: workOf(input.request) } : {}),
       scopes: scopesOf(input.scopes),
-      activePrompts: activePromptsOf(input.engine, input.key),
-      transitions: transitionsOf(input.engine, group.before, group.after, group.moment, group.withdrawalReasons),
-      deliveries: deliveriesOf(deliveries, reasons),
+      activePrompts: [...group.activePrompts],
+      transitions: [...group.transitions],
+      deliveries: deliveriesOf(deliveries, reasons, input.deliveryMeta),
       ...(failures.length > 0 ? { failures } : {}),
     })
     records.push(record)

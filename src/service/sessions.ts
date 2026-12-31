@@ -1,46 +1,56 @@
 import { RizzstructionsEngine } from "../core/engine.js"
 import { detectMachineEnv } from "../core/machine-env.js"
+import { SessionQueue } from "../core/session-queue.js"
 import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/contract-snapshot.js"
 import { openRequestTexts } from "../core/open-requests.js"
 import { ContractStore, restoreContract } from "./contract-store.js"
 import { currentFocus, publishFocus, publishManuals } from "./focus.js"
 import { SessionMemory } from "./session-memory.js"
-import { NO_SKILLS, stepSkills } from "../skills/held-skills.js"
-import { wrongHintsOf } from "../targets/match-hints.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { scopesForMachineEnv, scopesUnderFocus, selectedScopes } from "../targets/session-scopes.js"
-import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
+import type { TargetSessionSnapshot } from "../targets/types.js"
 import {
   sessionKey,
   type MachineStatePublication,
   type ServiceDelivery,
   type ServiceEventAnswer,
   type ServiceEventRequest,
+  type ServiceHandoffAnswer,
+  type ServiceHandoffReport,
   type ServiceIdentificationRequest,
   type ServiceMissing,
-  type ServiceMoment,
   type ServiceMomentRecord,
   type ServiceSession,
-  type ServiceWithdrawal,
   type StatePublication,
 } from "./protocol.js"
-import { SessionIdeMcpState } from "./session-ide-mcp-state.js"
-import { SessionQuotaAdviceState } from "./session-quota-advice-state.js"
-import { SessionWakeupState } from "./session-wakeup-state.js"
-import { formatSkillStepDeliveries, rememberRecentPath, resolveServiceSkills } from "./skills.js"
+import { CompanionSessionCoordinator } from "../companions/companion-session-coordinator.js"
+import type { ContributionPublishOutcome } from "../contributions/contribution-store.js"
+import type { ContributionStatusView } from "../contributions/contribution-types.js"
+import {
+  publishSessionOrMachineContribution,
+  readContributionStatus,
+  sessionTargetOfContribution,
+  syncSessionContributions,
+} from "../contributions/session-contribution-sync.js"
+import { rememberRecentPath } from "./skills.js"
 import { AddedLineTracker } from "./added-line-tracker.js"
-import { instructionPayload, notifiedDelivery, sortDeliveries } from "./delivery.js"
+import { instructionPayload, notifiedDelivery } from "./delivery.js"
 import { type IdentificationOutcome } from "./identification.js"
 import { SessionHandbookResolver } from "./handbook-resolution.js"
-import { identifyWithinTheMoment, persistActiveSessionTargets, publishIdentifiedScope } from "./session-scope.js"
-import { identifiedSnapshot, mergeScopeHandbooks, refreshScopeDomains } from "./scope.js"
+import {
+  identifyWithinTheMoment,
+  publishIdentifiedScope,
+  recordPublishedTargetSnapshot,
+  resolveEvaluatedSessionScope,
+} from "./session-scope.js"
+import { mergeScopeHandbooks } from "./scope.js"
 import { RuleCache } from "./rule-cache.js"
-import { undeliveredInstructions } from "./missing.js"
 import { publishedFailures } from "./published-failures.js"
-import { registryDeliveries } from "./registry-deliveries.js"
+import { executeSessionDelivery } from "./evaluate-session-delivery.js"
 import { openEventOutcomes, type EventHttpContext } from "./event-outcome.js"
+import type { HandoffCommitDeps } from "./handoff-commit.js"
+import { SessionHandoffManager } from "./session-handoff.js"
 import { MomentLog, type MomentListener } from "./moment-log.js"
-import { writeHistory } from "./history-writer.js"
 import type { HistoryStore } from "./history-store.js"
 import type { ModelAccess } from "./model-access.js"
 
@@ -61,9 +71,6 @@ export interface ServiceSessionsOptions {
   /** Optional machine environment override (defaults to `detectMachineEnv()`). */
   readonly machineEnv?: readonly string[]
 }
-
-/** The moments that can bring a skill: before a tool call, nothing is handed over. */
-const SKILL_STEP_MOMENTS = new Set<ServiceMoment>(["prompt", "post-tool", "compaction"])
 
 /**
  * The sessions of the service: the state the programs publish and the instructions that are due.
@@ -90,25 +97,29 @@ export class ServiceSessions {
   private readonly contracts: ContractStore
   /** The project handbooks every session wore when it was published the last time. */
   private readonly targets = new Map<string, readonly string[]>()
-  /** Session-to-IDE PID links and machine-wide stale MCP server state. */
-  private readonly ideMcp = new SessionIdeMcpState()
+  /** Sessions currently wearing an un-published deterministic fallback scope snapshot. */
+  private readonly fallbackScopes = new Set<string>()
   private readonly addedLines = new AddedLineTracker()
-  /** Machine-wide quota-advice snapshots pushed by quotapus and per-session dedup state. */
-  private readonly quotaAdvice: SessionQuotaAdviceState
-  /** Machine-wide deferred-wakeups snapshots pushed by rattorney and per-session dedup state. */
-  private readonly wakeupState: SessionWakeupState
+  /** Companion-boundary coordinator for machine-wide companion state and confirmed delivery effects. */
+  private readonly companions: CompanionSessionCoordinator
   /** Service-side per-session handbook resolution (active paths, hosts, task project, and LLM tie-breaker). */
   private readonly handbooks: SessionHandbookResolver
+  /** Serializes overlapping evaluations for the same session while keeping other sessions independent. */
+  private readonly sessionQueue = new SessionQueue()
+  /** Coordinates two-phase handoff confirmation (`POST /handoff`) and authoritative pending queues. */
+  private readonly handoffs: SessionHandoffManager
 
   constructor(private readonly options: ServiceSessionsOptions) {
-    // The environment of the machine is detected once, at the start of the service: a prompt
-    // or a scope may belong to one machine only.
+    // The environment of the machine is detected once, at the start of the service.
     this.machineEnv = options.machineEnv ?? detectMachineEnv()
-    this.ruleCache = new RuleCache(this.machineEnv, options.env)
     this.memory = new SessionMemory(this.options.memoryDir)
+    this.handoffs = new SessionHandoffManager(this.memory)
     this.contracts = new ContractStore(this.options.contractFile)
-    this.quotaAdvice = new SessionQuotaAdviceState(this.memory.advisedTargets)
-    this.wakeupState = new SessionWakeupState(this.memory.nudgedWakeUps)
+    this.companions = new CompanionSessionCoordinator({
+      contributions: this.memory.contributions,
+      storedContributions: this.memory.storedContributions,
+    })
+    this.ruleCache = new RuleCache(this.machineEnv, options.env, this.companions.contributions)
     const { configDir, model } = this.options
     this.handbooks = new SessionHandbookResolver({ configDir, ...(model ? { model } : {}) }, this.memory.calledManuals)
   }
@@ -148,24 +159,19 @@ export class ServiceSessions {
     const key = sessionKey(publication)
     engine.setState(key, publication.namespace, publication.value)
     if (publication.namespace === CONTRACT_STATE_NAMESPACE) this.contracts.keep(key, publication.value)
-
-    if (publication.namespace === "ide") {
-      this.ideMcp.recordIdePid(key, (publication.value as { pid?: unknown } | undefined)?.pid)
-    }
+    this.companions.onSessionStatePublished(key, publication.namespace, publication.value)
 
     if (publication.namespace === "target") {
-      // A session may carry two project handbooks, so every one of them is a moment of its own.
-      const snapshot = publication.value as TargetSessionSnapshot | undefined
-      this.handbooks.syncPublished(key, snapshot)
-      const handbooks = snapshot?.handbooks ?? []
-      const known = this.targets.get(key) ?? []
-      this.targets.set(key, [...handbooks])
-      persistActiveSessionTargets(publication.session, handbooks, this.options.env)
-      for (const handbook of handbooks) {
-        if (known.includes(handbook)) continue
-        this.momentLog.record(publication, "target.loaded", { target: handbook })
-      }
-      this.memory.keep(engine, key)
+      recordPublishedTargetSnapshot({
+        key,
+        publication,
+        fallbackScopes: this.fallbackScopes,
+        targets: this.targets,
+        syncPublished: (k, s) => this.handbooks.syncPublished(k, s),
+        recordMoment: (s, n, p) => this.momentLog.record(s, n, p),
+        keepMemory: () => this.memory.keep(engine, key),
+        env: this.options.env,
+      })
     }
 
     if (!publication.notify) return
@@ -174,16 +180,29 @@ export class ServiceSessions {
     this.notifications.set(key, queued)
   }
 
-  /** Publish machine-wide state (such as stale MCP servers or quota advice) without creating a fake session. */
+  /** Publish machine-wide state (such as companion live snapshots) without creating a fake session. */
   publishMachineState(publication: MachineStatePublication): void {
-    this.ideMcp.publishMachineState(publication)
-    this.quotaAdvice.publishMachineState(publication)
-    this.wakeupState.publishMachineState(publication)
+    this.companions.publishMachineState(publication)
   }
 
   /** Read the latest machine-wide state published under a namespace. */
   machineStateOf(namespace: string): unknown {
-    return this.ideMcp.machineStateOf(namespace)
+    return this.companions.machineStateOf(namespace)
+  }
+
+  /** Validate and store one per-session or machine-wide generic contribution (`SRQ-RIZ-109`). */
+  publishContribution(body: unknown, nowMs?: number): ContributionPublishOutcome {
+    const target = sessionTargetOfContribution(body)
+    if (target && !this.engines.has(sessionKey(target)) && this.memory.holds(sessionKey(target))) this.engine(target)
+    const outcome = publishSessionOrMachineContribution(this.companions.contributions, body, this.options.env ?? process.env, nowMs)
+    if (outcome.ok && target) this.memory.keep(this.engine(target), sessionKey(target))
+    return outcome
+  }
+
+  /** Read observable lifecycle status for one generic contribution (`GET /state?...&contribution=`). */
+  contributionStatusOf(query: { readonly scope: "machine"; readonly canonicalId: string } | { readonly scope: "session"; readonly program: string; readonly session: string; readonly canonicalId: string }, nowMs?: number): ContributionStatusView | undefined {
+    if (query.scope === "session" && !this.engines.has(sessionKey(query)) && this.memory.holds(sessionKey(query))) this.engine(query)
+    return readContributionStatus(this.companions.contributions, query, this.options.env ?? process.env, nowMs)
   }
 
   /** Resolve the project handbook(s) for a prompt or tool call of a session. */
@@ -232,19 +251,55 @@ export class ServiceSessions {
     return publishedFailures(sessions?.find((entry) => entry.sessionID === key)?.state)
   }
 
-  /**
-   * The instructions that are due for the moments of a session.
-   *
-   * The instructions of the registry are the deterministic part — the same evaluation the hosts
-   * do on their own. The instructions that need the state of the session are the rules of the
-   * engine, and they see the state the programs published.
-   */
+  /** Finalize any remaining uncommitted handoffs as `"unknown"` on service shutdown. */
+  close(): void {
+    this.handoffs.finalizeAllDangling((key) => {
+      const engine = this.engines.get(key)
+      return engine ? this.handoffDeps(engine) : undefined
+    })
+  }
+
+  /** Commit or roll back one in-flight event according to its observable IDE handoff outcome (`POST /handoff`). */
+  async commitHandoff(report: ServiceHandoffReport): Promise<ServiceHandoffAnswer> {
+    const key = sessionKey(report)
+    return this.sessionQueue.run(key, async () => {
+      const engine = this.engines.get(key)
+      return engine ? this.handoffs.applyReport(key, report, this.handoffDeps(engine)) : { ok: true, applied: false, reason: "unknown-event" }
+    })
+  }
+
+  private handoffDeps(engine: RizzstructionsEngine): HandoffCommitDeps {
+    return {
+      engine,
+      memory: this.memory,
+      companions: this.companions,
+      ...(this.options.history ? { history: this.options.history } : {}),
+      onDeletedSession: (key) => this.deleteSessionState(key, engine),
+    }
+  }
+
+  private deleteSessionState(key: string, engine: RizzstructionsEngine): void {
+    this.handoffs.deleteSession(key)
+    this.handbooks.clearSession(key)
+    this.memory.forget(key)
+    this.companions.deleteSession(key)
+    this.contracts.forget(key)
+    this.addedLines.forget(key)
+    engine.clearSession(key)
+    for (const store of [this.engines, this.live, this.targets, this.notifications]) store.delete(key)
+    this.fallbackScopes.delete(key)
+  }
+
+  /** Evaluate the instructions due for the moments of a session (serialized per session). */
   async evaluate(request: ServiceEventRequest, http?: EventHttpContext): Promise<ServiceEventAnswer> {
+    return this.sessionQueue.run(sessionKey(request), () => this.evaluateSession(request, http))
+  }
+  private async evaluateSession(request: ServiceEventRequest, http?: EventHttpContext): Promise<ServiceEventAnswer> {
     const key = sessionKey(request)
     const engine = this.engine(request)
+    this.handoffs.finalizeDangling(key, this.handoffDeps(engine))
     const observeOnly = request.observeOnly === true
-    const flushCompaction = !observeOnly && this.memory.pendingCompaction.has(key)
-    if (flushCompaction) this.memory.pendingCompaction.delete(key)
+    const flushCompaction = !observeOnly && engine.hasPendingCompaction(key)
     const effectiveRequest: ServiceEventRequest =
       flushCompaction && !request.moments.includes("compaction")
         ? { ...request, moments: ["compaction", ...request.moments] }
@@ -252,9 +307,8 @@ export class ServiceSessions {
     const outcomes = openEventOutcomes(effectiveRequest, http)
     const configDir = request.configDir ?? this.options.configDir
     const registry = readTargetRegistry(configDir)
-    await this.ruleCache.registerRules(engine, registry, configDir, request.program)
+    const catalogue = await this.ruleCache.registerRules(engine, registry, configDir, request.program)
 
-    const deliveries: ServiceDelivery[] = []
     const missing: ServiceMissing[] = observeOnly ? [] : this.failures(request)
     const facts = request.overrides ?? {}
     const contractState = this.stateOf(request, "contract")
@@ -276,28 +330,22 @@ export class ServiceSessions {
 
     const identification = decided || observeOnly || focus ? undefined : await this.identifyForSession(key, request)
     if (identification && !identification.ok && !reported.has("model-unavailable")) {
-      reported.add("model-unavailable")
+      if (request.commitMode !== "handoff") reported.add("model-unavailable")
       missing.push({ owner: "rizzstructions", reason: "model-unavailable", detail: identification.error.message })
     }
     const identified = observed ?? (identification?.ok ? identification.identification : undefined)
-    const baseScope = decided
-      ? currentPublished
-      : identified
-        ? identifiedSnapshot(registry, request, identified)
-        : currentPublished
     const recentPaths = rememberRecentPath(this.memory.recentPaths, key, facts.path)
-    const scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
-    if (scope && scope !== published) {
-      engine.setState(key, "target", scope)
-      persistActiveSessionTargets(request.session, scope.handbooks, this.options.env)
-    }
+    const scope = resolveEvaluatedSessionScope({
+      engine, key, registry, configDir, request, published, currentPublished, decided, identified, recentPaths, fallbackScopes: this.fallbackScopes, env: this.options.env,
+    })
 
     const openRequests = openRequestTexts(contractState)
-    this.ideMcp.syncForEvaluation(engine, key, request.idePid)
-    this.quotaAdvice.syncForEvaluation(engine, key, request.program, facts.model)
-    this.wakeupState.syncForEvaluation(engine, key, {
-      scope, focus, contract: contractState, recentPaths, changedPaths,
-      path: facts.path, command: facts.command, prompt: facts.prompt, openRequests,
+    this.companions.syncForEvaluation(engine, key, {
+      program: request.program, ...(request.idePid !== undefined ? { idePid: request.idePid } : {}),
+      ...(facts.model ? { model: facts.model } : {}), ...(scope ? { scope } : {}), ...(focus ? { focus } : {}),
+      contract: contractState, recentPaths, changedPaths,
+      ...(facts.path ? { path: facts.path } : {}), ...(facts.command ? { command: facts.command } : {}),
+      ...(facts.prompt ? { prompt: facts.prompt } : {}), openRequests,
       turn: engine.turnOf(key) + (effectiveRequest.moments.includes("prompt") ? 1 : 0),
     })
 
@@ -306,91 +354,27 @@ export class ServiceSessions {
       if (moment === "post-tool") engine.noteToolCall(key)
     }
 
-    if (!observeOnly && effectiveRequest.moments.includes("compaction")) this.memory.removeIdleSkills(key, focus)
-    const { joined, idle } = this.memory.waitingSkillsOf(key)
-    const resolved = resolveServiceSkills(effectiveRequest, registry, configDir, {
-      published: scope, joined, idle, recentPaths, focus, calledManuals, requests: openRequests, changedPaths, machineEnv: this.machineEnv,
-    })
-
-    const before = engine.getTrace(key).length
     const added = await this.addedLines.observe(engine, key, effectiveRequest)
     missing.push(...added.missing)
     const payload = instructionPayload(facts, changedPaths, added.lines)
-    const due = await registryDeliveries(engine, key, effectiveRequest, payload)
-
-    if (observeOnly) {
-      if (request.moments.includes("compaction")) this.memory.pendingCompaction.add(key)
-      this.memory.keep(engine, key)
-      outcomes.end({ engine, key, groups: due.groups, extra: [], identified, focus, pathMatched })
-      return { ok: true, deliveries: [], missing: [], withdrawals: [] }
-    }
-
-    const withdrawals: ServiceWithdrawal[] = [...due.withdrawals]
-    deliveries.push(...due.deliveries)
-    this.quotaAdvice.noteDelivered(key, due.deliveries)
-    this.wakeupState.noteDelivered(key, due.deliveries)
-
-    const trace = engine.getTrace(key)
-    const fresh = trace.length >= before ? trace.slice(before) : trace
-    missing.push(...undeliveredInstructions(fresh, resolved.refused, wrongHintsOf(registry), reported))
-
+    const activeScopes = scopesUnderFocus(focus, selectedScopes(scope), calledManuals)
+    const scoped = registry ? scopesForMachineEnv(registry, activeScopes, this.machineEnv) : activeScopes
     const deleted = effectiveRequest.moments.includes("session-deleted")
-    const shouldStepSkills = effectiveRequest.moments.some((moment) => SKILL_STEP_MOMENTS.has(moment)) || deleted
-    let skillDeliveries: ServiceDelivery[] = []
-    let skillReasons: Map<string, string> | undefined
-    if (shouldStepSkills) {
-      const stepped = stepSkills(this.memory.heldSkills.get(key) ?? NO_SKILLS, {
-        skills: deleted ? [] : resolved.skills,
-        compacted: effectiveRequest.moments.includes("compaction"),
-      })
-      this.memory.heldSkills.set(key, stepped.held)
-      const formattedSkills = formatSkillStepDeliveries(stepped)
-      withdrawals.push(...formattedSkills.withdrawals)
-      skillDeliveries = formattedSkills.deliveries
-      skillReasons = formattedSkills.reasons
-      deliveries.push(...skillDeliveries)
-    }
+    const env = this.options.env ?? process.env
+    syncSessionContributions({
+      companions: this.companions, engine, key, request: effectiveRequest,
+      compiledContributions: catalogue.compiledContributions, scope, activeScopes: scoped,
+      changedPaths, machineEnv: this.machineEnv, env,
+    })
 
-    const queued = this.notifications.get(key) ?? []
-    this.notifications.set(key, [])
-    deliveries.push(...queued)
-
-    if (this.options.history) {
-      const recordedFailures = this.memory.recordedFailures.get(key) ?? new Set<string>()
-      this.memory.recordedFailures.set(key, recordedFailures)
-      const activeScopes = scopesUnderFocus(focus, selectedScopes(scope), calledManuals)
-      writeHistory({
-        engine,
-        key,
-        request: effectiveRequest,
-        scopes: registry ? scopesForMachineEnv(registry, activeScopes, this.machineEnv) : activeScopes,
-        groups: due.groups,
-        skillDeliveries: [...skillDeliveries, ...queued],
-        skillReasons,
-        skillFailures: deleted ? [] : resolved.refused.map(({ id, cause }) => ({ id: `skill:${id}`, reason: cause })),
-        recordedFailures,
-        history: this.options.history,
-      })
-    }
-
-    outcomes.end({ engine, key, groups: due.groups, extra: [...skillDeliveries, ...queued], identified, focus, pathMatched })
-
-    if (deleted) {
-      this.handbooks.clearSession(key)
-      this.memory.forget(key)
-      this.ideMcp.deleteSession(key)
-      this.wakeupState.deleteSession(key)
-      this.contracts.forget(key)
-      this.addedLines.forget(key)
-      engine.clearSession(key)
-      this.engines.delete(key)
-      this.live.delete(key)
-      this.targets.delete(key)
-      this.notifications.delete(key)
-    } else {
-      this.memory.keep(engine, key)
-    }
-
-    return { ok: true, deliveries: sortDeliveries(deliveries), missing, withdrawals }
+    return executeSessionDelivery({
+      key, engine, request: effectiveRequest, observeOnly, deleted, registry, payload,
+      activeScopes: scoped, missing, reported, identified, focus, pathMatched, outcomes,
+      notifications: this.notifications, memory: this.memory, companions: this.companions,
+      compiledContributions: catalogue.compiledContributions, env, handoffs: this.handoffs,
+      handoffDeps: this.handoffDeps(engine),
+      ...(this.options.history ? { history: this.options.history } : {}),
+      onDeletedSession: () => this.deleteSessionState(key, engine),
+    })
   }
 }

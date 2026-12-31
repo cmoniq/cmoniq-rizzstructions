@@ -1,20 +1,22 @@
-import { decideActivation, decideDelivery, factsOf, isStepEvent, windowEnd } from "./activation.js"
 import { awaitedTextsOf } from "./awaited-texts.js"
-import { removeIdleSkills } from "./idle-skills.js"
-import { forgetHeldTexts, isHeldByContext, noteHeldText } from "./known-text.js"
 import type { RuleSessionLedger, SessionRuntime } from "./ledger.js"
+import type { ExpiryPolicyMode } from "./lifecycle-policy.js"
+import { executeUnifiedStep, planUnifiedStep, type UnifiedStepPlan } from "./session-ledger.js"
+import { SessionQueue } from "./session-queue.js"
 import { SessionStore, type SessionRuntimeSnapshot } from "./session-store.js"
-import {
-  eventList,
-  matchesEnvFilter,
-  priorityRank,
-  resolvePromptForms,
-  selectPromptForm,
-  type PromptFacts,
-  type PromptFormKind,
-} from "./prompt.js"
-import { announceWithdrawal, closeWindow, type WindowEnd } from "./withdrawal.js"
-import type { InstructionContext, ConditionalInstruction, InstructionEvent, DeliveredInstruction, DeliverySink, TraceEntry } from "./types.js"
+import { matchesEnvFilter, priorityRank, resolvePromptForms } from "./prompt.js"
+import type {
+  InstructionContext,
+  ConditionalInstruction,
+  InstructionEvent,
+  DeliveredInstruction,
+  DeliverySink,
+  EvaluationOutcome,
+  TraceEntry,
+} from "./types.js"
+
+/** Default maximum in-memory trace entries kept in the bounded diagnostic ring buffer. */
+export const DEFAULT_MAX_TRACE = 500
 
 /** The options of the engine. */
 export interface RizzstructionsEngineOptions {
@@ -24,6 +26,8 @@ export interface RizzstructionsEngineOptions {
   maxTrace?: number
   /** The environment of the machine the engine runs on (for example `wsl`). */
   env?: readonly string[]
+  /** End-of-window expiry policy mode (defaults to `"explicit-ongoing"`, Simon's 1A policy). */
+  expiryPolicyMode?: ExpiryPolicyMode
   /** Called every time a prompt is delivered. */
   onDeliver?: (delivered: DeliveredInstruction) => void
   /** Called for every trace entry (fired, withdrawn, skipped, error). */
@@ -46,14 +50,17 @@ export class RizzstructionsEngine {
   private readonly maxTrace: number
   private readonly deliverListeners = new Set<(delivered: DeliveredInstruction) => void>()
   private readonly traceListeners = new Set<(entry: TraceEntry) => void>()
+  private readonly sessionQueue = new SessionQueue()
   private machineEnv: readonly string[]
+  private readonly expiryPolicyMode: ExpiryPolicyMode
   private attachedCount = 0
 
   constructor(options: RizzstructionsEngineOptions = {}) {
     this.nowFn = options.now ?? (() => Date.now())
     this.sessions = new SessionStore(this.nowFn)
-    this.maxTrace = options.maxTrace ?? 500
+    this.maxTrace = options.maxTrace ?? DEFAULT_MAX_TRACE
     this.machineEnv = options.env ?? []
+    this.expiryPolicyMode = options.expiryPolicyMode ?? "explicit-ongoing"
     if (options.onDeliver) this.deliverListeners.add(options.onDeliver)
     if (options.onTrace) this.traceListeners.add(options.onTrace)
   }
@@ -158,6 +165,16 @@ export class RizzstructionsEngine {
   noteUserPrompt(sessionID: string): number { return this.sessions.noteUserPrompt(sessionID) }
   noteToolCall(sessionID: string): number { return this.sessions.noteToolCall(sessionID) }
   turnOf(sessionID: string): number { return this.sessions.turnOf(sessionID) }
+  /** Whether an observe-only compaction is awaiting flush on the next speakable event. */
+  hasPendingCompaction(sessionID: string): boolean { return this.session(sessionID).pendingCompaction === true }
+  /** Return the live runtime for `sessionID` (used by two-phase handoff committers). */
+  sessionRuntime(sessionID: string): SessionRuntime { return this.session(sessionID) }
+  /** Record trace entries produced by a two-phase planned step into the diagnostic ring and listeners. */
+  recordTraces(entries: readonly TraceEntry[]): void {
+    for (const entry of entries) this.recordTrace(entry)
+  }
+  /** Notify delivery listeners once a planned delivery has been committed. */
+  emitDelivered(record: DeliveredInstruction): void { this.notifyDeliver(record) }
   clearSession(sessionID: string): void { this.sessions.clearSession(sessionID) }
 
   getTrace(sessionID?: string): TraceEntry[] {
@@ -192,195 +209,73 @@ export class RizzstructionsEngine {
     sink: DeliverySink,
     options?: { readonly observeOnly?: boolean },
   ): Promise<DeliveredInstruction[]> {
-    const rt = this.session(sessionID)
-    const ctx = this.contextOf(sessionID, event, payload)
-    const { now } = ctx
-    const facts = factsOf(ctx, this.machineEnv)
-    const matching = this.listRules().filter((instruction) => eventList(instruction.on).includes(event))
-    const delivered: DeliveredInstruction[] = []
+    const outcome = await this.evaluateEvent(sessionID, event, payload, sink, options)
+    return [...outcome.deliveries]
+  }
 
-    if (isStepEvent(event)) rt.steps += 1
-    // Only a finished compaction empties the context: while the summary is written, the agent may go
-    // on for minutes in the context that holds every text.
-    if (event === "compaction") forgetHeldTexts(rt.rules)
-    if (options?.observeOnly) {
-      for (const instruction of matching) {
-        if (instruction.surface === "silent" && instruction.when) await instruction.when(ctx)
-      }
-      return []
-    }
-
-    if (event === "compaction") {
-      for (const { id, owner } of removeIdleSkills(matching, (id) => this.ledger(rt, id), facts)) {
-        this.recordTrace({ at: now, sessionID, ruleId: id, owner, event, action: "withdrawn", reason: "compaction" })
-      }
-    }
-
-    // The first pass closes the windows that are over before the second pass opens the new ones:
-    // the closing of one prompt may be the condition that opens another one.
-    const windows = new Map<string, { readonly applies: boolean }>()
-    for (const instruction of matching) {
-      const led = this.ledger(rt, instruction.id)
-      led.matches += 1
-      if (!matchesEnvFilter(instruction.env, this.machineEnv)) {
-        this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "env-mismatch" })
-        continue
-      }
-      let applies = true
-      try {
-        applies = instruction.when ? Boolean(await instruction.when(ctx)) : true
-      } catch (err) {
-        // A condition that cannot be read leaves out its own prompt for this event and is named in
-        // the trace; the window and the ledger of the prompt stay as they were, and the other
-        // prompts still speak (SRQ-RIZ-037).
-        this.recordTrace({
-          at: now,
-          sessionID,
-          ruleId: instruction.id,
-          owner: instruction.owner,
-          event,
-          action: "error",
-          reason: err instanceof Error ? err.message : String(err),
-        })
-        continue
-      }
-      windows.set(instruction.id, { applies })
-      if (!applies) {
-        if (led.active) {
-          led.active = false
-          this.closeWindow(instruction, led, ctx, facts, sink, delivered, "when=false")
-        } else {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "when=false" })
-        }
-        continue
-      }
-      const end = led.active ? windowEnd(instruction, led, rt, facts) : undefined
-      if (end) {
-        led.active = false
-        this.closeWindow(instruction, led, ctx, facts, sink, delivered, end)
-      }
-    }
-
-    for (const instruction of matching) {
-      const led = this.ledger(rt, instruction.id)
-      const window = windows.get(instruction.id)
-      if (!window) continue
-      if (!window.applies) continue
-      try {
-        const activation = decideActivation(instruction, led, rt, facts)
-        if (!activation.isActive) {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: instruction.trigger ? "not-triggered" : "expired" })
-          continue
-        }
-
-        const rendered = instruction.render ? await instruction.render(ctx) : undefined
-        if (instruction.render && !rendered) {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "render-empty" })
-          continue
-        }
-        const forms = resolvePromptForms(rendered?.forms ?? instruction.forms, instruction.id)
-        const isHeld = isHeldByContext(led, forms.full)
-        const decision = decideDelivery(instruction, led, activation, isHeld, rt.turn)
-        if (!decision) {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "held" })
-          continue
-        }
-        const text = selectPromptForm(forms, decision.form, instruction.id)
-        const sent = await this.deliver(instruction, sessionID, text, decision.form, sink)
-        if (!sent) {
-          this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "skipped", reason: "transcript-unavailable" })
-          continue
-        }
-        led.fires += 1
-        led.lastFiredAt = now
-        led.lastTurnFired = rt.turn
-        // What is said before a compaction goes to the summary, not into the context of the session.
-        if (decision.form === "full" && event !== "compaction.before") noteHeldText(led, forms.full)
-        const record: DeliveredInstruction = {
-          sessionID,
-          ruleId: instruction.id,
-          owner: instruction.owner,
-          label: instruction.label,
-          surface: instruction.surface ?? "sidebar",
-          event,
-          form: decision.form,
-          reason: decision.reason,
-          text,
-          brief: forms.brief,
-          summary: rendered?.summary ?? text.slice(0, 160),
-          detail: rendered?.detail,
-          ...(rendered?.compact ? { compact: true } : {}),
-          at: now,
-        }
-        delivered.push(record)
-        this.recordTrace({ at: now, sessionID, ruleId: instruction.id, owner: instruction.owner, event, action: "fired", detail: `${decision.form}:${decision.reason}` })
-        for (const listener of this.deliverListeners) {
-          try {
-            listener(record)
-          } catch {
-            // Observability listeners never break evaluation.
-          }
-        }
-      } catch (err) {
-        // A text that cannot be built is left out and named in the trace; the other prompts still
-        // speak (SRQ-RIZ-037, SRQ-RIZ-044). A prompt that never spoke has no window yet, so its
-        // first word is the full form once its text is there.
-        if (led.fires === 0) led.active = false
-        this.recordTrace({
-          at: now,
-          sessionID,
-          ruleId: instruction.id,
-          owner: instruction.owner,
-          event,
-          action: "error",
-          reason: err instanceof Error ? err.message : String(err),
-        })
-      }
-    }
-
-    return delivered
+  /** Plan one event for `sessionID` without committing delivery effects or forgetting withdrawals. */
+  async planEvent(
+    sessionID: string,
+    event: InstructionEvent,
+    payload: Record<string, unknown>,
+    options?: { readonly observeOnly?: boolean; readonly expiryPolicyMode?: ExpiryPolicyMode },
+  ): Promise<{ readonly plan: UnifiedStepPlan; readonly rt: SessionRuntime; readonly ctx: InstructionContext }> {
+    return this.sessionQueue.run(sessionID, async () => {
+      const rt = this.session(sessionID)
+      const ctx = this.contextOf(sessionID, event, payload)
+      const plan = await planUnifiedStep({
+        rt,
+        ctx,
+        event,
+        rules: this.listRules(),
+        machineEnv: this.machineEnv,
+        observeOnly: options?.observeOnly === true,
+        expiryPolicyMode: options?.expiryPolicyMode ?? this.expiryPolicyMode,
+        ledgerOf: (ruleId) => this.ledger(rt, ruleId),
+      })
+      return { plan, rt, ctx }
+    })
   }
 
   /**
-   * Close the activation window of a prompt.
+   * Evaluate one event for `sessionID` and return its evaluation-local deliveries, traces, step,
+   * and before/after active rule snapshots.
    *
-   * A prompt with a trigger may open a new window when its trigger matches again (a silent
-   * rollover) and may leave the session silently while it waits for its trigger. Of any other
-   * prompt the agent is told that it left. Only a window that ran out is over for good: a prompt
-   * whose scope left or that the focus dropped belongs again when the scope or the focus returns.
+   * Evaluations for the same session are serialized so async predicates cannot interleave session
+   * state or trace records; different sessions progress independently.
    */
-  private closeWindow(
-    instruction: ConditionalInstruction,
-    led: RuleSessionLedger,
-    ctx: InstructionContext,
-    facts: PromptFacts,
+  async evaluateEvent(
+    sessionID: string,
+    event: InstructionEvent,
+    payload: Record<string, unknown>,
     sink: DeliverySink,
-    delivered: DeliveredInstruction[],
-    reason: WindowEnd,
-  ): void {
-    const outcome = closeWindow(instruction, facts, reason)
-    if (outcome === "rollover") {
-      this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason: `${reason}:rollover` })
-      return
-    }
-    if (outcome === "silent") {
-      this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason })
-      return
-    }
-    led.expired = reason === "until"
-    announceWithdrawal(instruction, led, ctx, sink, delivered)
-    this.recordTrace({ at: ctx.now, sessionID: ctx.sessionID, ruleId: instruction.id, owner: instruction.owner, event: ctx.event, action: "withdrawn", reason })
+    options?: { readonly observeOnly?: boolean; readonly expiryPolicyMode?: ExpiryPolicyMode },
+  ): Promise<EvaluationOutcome> {
+    return this.sessionQueue.run(sessionID, () => {
+      const rt = this.session(sessionID)
+      return executeUnifiedStep({
+        rt,
+        ctx: this.contextOf(sessionID, event, payload),
+        event,
+        rules: this.listRules(),
+        machineEnv: this.machineEnv,
+        sink,
+        observeOnly: options?.observeOnly === true,
+        expiryPolicyMode: options?.expiryPolicyMode ?? this.expiryPolicyMode,
+        ledgerOf: (ruleId) => this.ledger(rt, ruleId),
+        recordTrace: (entry) => this.recordTrace(entry),
+        notifyDeliver: (record) => this.notifyDeliver(record),
+      })
+    })
   }
 
-  private async deliver(
-    instruction: ConditionalInstruction,
-    sessionID: string,
-    text: string,
-    form: PromptFormKind,
-    sink: DeliverySink,
-  ): Promise<boolean> {
-    if (!sink.pushTranscript) return false
-    await sink.pushTranscript(text, { harness: instruction.owner, instruction: instruction.id, form })
-    return true
+  private notifyDeliver(record: DeliveredInstruction): void {
+    for (const listener of this.deliverListeners) {
+      try {
+        listener(record)
+      } catch {
+        // Observability listeners never break evaluation.
+      }
+    }
   }
 }

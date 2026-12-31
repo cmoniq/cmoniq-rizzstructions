@@ -1,58 +1,70 @@
+import type { ContributionStore } from "../contributions/contribution-store.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
-import { publishAbilityCatalog } from "./ability-catalog.js"
-import { chainReportRevision } from "./chain-report.js"
 import type { TargetRegistry } from "../targets/types.js"
-import { compileServiceRules, type ServiceRuleSet } from "./rules.js"
+import { publishAbilityCatalog } from "./ability-catalog.js"
+import { catalogueInputRevision } from "./catalogue-revision.js"
+import { compileRuntimeCatalogue, type RuntimeCatalogue } from "./runtime-catalogue.js"
 
 /**
- * The rules of the service, compiled per registry revision and program.
+ * The runtime catalogue of the service, cached per `(configDir, program)` input revision.
  *
- * The report of the requirement chain is large, and a rule that is compiled again is read
- * again — so the rules are kept, and every session receives them once. The program is part of
- * the key because the prompts of a governed tool differ from one surface to the other.
+ * Holds only immutable compiled definitions (never per-session state), refreshes whenever the
+ * playbook, chain report, tool registry, per-IDE surface, or governed rizzdeck inputs change,
+ * and applies updated owner rule sets onto each session's isolated engine independently.
  */
 export class RuleCache {
-  /** The compiled rules, per directory and program. */
-  private readonly ruleSets = new Map<string, { revision: string; rules: ServiceRuleSet }>()
-  /** The sessions whose engine holds the rules of the service. */
-  private readonly ruled = new WeakMap<RizzstructionsEngine, ServiceRuleSet>()
+  /** Compiled runtime catalogues, keyed by `(configDir, program)`. */
+  private readonly catalogues = new Map<string, { revision: string; catalogue: RuntimeCatalogue }>()
+  /** The catalogue snapshot each session engine currently holds. */
+  private readonly applied = new WeakMap<RizzstructionsEngine, RuntimeCatalogue>()
 
-  /**
-   * The rules of the service.
-   *
-   * The environment of the machine is fixed for the life of the service: the rules are
-   * compiled for the machine they run on.
-   */
   constructor(
     private readonly machineEnv: readonly string[] = [],
     private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly contributionStore?: ContributionStore,
   ) {}
 
-  /** Use the same registry snapshot as skill selection, including in an existing session. */
+  /**
+   * Ensure `engine` holds the latest compiled runtime catalogue for `(configDir, program)` and
+   * return that immutable `RuntimeCatalogue` snapshot for the current evaluation.
+   */
   async registerRules(
     engine: RizzstructionsEngine,
     registry: TargetRegistry | undefined,
     configDir: string,
     program: string,
-  ): Promise<void> {
+  ): Promise<RuntimeCatalogue> {
     const key = JSON.stringify([configDir, program])
-    const revision = JSON.stringify([registry ?? null, chainReportRevision(configDir)])
-    let cached = this.ruleSets.get(key)
+    const revision = catalogueInputRevision(registry, configDir, program, this.machineEnv, this.env)
+    let cached = this.catalogues.get(key)
     if (cached?.revision !== revision) {
-      const rules = await compileServiceRules(registry, configDir, this.machineEnv, this.env, program)
-      // The registry and compiled rizzplays that the rules are compiled from hold the abilities
-      // that exist: publish after compileServiceRules refreshes rizzplays so compiled skills are included.
+      const catalogue = await compileRuntimeCatalogue({
+        registry,
+        configDir,
+        machineEnv: this.machineEnv,
+        env: this.env,
+        program,
+        ...(this.contributionStore ? { contributionStore: this.contributionStore } : {}),
+      })
+      // Publish abilities after compileRuntimeCatalogue refreshes rizzplays so compiled skills are included.
       publishAbilityCatalog(registry, this.env)
-      cached = { revision, rules }
-      this.ruleSets.set(key, cached)
+      // Re-sample the revision after refreshRizzplays may have written compiled rizzplay files so
+      // the next unchanged evaluation hits the cache instead of spuriously recompiling.
+      const compiledRevision = catalogueInputRevision(registry, configDir, program, this.machineEnv, this.env)
+      cached = { revision: compiledRevision, catalogue }
+      this.catalogues.set(key, cached)
     }
-    const previous = this.ruled.get(engine)
-    const rules = cached.rules
-    if (previous === rules) return
-    for (const owner of previous?.byOwner.keys() ?? []) {
-      if (!rules.byOwner.has(owner)) engine.replaceOwnerRules(owner, [])
+    const previous = this.applied.get(engine)
+    const catalogue = cached.catalogue
+    if (previous !== catalogue) {
+      for (const owner of previous?.byOwner.keys() ?? []) {
+        if (!catalogue.byOwner.has(owner)) engine.replaceOwnerRules(owner, [])
+      }
+      for (const [owner, instructions] of catalogue.byOwner) {
+        engine.replaceOwnerRules(owner, instructions)
+      }
+      this.applied.set(engine, catalogue)
     }
-    for (const [owner, instructions] of rules.byOwner) engine.replaceOwnerRules(owner, instructions)
-    this.ruled.set(engine, rules)
+    return catalogue
   }
 }

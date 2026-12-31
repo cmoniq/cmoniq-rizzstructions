@@ -2,6 +2,53 @@
 
 All notable changes to `@cmoniq/cmoniq-rizzstructions` are documented in this file.
 
+## 0.16.0 - 2026-12-31
+
+### added
+
+- add cross-IDE, upgrade, outage, and all-companion final acceptance suites (SRQ-RIZ-003, SRQ-RIZ-037, SRQ-RIZ-051, SRQ-RIZ-067, SRQ-RIZ-086, SRQ-AIA-002, SRQ-AIA-003)
+- unify file hints across chains, map connections, and WF-* workflows (SRQ-RIZ-009, SRQ-RIZ-108)
+- implement generic contribution lifecycle, compatibility, and privilege-tier verification (SRQ-RIZ-040, SRQ-RIZ-051, SRQ-RIZ-086, SRQ-RIZ-109, SRQ-RIZ-110, SRQ-RIZ-111)
+- start adherence windows at confirmed emission and add deterministic timely-coverage verification (SRQ-RIZ-051, SRQ-RIZ-086, SRQ-RIZ-090)
+- record confirmed deliveries, idempotent counts, Studio evidence quality, and opening footprint (SRQ-RIZ-051, SRQ-RIZ-052, SRQ-RIZ-055, SRQ-RIZ-058, SRQ-RIZ-060, SRQ-RIZ-061, SRQ-RIZ-064, SRQ-RIZ-082, SRQ-RIZ-083)
+- commit delivery state only for sections actually emitted (SRQ-RIZ-012, SRQ-RIZ-026, SRQ-RIZ-037, SRQ-RIZ-040, SRQ-RIZ-047, SRQ-RIZ-051, SRQ-RIZ-064, SRQ-RIZ-067, SRQ-RIZ-085)
+- expire one-off reminders silently and withdraw emitted ongoing guidance explicitly (SRQ-RIZ-045, SRQ-RIZ-047, SRQ-RIZ-049, SRQ-RIZ-037, SRQ-RIZ-067, SRQ-RIZ-103)
+- unify rule and skill lifecycles into one session ledger (SRQ-RIZ-003, SRQ-RIZ-012, SRQ-RIZ-026, SRQ-RIZ-045, SRQ-RIZ-047, SRQ-RIZ-049, SRQ-RIZ-067, SRQ-RIZ-103)
+
+### changed
+
+- update SRQ verification and state cells after cutover (SRQ-RAT-139, SRQ-RAT-155, SRQ-RIZ-005, SRQ-RIZ-040, SRQ-RIZ-067, SRQ-RIZ-080, SRQ-RIZ-086)
+- delete superseded rattorney built-in rules, verify packed boundary, and regenerate interface map (SRQ-RAT-139, SRQ-RIZ-005, SRQ-RIZ-040, SRQ-RIZ-080, SRQ-RIZ-086)
+- cut over quota advice to quotapus contributions and remove legacy code (SRQ-RIZ-079, SRQ-RIZ-040, SRQ-QTP-025)
+- reduce session-quota-advice-state to generic advice delivery state (SRQ-RIZ-079, SRQ-RIZ-040, SRQ-RIZ-109)
+
+### fixed
+
+- Deliver the whole output of a command through a pipe. Until now, a program that read an answer of more than 64 KB could get only the first part of it, for example cut-off JSON from `rizzstructions onboard <dir> --check --json`. When the output cannot be written, for example because the disk is full, the command now names the cause and ends with exit code 1. (SRQ-RIZ-094)
+- preserve distinct legacy timestamps in stepIdentityOf and align trace --opening CLI help (SRQ-RIZ-051, SRQ-RIZ-052, SRQ-RIZ-071)
+- make each session event own its traces, failures, and per-moment snapshots (SRQ-RIZ-037, SRQ-RIZ-045, SRQ-RIZ-051, SRQ-RIZ-064)
+
+### quality
+
+- assemble synthetic API key test input at runtime to keep public leak scan clean (SRQ-RIZ-109, SRQ-HRN-116)
+- isolate live companion policy and delivery effects from generic runtime and catalogue (SRQ-RIZ-005, SRQ-RIZ-009, SRQ-RIZ-040, SRQ-RIZ-072, SRQ-RIZ-074, SRQ-RIZ-075, SRQ-RIZ-079, SRQ-RIZ-080, SRQ-RIZ-084)
+- make message composition deterministic and return per-item dispositions (SRQ-RIZ-026, SRQ-RIZ-037, SRQ-RIZ-047, SRQ-RIZ-066, SRQ-RIZ-067, SRQ-RIZ-085)
+- compile playbook and rizzplay content into one runtime catalogue (SRQ-RIZ-003, SRQ-RIZ-004, SRQ-RIZ-044, SRQ-RIZ-048, SRQ-RIZ-072, SRQ-RIZ-073, SRQ-RIZ-076)
+- add deterministic instruction lifecycle baseline fixtures and tests (SRQ-RIZ-003, SRQ-RIZ-012, SRQ-RIZ-026, SRQ-RIZ-037, SRQ-RIZ-045, SRQ-RIZ-047, SRQ-RIZ-067, SRQ-RIZ-085, SRQ-RIZ-103)
+
+### Documentation
+
+- record final acceptance report, rollout order, recovery steps, and pinned native integrations (SRQ-RIZ-003, SRQ-RIZ-037, SRQ-RIZ-051, SRQ-RIZ-067, SRQ-RIZ-086, SRQ-AIA-002, SRQ-AIA-003)
+- update companion boundary, adherence reference, interoperability, and map docs (SRQ-RIZ-005, SRQ-RIZ-040, SRQ-RIZ-080, SRQ-RIZ-086)
+- render contribution lifecycle as flowchart TD compatible with public umbrella site (SRQ-RIZ-109, SRQ-SIT-001)
+- document generic contribution contract, rollout order, and policy boundary (SRQ-RIZ-040, SRQ-RIZ-109, SRQ-RIZ-110, SRQ-RIZ-111)
+- regenerate reference-jump TOC block for opening-footprint and adherence boundary (SRQ-RIZ-051, SRQ-RIZ-086)
+- document adherence measurement boundary and emission-anchored windows (SRQ-RIZ-051, SRQ-RIZ-086, SRQ-RIZ-090)
+- document companion live-state decisions and policy boundary (SRQ-RIZ-040, SRQ-RIZ-079, SRQ-RIZ-084)
+- document confirmed delivery evidence and opening-footprint fields (SRQ-RIZ-051, SRQ-RIZ-052, SRQ-RIZ-083)
+- document POST /handoff confirmation, proof boundary, and rollout order (SRQ-RIZ-037, SRQ-RIZ-040, SRQ-RIZ-051)
+- document silent one-off expiry and explicit ongoing withdrawals (SRQ-RIZ-049)
+
 ## 0.15.0 - 2026-12-30
 
 ### Added

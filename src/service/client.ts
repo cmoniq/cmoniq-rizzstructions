@@ -6,6 +6,8 @@ import type { IdentificationOutcome } from "./identification.js"
 import type {
   ServiceAnswer,
   ServiceEventRequest,
+  ServiceHandoffAnswer,
+  ServiceHandoffReport,
   ServiceIdentificationRequest,
   ServiceMomentRecord,
   StatePublication,
@@ -29,6 +31,8 @@ import { streamServiceMoments } from "./watch-moments.js"
 
 /** How long a client waits for the service before it gives up. */
 const DEFAULT_TIMEOUT_MS = 1500
+/** Bounded fail-open timeout for `POST /handoff` confirmation (never retries, never blocks guards). */
+export const HANDOFF_TIMEOUT_MS = 800
 
 export {
   claimStartLock,
@@ -131,6 +135,26 @@ export async function askServiceForMoments(
   const url = await serviceUrl(options)
   if (!url) return { answer: undefined, elapsedMs: 0 }
   return askService(url, "/event", request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, options)
+}
+
+/**
+ * Report the last observable IDE handoff outcome to `POST /handoff` (`t-d4924c`).
+ *
+ * Strictly fail-open with a bounded timeout (`<= 800 ms`), zero retries, and never starts the
+ * service on demand so hook teardown and guards are never blocked by telemetry.
+ */
+export async function reportServiceHandoff(
+  report: ServiceHandoffReport,
+  options: ServiceClientOptions = {},
+): Promise<ServiceHandoffAnswer | undefined> {
+  const url = await serviceUrl({ startOnDemand: false, ...options })
+  if (!url) return undefined
+  const timeoutMs = Math.min(options.timeoutMs ?? HANDOFF_TIMEOUT_MS, HANDOFF_TIMEOUT_MS)
+  const { answer } = await askService(url, "/handoff", report, timeoutMs, {
+    startOnDemand: false,
+    ...options,
+  })
+  return answer && answer.ok && "applied" in answer ? answer : undefined
 }
 
 /** Ask the service which project handbook fits a piece of work. */

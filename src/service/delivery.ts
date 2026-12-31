@@ -1,5 +1,10 @@
+import {
+  composeEventDeliveries,
+  deliveryPriorityOrder,
+  type ComposeEventDeliveriesInput,
+  type CompositionResult,
+} from "../core/compose-message.js"
 import { findProjectRoot } from "../core/find-project-root.js"
-import { priorityRank } from "../core/prompt.js"
 import type { ServiceDelivery, ServiceEventRequest, StatePublication } from "./protocol.js"
 
 /**
@@ -32,6 +37,8 @@ export function instructionPayload(
   return {
     ...(facts?.tool ? { tool: facts.tool } : {}),
     ...(facts?.path ? { path: facts.path } : {}),
+    ...(facts?.cwd ? { cwd: facts.cwd } : {}),
+    ...(facts?.callDir ? { callDir: facts.callDir } : {}),
     ...(changedPaths.length > 0 ? { changedPaths } : {}),
     ...(addedLines.length > 0 ? { addedLines } : {}),
     ...(facts?.command ? { command: facts.command } : {}),
@@ -54,23 +61,20 @@ export function notifiedDelivery(notify: NonNullable<StatePublication["notify"]>
   }
 }
 
-/** The order of the forms: the strongest form of a prompt speaks first. */
-const FORM_ORDER: Record<string, number> = { full: 0, brief: 1, nudge: 2, withdrawal: 3 }
-
-/** At equal priority put current obligations before handbook rules, skills and general reminders. */
-function deliveryOrder(item: ServiceDelivery): number {
-  const group = item.id.startsWith("rule:") ? 1
-    : item.id.startsWith("skill:") || item.id.includes(":skill:") ? 2
-    : item.id.startsWith("reminder:") ? 3 : 0
-  return priorityRank(item.priority ?? "normal") * 100 + group * 10 + (FORM_ORDER[item.form ?? "nudge"] ?? 9)
-}
-
-/** Stable sorting before deduplication retains the highest-ranked delivery for each id. */
+/** Stable sorting before deduplication retains the highest-ranked delivery for each id without mutating input. */
 export function sortDeliveries(deliveries: readonly ServiceDelivery[]): ServiceDelivery[] {
-  const ordered = [...deliveries].sort((a, b) => deliveryOrder(a) - deliveryOrder(b))
+  const ordered = [...deliveries].sort((a, b) => deliveryPriorityOrder(a) - deliveryPriorityOrder(b))
   const byId = new Map<string, ServiceDelivery>()
   for (const delivery of ordered) {
     if (!byId.has(delivery.id)) byId.set(delivery.id, delivery)
   }
   return [...byId.values()]
+}
+
+/**
+ * Pure deterministic composition over service deliveries, returning per-item dispositions,
+ * actual forms, UTF-8 byte counts, remaining queue, and combined text without mutating inputs.
+ */
+export function composeServiceDeliveries(input: ComposeEventDeliveriesInput): CompositionResult {
+  return composeEventDeliveries(input)
 }

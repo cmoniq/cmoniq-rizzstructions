@@ -172,11 +172,20 @@ function renderSessionOptions() {
   for (const summary of SESSIONS_PANEL.summaries) {
     const option = document.createElement("option");
     option.value = summary.program + "|" + summary.session;
+    const evSuffix =
+      summary.evidence === "selection-only"
+        ? " · selection only (legacy)"
+        : summary.evidence === "mixed"
+          ? " · mixed evidence"
+          : summary.evidence === "unconfirmed-legacy"
+            ? " · unconfirmed legacy"
+            : "";
     option.textContent =
       summary.program +
       " · " + sessionTime(summary.startedAt) +
       " · " + summary.steps + " steps" +
-      (summary.live ? " · live" : "");
+      (summary.live ? " · live" : "") +
+      evSuffix;
     select.appendChild(option);
   }
   if (SESSIONS_PANEL.selected) {
@@ -246,14 +255,23 @@ function followSession(program, session, after) {
     "&follow=true&after=" + encodeURIComponent(String(after || 0));
   const source = new EventSource(url);
   SESSIONS_PANEL.source = source;
+  const evidenceHint = () => {
+    const ev = MIX.evidence && MIX.evidence.kind;
+    if (ev === "selection-only") return " · selection only (legacy)";
+    if (ev === "mixed") return " · mixed evidence (includes legacy selection-only)";
+    if (ev === "unconfirmed-legacy") return " · unconfirmed legacy";
+    return "";
+  };
   source.onopen = () => {
-    if (status) status.textContent = "live";
+    if (status) status.textContent = "live" + evidenceHint();
   };
   source.onmessage = (event) => {
     try {
       const record = JSON.parse(event.data);
       if (!record || typeof record.seq !== "number") return;
       if (record.seq <= SESSIONS_PANEL.lastSeq) return;
+      const key = mixStepKey(record);
+      if (key && MIX.seenKeys.has(key)) return;
       SESSIONS_PANEL.lastSeq = record.seq;
       SESSIONS_PANEL.pending.push(record);
       scheduleFlush();
@@ -262,7 +280,7 @@ function followSession(program, session, after) {
     }
   };
   source.onerror = () => {
-    if (status) status.textContent = "the service is offline: the session is shown as it was recorded.";
+    if (status) status.textContent = "the service is offline: the session is shown as it was recorded." + evidenceHint();
   };
 }
 

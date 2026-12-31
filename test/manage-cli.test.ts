@@ -390,7 +390,17 @@ test("the trace command reads the history of the service: one entry per delivery
     traced.entries.map(({ at, sessionID, ruleId, action }) => `${at} ${sessionID} ${ruleId} ${action}`),
     ["1000 ses_1 precise delivered", "2000 ses_2 general delivered", "2000 ses_2 breath delivered", "3000 ses_1 worktrees delivered", "3000 ses_1 precise left"],
   )
-  assert.deepEqual(traced.entries[0], { at: 1000, sessionID: "ses_1", program: "claude-code", ruleId: "precise", event: "tool.after", action: "delivered", form: "full", reason: "entered" })
+  assert.deepEqual(traced.entries[0], {
+    at: 1000,
+    sessionID: "ses_1",
+    program: "claude-code",
+    ruleId: "precise",
+    event: "tool.after",
+    action: "delivered",
+    form: "full",
+    reason: "entered",
+    evidence: "selection-only",
+  })
   assert.equal(traced.entries.at(-1)?.reason, "window-closed")
   assert.equal(answer.stdout.includes("THE TEXT OF AN INSTRUCTION"), false)
   assert.deepEqual(bytes(), before)
@@ -416,7 +426,7 @@ test("the trace command refuses the log it read before, and names the history", 
   assert.match(answer.stderr, /--history/)
 
   for (const usage of [await run(["--help"]), await run(["trace", "--help"])]) {
-    assert.match(usage.stdout, /trace \[--session <id>\] \[--tail <n>\] \[--history <dir>\] \[--json\]/)
+    assert.match(usage.stdout, /trace \[--session <id>\] \[--tail <n>\] \[--history <dir>\] \[--opening\] \[--json\]/)
   }
 
   const wrongTail = await run(["trace", "--tail", "many"])

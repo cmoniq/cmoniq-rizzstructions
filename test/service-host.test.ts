@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createClaudeCodeAdapter, runHook } from "@cmoniq/cmoniq-ide-adapter"
+import { installFixtureContributionDeck } from "./contribution-companion-fixture.js"
 import {
   createRizzstructionsTool,
   startRizzstructionsService,
@@ -60,6 +61,7 @@ interface Fixture {
   readonly configDir: string
   readonly stateDir: string
   readonly env: NodeJS.ProcessEnv
+  readonly cardDigest: string
   cleanup(): void
 }
 
@@ -78,20 +80,38 @@ function writeFixture(): Fixture {
       },
     }),
   )
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: root,
+    XDG_STATE_HOME: join(root, "xdg-state"),
+    XDG_CONFIG_HOME: join(root, "xdg-config"),
+    CMONIQ_TOOLS_FILE: toolsFile,
+    RIZZSTRUCTIONS_STATE_DIR: join(root, "state"),
+    RIZZSTRUCTIONS_CONFIG_DIR: root,
+    // The test asks the tool, not a daemon: no service is started behind it.
+    RIZZSTRUCTIONS_SERVICE_AUTOSTART: "0",
+  }
+  const compiled = installFixtureContributionDeck(env, {
+    tool: "beacon",
+    files: { "files/card.md": "Active work: {{summary}}." },
+    contributions: [
+      {
+        id: "session-card",
+        label: "active session card",
+        wireId: "accountability-card",
+        on: ["prompt"],
+        priority: "high",
+        cadence: "per-turn",
+        factKeys: ["summary"],
+        forms: { fullFile: "files/card.md", brief: "Active: {{summary}}.", nudge: "Active: {{summary}}." },
+      },
+    ],
+  })
   return {
     configDir: root,
     stateDir: join(root, "state"),
-    env: {
-      ...process.env,
-      HOME: root,
-      XDG_STATE_HOME: join(root, "xdg-state"),
-      XDG_CONFIG_HOME: join(root, "xdg-config"),
-      CMONIQ_TOOLS_FILE: toolsFile,
-      RIZZSTRUCTIONS_STATE_DIR: join(root, "state"),
-      RIZZSTRUCTIONS_CONFIG_DIR: root,
-      // The test asks the tool, not a daemon: no service is started behind it.
-      RIZZSTRUCTIONS_SERVICE_AUTOSTART: "0",
-    },
+    env,
+    cardDigest: compiled.get("beacon/session-card")!.digest,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   }
 }
@@ -176,7 +196,23 @@ test("SRQ-RIZ-040: Claude Code gets the card of the published requests with the 
     const message = { hook_event_name: "UserPromptSubmit", session_id: "s3", prompt: "please land the fix" }
     const before = await hook(fixture, message, service.url)
     assert.doesNotMatch(before.stdout, /accountability-card/)
-    await publishContract(service, "s3")
+    await fetch(`${service.url}/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        program: "claude-code",
+        session: "s3",
+        contribute: {
+          owner: "beacon",
+          id: "session-card",
+          revision: 1,
+          contract: 1,
+          content: { ref: "beacon/session-card", digest: fixture.cardDigest },
+          facts: { summary: "the service of the machine" },
+          observedAt: new Date().toISOString(),
+        },
+      }),
+    })
     const { output } = await hook(fixture, message, service.url)
     const context = output?.hookSpecificOutput?.additionalContext ?? ""
     assert.match(context, /section rizzstructions\.instruction accountability-card/)

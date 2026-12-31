@@ -15,6 +15,7 @@ export async function streamServiceMoments(input: {
   readonly onMoment: (moment: ServiceMomentRecord, cursor: number) => void | Promise<void>
 }): Promise<number> {
   const query = `program=${encodeURIComponent(input.program)}&after=${encodeURIComponent(String(input.after))}&follow=true`
+  // connection: outside — the service of rizzstructions itself
   const response = await fetch(`${input.url}/moments?${query}`, {
     method: "GET",
     headers: { accept: "text/event-stream", ...input.headers },

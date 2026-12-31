@@ -15,6 +15,39 @@ export type InjectionForm = "full" | "brief" | "nudge" | "notice"
 /** Why a prompt spoke. */
 export type InjectionReason = "activation" | "trigger" | "compaction" | "withdrawal"
 
+/**
+ * Evidence quality for a step record's deliveries.
+ *
+ * - `"confirmed"`: finalized from a `POST /handoff` outcome at the last observable host boundary.
+ * - `"unconfirmed-legacy"`: recorded synchronously by a legacy caller that did not negotiate `commitMode: "handoff"`.
+ * - `"unknown"`: handoff-mode event finalized without confirmation (dropped client, shutdown, or superseded by next event); carries zero emitted deliveries.
+ * - `"selection-only"`: historical JSONL record predating the `evidence` field; establishes engine selection only, never confirmed hook emission.
+ */
+export type DeliveryEvidence = "confirmed" | "unconfirmed-legacy" | "unknown" | "selection-only"
+
+/** Evidence value persisted on newly written records (`"selection-only"` is derived on read for older files). */
+export type StoredDeliveryEvidence = Exclude<DeliveryEvidence, "selection-only">
+
+/** Compact accounting of what was selected versus actually emitted on a step (never holds raw prompt text). */
+export interface InjectionSelectionSummary {
+  /** Total UTF-8 bytes of candidate items newly selected on this step before budget packing. */
+  readonly selectedBytes: number
+  /** Total UTF-8 bytes of delivery sections actually confirmed emitted on this step. */
+  readonly emittedBytes: number
+  /** Exact UTF-8 byte length of the composed host message confirmed emitted on this step (including separators when present). */
+  readonly emittedMessageBytes?: number
+  /** Number of candidate items newly selected on this step. */
+  readonly selectedCount: number
+  /** Number of delivery sections actually emitted on this step. */
+  readonly emittedCount: number
+  /** Number of items deferred to the pending queue due to byte limits or unconfirmed/observe-only handoff. */
+  readonly deferredCount: number
+  /** Number of items refused (e.g. `too-long` or `text-refused`) on this step. */
+  readonly refusedCount: number
+  /** Number of items downgraded from full to brief on this step. */
+  readonly downgradedCount: number
+}
+
 /** Whether a prompt belongs to its scope or waits for its trigger. */
 export type InjectionWindowState = "scope" | "triggered"
 
@@ -79,6 +112,14 @@ export interface InjectionDelivery {
   readonly reason: InjectionReason
   /** The size of the text of the instruction, in tokens. */
   readonly tokens: number
+  /** Exact UTF-8 byte length of the emitted section text when recorded at handoff. */
+  readonly bytes?: number
+  /** Wall-clock ms when actual emission was confirmed at the host boundary (distinct from `record.at` on delayed handoffs). */
+  readonly emittedAt?: number
+  /** Last observable IDE host boundary reported by `ide-adapter` (for example `stdout-write` or `replaced`). */
+  readonly boundary?: string
+  /** True when the section was downgraded from `full` to `brief` due to message byte limits. */
+  readonly downgradedFromFull?: boolean
   /** The text of the instruction — left out when a view does not need it. */
   readonly text?: string
 }
@@ -112,6 +153,16 @@ export interface InjectionStepRecord {
   readonly step: number
   /** The moment that was evaluated. */
   readonly moment: string
+  /** Correlation id of the evaluated event when provided or generated in handoff mode. */
+  readonly eventId?: string
+  /** 0-based index of this moment inside a multi-moment request. */
+  readonly momentIndex?: number
+  /** Explicit delivery evidence quality; omitted on older historical records on disk (normalized to `"selection-only"` on read). */
+  readonly evidence?: DeliveryEvidence
+  /** Wall-clock ms when handoff confirmation finalized emission on this step. */
+  readonly emittedAt?: number
+  /** Selected-versus-emitted accounting for this step (carries no prompt text). */
+  readonly selection?: InjectionSelectionSummary
   /** The work of the step. */
   readonly work?: InjectionWork
   /** The scopes of the session. */
@@ -125,6 +176,17 @@ export interface InjectionStepRecord {
   /** The prompts that failed or were refused in the step, omitted when none failed. */
   readonly failures?: readonly InjectionFailure[]
 }
+
+/** Breakdown of step records in a session by delivery evidence quality. */
+export interface SessionEvidenceCounts {
+  readonly confirmed: number
+  readonly unconfirmedLegacy: number
+  readonly selectionOnly: number
+  readonly unknown: number
+}
+
+/** Aggregate evidence quality of a session across all its step records. */
+export type SessionEvidenceQuality = "confirmed" | "mixed" | "unconfirmed-legacy" | "selection-only" | "unknown"
 
 /** The summary of a session, live or historic. */
 export interface SessionSummary {
@@ -142,6 +204,12 @@ export interface SessionSummary {
   readonly totalDeliveries: number
   /** How many tokens the delivered instructions weigh. */
   readonly totalTokens: number
+  /** Total UTF-8 bytes of recorded deliveries when byte lengths or texts are present. */
+  readonly totalDeliveredBytes?: number
+  /** Aggregate evidence quality distinguishing confirmed deliveries from legacy selection-only records. */
+  readonly evidence?: SessionEvidenceQuality
+  /** Per-evidence record counts across the session. */
+  readonly evidenceCounts?: SessionEvidenceCounts
   /** The scopes of the session. */
   readonly scopes: InjectionScopes
   /** Whether the session is running in this service. */
@@ -168,4 +236,55 @@ export function historyFileName(program: string, session: string): string {
 /** The key a session is known under in the history. */
 export function historyKey(program: string, session: string): string {
   return `${program}/${session}`
+}
+
+/** Resolve the explicit delivery evidence quality of any history record (legacy records classify as `"selection-only"`). */
+export function recordEvidenceOf(record: Pick<InjectionStepRecord, "evidence">): DeliveryEvidence {
+  return record.evidence ?? "selection-only"
+}
+
+/** Summarize delivery evidence counts and overall session evidence quality across step records. */
+export function summarizeEvidence(
+  records: readonly Pick<InjectionStepRecord, "evidence">[],
+): { readonly evidence: SessionEvidenceQuality; readonly evidenceCounts: SessionEvidenceCounts } {
+  let confirmed = 0
+  let unconfirmedLegacy = 0
+  let selectionOnly = 0
+  let unknown = 0
+  for (const record of records) {
+    const kind = recordEvidenceOf(record)
+    if (kind === "confirmed") confirmed += 1
+    else if (kind === "unconfirmed-legacy") unconfirmedLegacy += 1
+    else if (kind === "unknown") unknown += 1
+    else selectionOnly += 1
+  }
+  const presentKinds = [
+    confirmed > 0 ? "confirmed" : undefined,
+    unconfirmedLegacy > 0 ? "unconfirmed-legacy" : undefined,
+    selectionOnly > 0 ? "selection-only" : undefined,
+    unknown > 0 ? "unknown" : undefined,
+  ].filter((entry): entry is DeliveryEvidence => entry !== undefined)
+  const evidence: SessionEvidenceQuality =
+    presentKinds.length === 0
+      ? "confirmed"
+      : presentKinds.length === 1
+        ? presentKinds[0]!
+        : "mixed"
+  return {
+    evidence,
+    evidenceCounts: { confirmed, unconfirmedLegacy, selectionOnly, unknown },
+  }
+}
+
+/** Canonical per-step identity used for idempotent deduplication across retries, replay, and archive rollover. */
+export function stepIdentityOf(
+  record: Pick<InjectionStepRecord, "program" | "session" | "seq" | "step" | "at" | "eventId" | "momentIndex" | "moment">,
+): string {
+  const base = historyKey(record.program, record.session)
+  if (record.eventId) {
+    const slot = record.momentIndex !== undefined ? String(record.momentIndex) : record.moment
+    return `${base}#ev:${record.eventId}:${slot}`
+  }
+  if (record.seq > 0) return `${base}#seq:${record.seq}:${record.at}:${record.moment}`
+  return `${base}#step:${record.step}:${record.at}:${record.moment}`
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import type { RuleSessionLedger } from "./ledger.js"
+import type { EmissionStatus, KnownForm, RuleSessionLedger } from "./ledger.js"
 import type { ConditionalInstruction } from "./types.js"
 
 /** The digest of a text: enough to see later whether the wording changed. */
@@ -20,15 +20,30 @@ export function isHeldByContext(led: RuleSessionLedger, fullText: string): boole
   return led.knownText === digestText(fullText)
 }
 
+/** Optional metadata recorded when marking a wording as held in context. */
+export interface HeldTextMetadata {
+  readonly form?: KnownForm
+  readonly emissionStatus?: EmissionStatus
+}
+
 /** Note that a prompt arrived in the context of a session. */
-export function noteHeldText(led: RuleSessionLedger, fullText: string): void {
-  led.knownText = digestText(fullText)
+export function noteHeldText(led: RuleSessionLedger, fullText: string, metadata?: HeldTextMetadata): void {
+  noteHeldDigest(led, digestText(fullText), metadata)
+}
+
+/** Note that a prompt whose full wording has `digest` arrived in the context of a session. */
+export function noteHeldDigest(led: RuleSessionLedger, digest: string, metadata?: HeldTextMetadata): void {
+  led.knownText = digest
   led.isLostByCompaction = false
+  if (metadata?.form !== undefined) led.knownForm = metadata.form
+  if (metadata?.emissionStatus !== undefined) led.emissionStatus = metadata.emissionStatus
 }
 
 /** A prompt that left the session is taken out of the context: when it is back, it is new to the session. */
 export function forgetWithdrawnText(led: RuleSessionLedger): void {
   led.knownText = undefined
+  led.knownForm = undefined
+  led.emissionStatus = undefined
   led.isLostByCompaction = false
 }
 
@@ -37,6 +52,8 @@ export function forgetHeldTexts(rules: ReadonlyMap<string, RuleSessionLedger>): 
   for (const led of rules.values()) {
     if (led.knownText === undefined) continue
     led.knownText = undefined
+    led.knownForm = undefined
+    led.emissionStatus = undefined
     led.isLostByCompaction = true
   }
 }

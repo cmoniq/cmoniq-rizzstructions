@@ -8,6 +8,7 @@ import {
   type InjectionForm,
   type InjectionReason,
   type InjectionScopes,
+  type InjectionSelectionSummary,
   type InjectionTransition,
   type InjectionTransitionReason,
 } from "./history-protocol.js"
@@ -34,13 +35,15 @@ export function activeIdsOf(engine: RizzstructionsEngine, key: string): Set<stri
   return ids
 }
 
-/** The prompts that are active in a session. */
-export function activePromptsOf(engine: RizzstructionsEngine, key: string): InjectionActivePrompt[] {
-  const snapshot = engine.exportSessions().find((entry) => entry.sessionID === key)
+/** Build active prompt records from a captured set of active rule ids. */
+export function activePromptsFromIds(
+  engine: RizzstructionsEngine,
+  activeIds: ReadonlySet<string>,
+): InjectionActivePrompt[] {
+  const rulesById = new Map(engine.listRules().map((entry) => [entry.id, entry]))
   const prompts: InjectionActivePrompt[] = []
-  for (const [id, ledger] of snapshot?.rules ?? []) {
-    if (!ledger.active) continue
-    const rule = engine.listRules().find((entry) => entry.id === id)
+  for (const id of activeIds) {
+    const rule = rulesById.get(id)
     prompts.push({
       id,
       ...(rule?.scope ? { scope: rule.scope } : {}),
@@ -49,6 +52,11 @@ export function activePromptsOf(engine: RizzstructionsEngine, key: string): Inje
     })
   }
   return prompts
+}
+
+/** The prompts that are active in a session. */
+export function activePromptsOf(engine: RizzstructionsEngine, key: string): InjectionActivePrompt[] {
+  return activePromptsFromIds(engine, activeIdsOf(engine, key))
 }
 
 /**
@@ -66,10 +74,11 @@ export function transitionsOf(
   moment: ServiceMoment,
   withdrawalReasons?: ReadonlyMap<string, string>,
 ): InjectionTransition[] {
+  const rulesById = new Map(engine.listRules().map((entry) => [entry.id, entry]))
   const transitions: InjectionTransition[] = []
   for (const id of after) {
     if (before.has(id)) continue
-    const rule = engine.listRules().find((entry) => entry.id === id)
+    const rule = rulesById.get(id)
     transitions.push({
       id,
       kind: "activated",
@@ -79,30 +88,66 @@ export function transitionsOf(
   }
   const left = moment === "session-deleted" ? before : [...before].filter((id) => !after.has(id))
   for (const id of left) {
-    const rule = engine.listRules().find((entry) => entry.id === id)
+    const rule = rulesById.get(id)
     const reason = deactivationReasonOf(moment, rule?.until, withdrawalReasons?.get(id))
     transitions.push({ id, kind: "deactivated", reason })
   }
   return transitions
 }
 
+/** Per-delivery handoff metadata attached when recording actual emitted deliveries. */
+export interface DeliveryRecordMeta {
+  readonly emittedAt?: number
+  readonly boundary?: string
+  readonly downgradedFromFull?: boolean
+}
+
 /** The instructions that were delivered, with the reason each of them spoke. */
 export function deliveriesOf(
   deliveries: readonly ServiceDelivery[],
   reasons: ReadonlyMap<string, string>,
+  metaByDelivery?: ReadonlyMap<ServiceDelivery, DeliveryRecordMeta>,
 ): InjectionDelivery[] {
   return deliveries.map((delivery) => {
     const form = formOf(delivery)
     const reason = form === "notice" ? "withdrawal" : reasonOf(reasons.get(delivery.id))
+    const meta = metaByDelivery?.get(delivery)
     return {
       id: delivery.id,
       ...(delivery.scope ? { scope: delivery.scope } : {}),
       form,
       reason,
       tokens: estimateTokens(delivery.text),
+      bytes: Buffer.byteLength(delivery.text, "utf8"),
+      ...(meta?.emittedAt !== undefined ? { emittedAt: meta.emittedAt } : {}),
+      ...(meta?.boundary ? { boundary: meta.boundary } : {}),
+      ...(meta?.downgradedFromFull === true ? { downgradedFromFull: true } : {}),
       text: delivery.text,
     }
   })
+}
+
+/** Build a compact selected-vs-emitted summary for one step from exact byte and disposition counts. */
+export function selectionSummaryOf(input: {
+  readonly selectedBytes: number
+  readonly selectedCount: number
+  readonly emittedDeliveries: readonly ServiceDelivery[]
+  readonly emittedMessageBytes?: number
+  readonly deferredCount: number
+  readonly refusedCount: number
+  readonly downgradedCount: number
+}): InjectionSelectionSummary {
+  const emittedBytes = input.emittedDeliveries.reduce((sum, delivery) => sum + Buffer.byteLength(delivery.text, "utf8"), 0)
+  return {
+    selectedBytes: input.selectedBytes,
+    emittedBytes,
+    ...(input.emittedMessageBytes !== undefined ? { emittedMessageBytes: input.emittedMessageBytes } : {}),
+    selectedCount: input.selectedCount,
+    emittedCount: input.emittedDeliveries.length,
+    deferredCount: input.deferredCount,
+    refusedCount: input.refusedCount,
+    downgradedCount: input.downgradedCount,
+  }
 }
 
 /** The scopes of a session: the project handbook, the usage manuals and the craft domains. */

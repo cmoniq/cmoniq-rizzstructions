@@ -2,7 +2,6 @@
 import { realpathSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { scoreDeterministicTargets } from "./classifier/identify.js"
 import {
   asksForUsage,
   commandWords,
@@ -17,6 +16,7 @@ import {
 import { LEVELS, VALUE_FLAGS } from "./cli-commands.js"
 import { HELP_TEXT, VERSION } from "./cli-help.js"
 import { runInstructionCommand } from "./cli-hook.js"
+import { runTraceCommand } from "./cli-trace.js"
 import { defaultConfigDir } from "./config-dir.js"
 import {
   finalizeRizzstructionsCliTelemetry,
@@ -24,28 +24,8 @@ import {
   runRizzstructionsTelemetryCommand,
 } from "./lifecycle/telemetry.js"
 import { CLI_FAILED, CLI_REFUSED } from "./logging/events.js"
-import { closeLogger } from "./logging/logger.js"
-import { printResult, reportRefusal, reportRunStart } from "./logging/output.js"
-import {
-  extractAllTargetSignals,
-  readTargetRegistry,
-  synthesizeTargetDescription,
-} from "./targets/registry.js"
-import { resolveScopes } from "./targets/scopes.js"
-import { governorWithTools, governedTools } from "./rizzplays/governed-prompts.js"
-import { serviceStateDir } from "./service/address.js"
-import { readHistoryTrace, type HistoryTraceEntry } from "./service/history-trace.js"
-
-/**
- * One entry of the trace, with the tool that governs the prompt when there is one.
- *
- * A prompt of a rizzplay belongs to the tool that governs it: the trace names the tool, so
- * that the user sees whose words he is reading.
- */
-type GovernedTraceEntry = HistoryTraceEntry & { readonly governedBy?: string }
-
-/** How many entries the trace shows when the run names no number. */
-const DEFAULT_TRACE_TAIL = 30
+import { exitAfterOutput, printResult, reportRefusal, reportRunStart } from "./logging/output.js"
+import { readTargetRegistry } from "./targets/registry.js"
 
 export async function runCli(argv: string[]): Promise<number> {
   if (argv[0] === "ide" && argv[1] !== "--help" && argv[1] !== "-h") {
@@ -255,45 +235,7 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0
   }
   if (cmd === "trace") {
-    const historyDir = readFlag(rest, "--history") ?? join(serviceStateDir(), "history")
-    const session = readFlag(rest, "--session")
-    const tailText = readFlag(rest, "--tail") ?? String(DEFAULT_TRACE_TAIL)
-    const tail = Number(tailText)
-    if (!Number.isInteger(tail) || tail < 1) {
-      reportRefusal(`REFUSED: --tail is "${tailText}", and it must be a whole number from 1. Run: rizzstructions trace --tail ${DEFAULT_TRACE_TAIL}`, CLI_REFUSED)
-      return 2
-    }
-    const entries = readHistoryTrace(historyDir, { session, tail })
-    // A prompt of a rizzplay belongs to the tool that governs it: the trace names the tool, so
-    // that the user sees whose words he is reading.
-    const tools = governedTools()
-    const governed: GovernedTraceEntry[] = (entries ?? []).map((entry) => {
-      const governedBy = governorWithTools(entry.ruleId, tools)
-      return governedBy ? { ...entry, governedBy } : entry
-    })
-    if (rest.includes("--json")) {
-      const { buildRizzstructionsDiagnosticUiLink } = await import("./ui/ui-link.js")
-      const uiLink = buildRizzstructionsDiagnosticUiLink(session, process.env)
-      printResult(JSON.stringify({ command: "trace", entries: governed, ...(uiLink ? { uiLink } : {}) }, null, 2))
-      return 0
-    }
-    if (!entries) {
-      printResult(`No history of a session found in ${historyDir}.`)
-      return 0
-    }
-    for (const e of governed) {
-      const extra = [
-        e.form ? `form=${e.form}` : "",
-        e.reason ? `reason=${e.reason}` : "",
-        e.governedBy ? `governedBy=${e.governedBy}` : "",
-      ]
-        .filter(Boolean)
-        .join(" ")
-      printResult(
-        `${new Date(e.at).toISOString()} [${e.action}] ${e.ruleId} on=${e.event} ses=${e.program}/${e.sessionID}${extra ? ` ${extra}` : ""}`,
-      )
-    }
-    return 0
+    return runTraceCommand(rest)
   }
 
   if (cmd === "adherence") {
@@ -378,14 +320,11 @@ if (isDirectEntrypoint()) {
       if (argv[0] !== "hook") {
         finalizeRizzstructionsCliTelemetry(argv, code)
       }
-      // The logger closes with the exit code of the run, so that the end line of the run
-      // carries it: a run that ends without an exit code says `exit_code=missing`.
-      closeLogger(code)
-      process.exit(code)
+      return code
     })
     .catch((err) => {
       reportRefusal(`ERROR: ${err instanceof Error ? err.message : String(err)}`, CLI_FAILED)
-      closeLogger(1)
-      process.exit(1)
+      return 1
     })
+    .then(exitAfterOutput)
 }

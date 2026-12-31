@@ -58,16 +58,28 @@ test("compileServiceRules omits request-contract rules unless rattorney is enabl
     const withRattorneyFile = join(dir, "with-rattorney.json")
     writeFileSync(
       withRattorneyFile,
-      JSON.stringify({ version: 1, tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } } }),
+      JSON.stringify({
+        version: 1,
+        tools: {
+          rattorney: { package: "@cmoniq/cmoniq-rattorney" },
+          reqcoon: { package: "@cmoniq/cmoniq-reqcoon" },
+        },
+      }),
     )
     const withRattorney = await compileServiceRules(undefined, dir, [], {
       CMONIQ_TOOLS_FILE: withRattorneyFile,
       RIZZSTRUCTIONS_CONFIG_DIR: join(dir, "playbook"),
     })
-    assert.equal(withRattorney.byOwner.has("request-contract"), true)
-    const ids = (withRattorney.byOwner.get("request-contract") ?? []).map((rule) => rule.id)
-    assert.ok(ids.includes("accountability-card"))
-    assert.ok(!ids.includes("offline-mode"), "the offline mode needs the offline cache of rattorney")
+    assert.equal(
+      withRattorney.byOwner.has("request-contract"),
+      false,
+      "all request-contract and requirement-identification rules now live in owner contributions, not built-ins",
+    )
+    assert.equal(
+      withRattorney.byOwner.has("chain-propagation"),
+      false,
+      "chain-propagation now lives in reqcoon contributions, not built-ins",
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

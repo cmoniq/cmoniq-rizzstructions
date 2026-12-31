@@ -28,8 +28,14 @@ export interface InstructionRendered {
   readonly forms: PromptForms
   readonly detail?: string
   readonly summary?: string
+  /** Optional dynamic source path (e.g. the active scope's `SKILL.md`) for oversized brief links. */
+  readonly source?: string
   /** When true, the rendered delivery is a compact repeat nudge and omits section wrapper framing. */
   readonly compact?: boolean
+  /** Immutable JSON-serializable delivery effect captured at render time, committed only on confirmed emission. */
+  readonly deliveryEffect?: Readonly<Record<string, unknown>>
+  /** Deferred local commit hook invoked strictly on confirmed delivery commit (never on rollback). */
+  readonly onCommitted?: () => void
 }
 
 /** The context of one moment of a session. */
@@ -113,9 +119,13 @@ export interface DeliveredInstruction {
   readonly summary: string
   /** The brief form, for a text that no message can hold. */
   readonly brief?: string
+  /** Optional dynamic source path of the full text (overrides static `instruction.source` when set). */
+  readonly source?: string
   readonly detail?: string
   /** When true, the rendered delivery is a compact repeat nudge and omits section wrapper framing. */
   readonly compact?: boolean
+  /** Immutable JSON-serializable delivery effect captured at render time, committed only on confirmed emission. */
+  readonly deliveryEffect?: Readonly<Record<string, unknown>>
   readonly at: number
 }
 
@@ -129,6 +139,20 @@ export interface TraceEntry {
   readonly action: "fired" | "withdrawn" | "skipped" | "error"
   readonly reason?: string
   readonly detail?: string
+}
+
+/** The evaluation-local outcome of one engine event: deliveries, traces, and state snapshot. */
+export interface EvaluationOutcome {
+  /** Prompts delivered during this evaluation. */
+  readonly deliveries: readonly DeliveredInstruction[]
+  /** Every trace entry emitted by this evaluation alone (independent of the bounded ring). */
+  readonly traces: readonly TraceEntry[]
+  /** Session step counter immediately after this evaluation. */
+  readonly step: number
+  /** Active rule ids immediately before this evaluation. */
+  readonly beforeActiveIds: ReadonlySet<string>
+  /** Active rule ids immediately after this evaluation. */
+  readonly afterActiveIds: ReadonlySet<string>
 }
 
 /**

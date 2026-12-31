@@ -66,6 +66,7 @@ export function proxyToService(
     const headers: Record<string, string> = { accept: request.headers.accept ?? "application/json" }
     const lastEventId = request.headers["last-event-id"]
     if (lastEventId) headers["last-event-id"] = String(lastEventId)
+    // connection: outside — the service of rizzstructions itself
     const upstream = httpRequest(
       {
         host: target.hostname,

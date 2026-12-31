@@ -53,24 +53,23 @@ test("a session goes on with everything that the service noted about it", () =>
   inFolder((folder) => {
     const seenChains = ["chain:surfaced-links", ["src/invoice.ts"]] as const
     const before = new RizzstructionsEngine()
-    before.importSessions([{ sessionID: KEY, createdAt: 1, turn: 2, toolCalls: 3, steps: 5, state: [], notes: [seenChains], rules: [] }])
+    before.importSessions([
+      { sessionID: KEY, createdAt: 1, turn: 2, toolCalls: 3, steps: 5, pendingCompaction: true, state: [], notes: [seenChains], rules: [] },
+    ])
     const kept = new SessionMemory(folder)
     kept.recentPaths.set(KEY, ["src/invoice.ts"])
     kept.reported.set(KEY, new Set(["model-unavailable"]))
-    kept.joinedSkills.set(KEY, new Set(["plan-work"]))
     kept.advisedTargets.set(KEY, "claude/general")
-    kept.pendingCompaction.add(KEY)
     kept.keep(before, KEY)
 
     const after = new RizzstructionsEngine()
     const recalled = new SessionMemory(folder)
     recalled.recall(after, KEY)
     assert.deepEqual(after.exportSessions(), before.exportSessions())
+    assert.equal(after.hasPendingCompaction(KEY), true)
     assert.deepEqual(recalled.recentPaths, kept.recentPaths)
     assert.deepEqual(recalled.reported, kept.reported)
-    assert.deepEqual(recalled.joinedSkills, kept.joinedSkills)
     assert.deepEqual(recalled.advisedTargets, kept.advisedTargets)
-    assert.deepEqual(recalled.pendingCompaction, kept.pendingCompaction)
   }))
 
 test("a session is remembered for two days after its last event", () =>

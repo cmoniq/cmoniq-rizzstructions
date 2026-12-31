@@ -11,7 +11,7 @@ import {
   type PromptFacts,
   type TargetRegistry,
 } from "../src/index.js"
-import { factsOf } from "../src/core/activation.js"
+import { extractStepFacts as factsOf } from "../src/core/lifecycle-policy.js"
 import { MAX_MATCHED_OUTPUT_CHARS, outputForMatching } from "../src/core/matched-output.js"
 import type { InstructionContext } from "../src/core/types.js"
 import { instructionPayload } from "../src/service/delivery.js"

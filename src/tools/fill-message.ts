@@ -1,42 +1,47 @@
-import { stripContextMarks } from "../core/context-marks.js"
-import { contextSectionText } from "../core/context-sections.js"
-import { sortDeliveries } from "../service/delivery.js"
-import { renderMissingReports } from "../service/missing.js"
+import {
+  byteLimitForEvent,
+  candidateFromDelivery,
+  candidateFromMissing,
+  composeMessage,
+  DEFAULT_MESSAGE_SEPARATOR,
+  deliveryOriginOf,
+  ROOM_AT_PROMPT,
+  ROOM_AT_TOOL_CALL,
+  type CompositionCandidate,
+  type CompositionResult,
+  type PlacedPrompt,
+} from "../core/compose-message.js"
+import { digestText } from "../core/known-text.js"
 import type { ServiceDelivery, ServiceMissing } from "../service/protocol.js"
 
 /**
  * The message of an event: the prompts it brings, and the ones that wait for the next event.
  *
- * A prompt always comes as a whole. When the message has no room for every due one, the stronger
- * priority goes first and the others wait.
+ * Delegates all packing, form selection, deferral, refusal, and byte accounting to the pure
+ * `composeMessage` function in `core/compose-message.ts` without mutating any caller queues.
  */
 
-/**
- * The bytes that rizzstructions may take in one message.
- *
- * Claude Code shows a message of a hook up to 10,000 characters and replaces a longer one by a
- * preview. The other tools share the message: at a tool call they take up to 344 characters, at a
- * prompt up to 2,234 (99 % and 95 % of the messages of 20 to 25 December 2026).
- */
-export const ROOM_AT_TOOL_CALL = 9_500
-export const ROOM_AT_PROMPT = 7_500
-
-/** What is said when the list of the missing instructions is longer than a message. */
-const LONG_REPORT = "Too many instructions are missing to name them in a message. Run `rizzstructions doctor`."
-
-const SEPARATOR = "\n\n"
-const sizeOf = (text: string) => Buffer.byteLength(text, "utf8") + SEPARATOR.length
-
-/** The room of the message of an event. */
-function roomOf(event: string): number {
-  // What is said before a compaction goes into the summary, not to the agent.
-  if (event === "compaction.before") return 0
-  return event.startsWith("tool.") ? ROOM_AT_TOOL_CALL : ROOM_AT_PROMPT
-}
+export { ROOM_AT_PROMPT, ROOM_AT_TOOL_CALL }
 
 /** The rizz a delivery speaks of, whatever the form it speaks in. */
 export function deliveryKey(id: string): string {
-  return id.startsWith("skill:") ? id.replace(/:(full|brief|nudge|terraform)$/, "") : id
+  return deliveryOriginOf(id)
+}
+
+/** Convert a placed prompt from `CompositionResult` back into a `ServiceDelivery`. */
+function placedPromptToDelivery(placed: PlacedPrompt): ServiceDelivery {
+  return {
+    id: placed.id,
+    owner: placed.owner,
+    label: placed.label,
+    form: placed.form,
+    text: placed.text,
+    ...(placed.brief !== undefined ? { brief: placed.brief } : {}),
+    ...(placed.source !== undefined ? { source: placed.source } : {}),
+    ...(placed.scope !== undefined ? { scope: placed.scope } : {}),
+    ...(placed.priority !== undefined ? { priority: placed.priority } : {}),
+    ...(placed.metadata !== undefined ? { metadata: placed.metadata } : {}),
+  }
 }
 
 /**
@@ -50,40 +55,36 @@ export function collectDue(
   spoken: readonly ServiceDelivery[],
   left: ReadonlySet<string>,
 ): ServiceDelivery[] {
-  const due = new Map<string, ServiceDelivery>()
-  for (const item of waited) if (!left.has(deliveryKey(item.id))) due.set(deliveryKey(item.id), item)
+  const originals: ServiceDelivery[] = []
+  const items: CompositionCandidate[] = []
+  for (const item of waited) {
+    originals.push(item)
+    items.push(candidateFromDelivery(item, { queued: true }))
+  }
   for (const item of spoken) {
-    const key = deliveryKey(item.id)
-    if (item.form === "nudge" && due.has(key)) continue
-    due.set(key, item)
+    originals.push(item)
+    items.push(candidateFromDelivery(item))
   }
-  return [...due.values()]
-}
 
-/** The brief form of a prompt that no message can hold, with the file that holds the full one. */
-function briefWithFile(item: ServiceDelivery): ServiceDelivery {
-  const origin = deliveryKey(item.id)
-  const isSkill = origin !== item.id
-  const file = item.source ? `The full text is too long for a message. Read it before you go on: ${item.source}` : ""
-  const title = isSkill ? `SKILL: ${origin.slice("skill:".length)} (brief)` : item.label.toUpperCase()
-  return {
-    ...item,
-    id: isSkill ? `${origin}:brief` : item.id,
-    form: "brief",
-    text: contextSectionText(origin, title, [item.brief, file].filter(Boolean).join("\n")),
+  const composed = composeMessage({
+    items,
+    byteLimit: Number.MAX_SAFE_INTEGER,
+    includeContextMarks: true,
+    isToolEvent: true,
+    cancelledOrigins: left,
+  })
+
+  // Return the surviving input deliveries in deterministic deduplication order without mutating inputs.
+  const survivingIndices = new Set<number>()
+  for (const disp of composed.dispositions) {
+    if (disp.disposition === "placed" || disp.disposition === "deferred" || disp.disposition === "refused") {
+      survivingIndices.add(disp.inputIndex)
+    }
   }
+  return originals.filter((_, index) => survivingIndices.has(index))
 }
 
-/** The report of a prompt that no message can hold, not even in its brief form. */
-function tooLongReport({ id, owner, source }: ServiceDelivery, bytes: number): ServiceMissing {
-  const detail =
-    `REFUSED: the instruction "${id}" is left out of this session; every other instruction arrives.\n` +
-    `  The cause was: its brief form takes ${bytes} bytes, and a message has room for ${ROOM_AT_PROMPT}.\n` +
-    `  The way out: ${source ? `read ${source}, and shorten the brief form there` : "shorten the brief form"}`
-  return { id, owner, reason: "too-long", detail }
-}
-
-/** What a message brings, and what waits for the next one. */
+/** What a message brings, what waits for the next one, and the exact composition result. */
 export interface FilledMessage<W> {
   readonly prompts: readonly ServiceDelivery[]
   readonly withdrawals: readonly W[]
@@ -93,9 +94,15 @@ export interface FilledMessage<W> {
   readonly waitingWithdrawals: readonly W[]
   /** The prompts and the reports as one text. */
   readonly text: string
+  /** Exact UTF-8 byte length of `text`. */
+  readonly textBytes: number
+  /** Exact UTF-8 byte length of `text` together with placed withdrawals. */
+  readonly totalBytes: number
+  /** Full per-input deterministic composition result (dispositions, actual forms, bytes, reasons). */
+  readonly composition: CompositionResult
 }
 
-/** Fill the message of an event with what is due. */
+/** Fill the message of an event with what is due, purely via `composeMessage`. */
 export function fillMessage<W extends { readonly text: string }>(
   event: string,
   due: {
@@ -107,55 +114,98 @@ export function fillMessage<W extends { readonly text: string }>(
     /** The prompts that an earlier message had no room for. */
     readonly waited: readonly ServiceDelivery[]
     readonly includeContextMarks: boolean
+    readonly promptOnlyHost?: boolean
+    readonly availableSource?: string
+    readonly separator?: string
+    readonly cancelledOrigins?: ReadonlySet<string>
   },
 ): FilledMessage<W> {
-  let room = roomOf(event)
-  const take = (text: string): boolean => {
-    if (sizeOf(text) > room) return false
-    room -= sizeOf(text)
-    return true
+  const waitedSet = new Set(options.waited)
+  const items: CompositionCandidate[] = []
+  const promptByIndex = new Map<number, ServiceDelivery>()
+  const withdrawalByIndex = new Map<number, W>()
+
+  for (const prompt of due.prompts) {
+    const index = items.length
+    promptByIndex.set(index, prompt)
+    items.push(candidateFromDelivery(prompt, { queued: waitedSet.has(prompt) }))
   }
 
-  const chosen = sortDeliveries(due.prompts).map((item) => {
-    // A host that says nothing at a tool call has the room of a prompt only: there, a prompt that
-    // needs more would wait in vain.
-    const waitsInVain = !event.startsWith("tool.") && options.waited.includes(item)
-    const limit = waitsInVain ? ROOM_AT_PROMPT : ROOM_AT_TOOL_CALL
-    const readable = (version: ServiceDelivery) =>
-      options.includeContextMarks ? version : { ...version, text: stripContextMarks(version.text) }
-    const full = readable(item)
-    const prompt = sizeOf(full.text) > limit ? readable(briefWithFile(item)) : full
-    return { item, prompt, isTooLong: sizeOf(prompt.text) > limit }
+  for (let i = 0; i < due.withdrawals.length; i += 1) {
+    const withdrawal = due.withdrawals[i]!
+    const index = items.length
+    withdrawalByIndex.set(index, withdrawal)
+    const rawId =
+      "id" in withdrawal && typeof (withdrawal as { id?: unknown }).id === "string"
+        ? (withdrawal as { id: string }).id
+        : `withdrawal:${i}`
+    const owner =
+      "owner" in withdrawal && typeof (withdrawal as { owner?: unknown }).owner === "string"
+        ? (withdrawal as { owner: string }).owner
+        : "rizzstructions"
+    const label =
+      "label" in withdrawal && typeof (withdrawal as { label?: unknown }).label === "string"
+        ? (withdrawal as { label: string }).label
+        : rawId
+    // Preserve distinct withdrawal entries when callers pass distinct objects without explicit ids.
+    const origin =
+      "id" in withdrawal && typeof (withdrawal as { id?: unknown }).id === "string"
+        ? deliveryOriginOf(rawId)
+        : `withdrawal:${i}`
+    items.push({
+      id: rawId,
+      origin,
+      version: digestText(withdrawal.text),
+      kind: "withdrawal",
+      owner,
+      label,
+      text: withdrawal.text,
+    })
+  }
+
+  for (const report of due.reports) {
+    items.push(candidateFromMissing(report))
+  }
+
+  const composition = composeMessage({
+    items,
+    byteLimit: byteLimitForEvent(event),
+    separator: options.separator ?? DEFAULT_MESSAGE_SEPARATOR,
+    includeContextMarks: options.includeContextMarks,
+    isToolEvent: event.startsWith("tool."),
+    ...(options.promptOnlyHost !== undefined ? { promptOnlyHost: options.promptOnlyHost } : {}),
+    ...(options.availableSource !== undefined ? { availableSource: options.availableSource } : {}),
+    ...(options.cancelledOrigins !== undefined ? { cancelledOrigins: options.cancelledOrigins } : {}),
   })
 
-  const tooLong = chosen.filter(({ isTooLong }) => isTooLong)
-  const reports = [...due.reports, ...tooLong.map(({ item, prompt }) => tooLongReport(item, sizeOf(prompt.text)))]
-  const named = renderMissingReports(reports)
-  const reportText = sizeOf(named) > ROOM_AT_PROMPT ? LONG_REPORT : named
-  const hasReports = reportText !== "" && take(reportText)
+  const prompts = composition.placedPrompts.map(placedPromptToDelivery)
+  const withdrawals: W[] = composition.placedWithdrawals.map((placed) => {
+    const original = withdrawalByIndex.get(placed.inputIndex)!
+    return placed.text === original.text ? original : { ...original, text: placed.text }
+  })
 
-  // One withdrawal has its room before the prompts: a session whose messages are full takes every
-  // rizz out in the end.
-  const [firstWithdrawal, ...otherWithdrawals] = due.withdrawals
-  const withdrawals: W[] = firstWithdrawal && take(firstWithdrawal.text) ? [firstWithdrawal] : []
-
-  const prompts: ServiceDelivery[] = []
   const waitingPrompts: ServiceDelivery[] = []
-  for (const { item, prompt, isTooLong } of chosen) {
-    if (isTooLong && hasReports) continue
-    if (!isTooLong && take(prompt.text)) prompts.push(prompt)
-    else waitingPrompts.push(item)
+  const waitingWithdrawals: W[] = []
+  for (const disp of composition.dispositions) {
+    if (disp.disposition !== "deferred") continue
+    const prompt = promptByIndex.get(disp.inputIndex)
+    if (prompt) {
+      waitingPrompts.push(prompt)
+      continue
+    }
+    const withdrawal = withdrawalByIndex.get(disp.inputIndex)
+    if (withdrawal) waitingWithdrawals.push(withdrawal)
   }
-  for (const item of otherWithdrawals) {
-    if (withdrawals.length === 0 || !take(item.text)) break
-    withdrawals.push(item)
-  }
+
   return {
     prompts,
     withdrawals,
-    reports: hasReports ? reports : [],
+    reports: composition.placedReports,
     waitingPrompts,
-    waitingWithdrawals: due.withdrawals.slice(withdrawals.length),
-    text: [...prompts.map(({ text }) => text), ...(hasReports ? [reportText] : [])].join(SEPARATOR),
+    waitingWithdrawals,
+    text: composition.text,
+    textBytes: composition.textBytes,
+    totalBytes: composition.totalBytes,
+    composition,
   }
 }

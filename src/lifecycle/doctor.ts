@@ -10,7 +10,8 @@ import { dirname, join, resolve } from "node:path"
 import type { ToolUiLink } from "@cmoniq/cmoniq-config"
 import { AGENTIC_IDES, detectInstalledIdes, inspectIdePlugins, isIdeEnabledInRegistry, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigDir } from "../config-dir.js"
-import { readServiceAddress } from "../service/address.js"
+import { readServiceAddress, serviceStateDir } from "../service/address.js"
+import { summarizeOpeningFootprint, type OpeningFootprintSummary } from "../service/opening-footprint.js"
 import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolsRegistry, readSupervisorCommand } from "../service/cmoniq-tools.js"
 import { readTargetRegistry } from "../targets/registry.js"
 import { validateRegistryForSave } from "../targets/registry-validation.js"
@@ -42,6 +43,8 @@ export interface DoctorResult {
   readonly telemetry: { readonly dailyPulse: boolean; readonly checkIns: boolean }
   /** The checks, in the order they ran. */
   readonly checks: readonly DoctorCheck[]
+  /** Reproducible opening-footprint summary read from local session histories (read-only). */
+  readonly openingFootprint: OpeningFootprintSummary
   /** Direct loopback Studio UI link when `rizzstructions` is registered in `cmoniq-tools.json`. */
   readonly uiLink?: ToolUiLink
 }
@@ -71,6 +74,7 @@ async function serviceReachable(url: string, timeoutMs: number): Promise<boolean
     return false
   }
   return new Promise<boolean>((resolveReach) => {
+    // connection: outside — the service of rizzstructions itself
     const socket = connect({ host, port })
     const finish = (reachable: boolean) => {
       socket.destroy()
@@ -303,10 +307,12 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorResu
     await checkService(env),
   ]
   const uiLink = buildRizzstructionsDiagnosticUiLink(undefined, env)
+  const openingFootprint = summarizeOpeningFootprint(join(serviceStateDir(env), "history"))
   return {
     ok: checks.every((check) => check.ok),
     telemetry: readRizzstructionsTelemetryStatus(env),
     checks,
+    openingFootprint,
     ...(uiLink ? { uiLink } : {}),
   }
 }

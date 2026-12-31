@@ -54,7 +54,7 @@ Usage:
   rizzstructions mcp [--config <dir>]
   rizzstructions ide <mcp|tools|settings> <command> [options]
   rizzstructions focus --session <id> --abilities <name> [--abilities <name>...] [--requests <id>]
-  rizzstructions trace [--session <id>] [--tail <n>] [--history <dir>] [--json]
+  rizzstructions trace [--session <id>] [--tail <n>] [--history <dir>] [--opening] [--json]
   rizzstructions adherence [--rizz <id>] [--since <YYYY-MM-DD>] [--history <dir>] [--config <dir>] [--json]
   rizzstructions init [--dir <path>] [--packs <id1,id2>] [--ide auto|${AGENTIC_IDES.join("|")}|none]
                     [--yes] [--force] [--json]

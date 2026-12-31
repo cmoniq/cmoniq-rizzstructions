@@ -11,7 +11,7 @@ ai_reason: "Wording approved by Simon on 2026-12-26."
 >
 > **Required by:** [PRQ-RIZ-001](../intent/PRQ-RIZ-001-instructions-and-abilities-fit-the-context.md)
 >
-> **Realised by:** `src/service/sessions.ts`, `src/conditional-instructions/accountability.ts`, `src/conditional-instructions/offline-mode.ts`, `src/conditional-instructions/chain-propagation.ts`, `src/service/chain-report.ts`
+> **Realised by:** `src/service/sessions.ts`, `src/contributions/contribution-catalogue.ts`, `src/contributions/contribution-store.ts`, `src/conditional-instructions/chain-propagation.ts`, `src/service/chain-report.ts`
 >
 > **Needs before it can be realised:** nothing
 

@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
-import { FILES_BEFORE_RESTART_NAMESPACE } from "../conditional-instructions/accountability.js"
 import { CONTRACT_STATE_NAMESPACE } from "../conditional-instructions/contract-snapshot.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
 import { ARCHIVE_AFTER_DAYS, MS_PER_DAY } from "./history-archive.js"
@@ -92,5 +91,4 @@ function readContracts(file: string): Map<string, KeptContract> {
 export function restoreContract(engine: RizzstructionsEngine, key: string, contract: unknown): void {
   if (contract === undefined) return
   engine.setState(key, CONTRACT_STATE_NAMESPACE, contract)
-  engine.setState(key, FILES_BEFORE_RESTART_NAMESPACE, (contract as { paths?: unknown } | null)?.paths)
 }

@@ -264,12 +264,12 @@ test("an overlay that leaves takes its skill with it", async () => {
   } finally { await cleanup(h) }
 })
 
-test("a session that is deleted gives its skills back", async () => {
+test("a session that is deleted drops its state silently without partial skill-only terraforms", async () => {
   const h = await startHarness()
   try {
     await say(h, "s1", "fix the web design and css layout")
     const actions = await h.tool.handle({ kind: "session.end", ide: "opencode", sessionId: "s1", reason: "deleted" })
-    assert.match(actions.map((action) => ("text" in action ? action.text : "")).join("\n"), /\[terraform\] "skill:web-craft"/)
+    assert.deepEqual(actions, [])
   } finally { await cleanup(h) }
 })
 

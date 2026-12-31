@@ -12,15 +12,68 @@
 export const SWIMLANE_MODEL = `
 const SWIMLANE = {
   records: [],
+  seenKeys: new Set(),
   lanes: [],
   groups: [],
   contentHeight: 0,
   markers: [],
   compactions: [],
+  evidence: { kind: "confirmed", confirmed: 0, unconfirmedLegacy: 0, selectionOnly: 0, unknown: 0 },
   axis: "time",
   window: null,
   playhead: null,
 };
+
+function swimlaneEvidenceOf(record) {
+  return (record && record.evidence) || "selection-only";
+}
+
+function swimlaneEvidenceLabel(evidence) {
+  if (evidence === "selection-only") return "selection only (legacy)";
+  if (evidence === "unconfirmed-legacy") return "unconfirmed legacy";
+  if (evidence === "unknown") return "unknown handoff";
+  return "confirmed delivery";
+}
+
+function swimlaneStepKey(record) {
+  if (!record) return "";
+  const base = String(record.program || "") + "/" + String(record.session || "");
+  if (record.eventId) {
+    const slot = record.momentIndex !== undefined && record.momentIndex !== null ? String(record.momentIndex) : String(record.moment || "");
+    return base + "#ev:" + String(record.eventId) + ":" + slot;
+  }
+  if (typeof record.seq === "number" && record.seq > 0) return base + "#seq:" + String(record.seq) + ":" + String(record.at || 0) + ":" + String(record.moment || "");
+  return base + "#step:" + String(record.step || 0) + ":" + String(record.at || 0) + ":" + String(record.moment || "");
+}
+
+function swimlaneSummarizeEvidence(records) {
+  let confirmed = 0, unconfirmedLegacy = 0, selectionOnly = 0, unknown = 0;
+  for (const record of records || []) {
+    const ev = swimlaneEvidenceOf(record);
+    if (ev === "confirmed") confirmed += 1;
+    else if (ev === "unconfirmed-legacy") unconfirmedLegacy += 1;
+    else if (ev === "unknown") unknown += 1;
+    else selectionOnly += 1;
+  }
+  const kinds = [];
+  if (confirmed > 0) kinds.push("confirmed");
+  if (unconfirmedLegacy > 0) kinds.push("unconfirmed-legacy");
+  if (selectionOnly > 0) kinds.push("selection-only");
+  if (unknown > 0) kinds.push("unknown");
+  const kind = kinds.length === 0 ? "confirmed" : kinds.length === 1 ? kinds[0] : "mixed";
+  return { kind, confirmed, unconfirmedLegacy, selectionOnly, unknown };
+}
+
+function swimlaneDeduplicate(records, seen) {
+  const unique = [];
+  for (const record of records || []) {
+    const key = swimlaneStepKey(record);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    unique.push(record);
+  }
+  return unique;
+}
 
 /**
  * The lanes that are built so far.
@@ -185,26 +238,33 @@ function swimlaneBuild(from) {
       const lane = swimlaneLane(lanes, swimlanePromptId(prompt.id), prompt.scope || "", scopes, index);
       swimlaneHold(lane, index);
     }
-    for (const delivery of record.deliveries || []) {
-      const lane = swimlaneLane(lanes, swimlanePromptId(delivery.id), delivery.scope || "", scopes, index);
-      swimlaneHold(lane, index);
-      const marker = {
-        id: delivery.id,
-        promptId: lane.id,
-        form: delivery.form || "full",
-        reason: delivery.reason || "activation",
-        tokens: delivery.tokens || 0,
-        index,
-        seq: record.seq,
-        at: record.at,
-        lane,
-        x: 0,
-        y: 0,
-        w: 0,
-        h: 0,
-      };
-      lane.markers.push(marker);
-      markers.push(marker);
+    const evidence = swimlaneEvidenceOf(record);
+    if (evidence !== "unknown") {
+      for (const delivery of record.deliveries || []) {
+        const lane = swimlaneLane(lanes, swimlanePromptId(delivery.id), delivery.scope || "", scopes, index);
+        swimlaneHold(lane, index);
+        const marker = {
+          id: delivery.id,
+          promptId: lane.id,
+          form: delivery.form || "full",
+          reason: delivery.reason || "activation",
+          tokens: delivery.tokens || 0,
+          bytes: delivery.bytes || 0,
+          evidence,
+          downgradedFromFull: Boolean(delivery.downgradedFromFull),
+          boundary: delivery.boundary || "",
+          index,
+          seq: record.seq,
+          at: delivery.emittedAt || record.emittedAt || record.at,
+          lane,
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+        };
+        lane.markers.push(marker);
+        markers.push(marker);
+      }
     }
   }
   SWIMLANE_BUILD.count = records.length;
@@ -265,7 +325,9 @@ function swimlaneBuild(from) {
 
 /** Take the records of a session and build its lanes. */
 function swimlaneSetRecords(records) {
-  SWIMLANE.records = Array.isArray(records) ? records : [];
+  SWIMLANE.seenKeys = new Set();
+  SWIMLANE.records = swimlaneDeduplicate(Array.isArray(records) ? records : [], SWIMLANE.seenKeys);
+  SWIMLANE.evidence = swimlaneSummarizeEvidence(SWIMLANE.records);
   SWIMLANE_BUILD.lanes = new Map();
   SWIMLANE_BUILD.markers = [];
   SWIMLANE_BUILD.compactions = [];
@@ -282,11 +344,12 @@ function swimlaneSetRecords(records) {
  * session again.
  */
 function swimlaneAppendRecords(added) {
-  const list = Array.isArray(added) ? added : [];
+  const list = swimlaneDeduplicate(Array.isArray(added) ? added : [], SWIMLANE.seenKeys);
   if (!list.length) return;
   const full = swimlaneFullRange();
   const wasFull = SWIMLANE.window && SWIMLANE.window.from === full.from && SWIMLANE.window.to === full.to;
   SWIMLANE.records = SWIMLANE.records.concat(list);
+  SWIMLANE.evidence = swimlaneSummarizeEvidence(SWIMLANE.records);
   swimlaneBuild(SWIMLANE_BUILD.count);
   if (wasFull) SWIMLANE.window = swimlaneFullRange();
 }
@@ -318,11 +381,13 @@ function swimlaneSetPlayhead(index) {
 /** The text the tooltip of a marker shows. */
 function swimlaneDescribe(marker) {
   const colour = scopeColourOf(marker.lane.kind);
-  return [
+  const lines = [
     marker.id,
     colour.label + (marker.lane.scopeId ? " · " + marker.lane.scopeId : ""),
     marker.form + " · " + marker.reason,
-    marker.tokens + " tokens",
-  ].join("\\n");
+    marker.tokens + " tokens" + (marker.bytes > 0 ? " · " + marker.bytes + " B" : ""),
+    swimlaneEvidenceLabel(marker.evidence || "selection-only"),
+  ];
+  return lines.join("\\n");
 }
 `

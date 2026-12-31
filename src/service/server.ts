@@ -2,18 +2,24 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { currentContext, withContext, withRequestContext } from "@cmoniq/cmoniq-logging"
+import { isPlainObject } from "@cmoniq/cmoniq-config"
+import { CONTRIBUTION_CONTRACT_VERSION } from "../contributions/contribution-types.js"
+import {
+  handleContributionGetRequest,
+  handleContributionPostRequest,
+} from "../contributions/handle-contribution-http.js"
 import { SERVICE_STARTED, SERVICE_STOPPED } from "../logging/events.js"
 import { reportNote } from "../logging/output.js"
 import { clearServiceAddress, serviceStateDir, writeServiceAddress } from "./address.js"
-import { warmChainReport } from "./chain-report.js"
 import { claimedTaskFromContractState, corsHeaders, handleHistoryRoute } from "./history-routes.js"
 import { openHistory } from "./open-history.js"
 import { modelAccessOf } from "./model-access.js"
 import { readBody } from "./read-body.js"
 import type { ServiceAnswer } from "./protocol.js"
-import { isEventRequest, isIdentificationRequest, isMachinePublication, isPublication } from "./request-guards.js"
+import { isEventRequest, isHandoffReport, isIdentificationRequest, isMachinePublication, isPublication } from "./request-guards.js"
 import { openRequestOutcome, type RequestOutcome } from "./request-outcome.js"
 import { handleEventPostRequest } from "./handle-event-post.js"
+import { handleHandoffPostRequest } from "./handle-handoff-post.js"
 import { openMomentStream } from "./stream-moments.js"
 import { ServiceSessions } from "./sessions.js"
 
@@ -173,6 +179,17 @@ export async function startRizzstructionsService(
       })
       return
     }
+    if (method === "POST" && route === "/handoff") {
+      await handleHandoffPostRequest(request, response, {
+        sessions,
+        isHandoffReport,
+        withSessionContext,
+        send,
+        answer,
+        refuse,
+      })
+      return
+    }
     // One outcome line per request: the line is written when the request ends, with the
     // status of the answer — a request that was refused is that line.
     using outcome = openRequestOutcome(method, route)
@@ -186,11 +203,21 @@ export async function startRizzstructionsService(
         return
       }
       if (request.method === "GET" && url === "/healthz") {
-        answer(outcome, response, 200, { ok: true, pid: process.pid, startedAt, sessions: sessions.sessionCount() })
+        answer(outcome, response, 200, {
+          ok: true,
+          pid: process.pid,
+          startedAt,
+          sessions: sessions.sessionCount(),
+          contributionContract: CONTRIBUTION_CONTRACT_VERSION,
+        })
         return
       }
       if (request.method === "GET" && url.startsWith("/state")) {
         const query = new URL(url, "http://localhost").searchParams
+        if (query.has("contribution")) {
+          handleContributionGetRequest(query, outcome, response, { sessions, withSessionContext, send, answer })
+          return
+        }
         const namespace = query.get("namespace") ?? ""
         if (query.get("scope") === "machine" && namespace) {
           return answer(outcome, response, 200, { ok: true, value: sessions.machineStateOf(namespace) })
@@ -253,7 +280,7 @@ export async function startRizzstructionsService(
           404,
           "not-found",
           `no route for ${request.method} ${url}.\n` +
-            "The way out: the routes of the service are POST /event, POST /state, POST /identify, GET /state, GET /moments and GET /healthz.",
+            "The way out: the routes of the service are POST /event, POST /handoff, POST /state, POST /identify, GET /state, GET /moments and GET /healthz.",
         )
         return
       }
@@ -272,6 +299,10 @@ export async function startRizzstructionsService(
         return
       }
       if (url === "/state") {
+        if (isPlainObject(body) && "contribute" in body) {
+          handleContributionPostRequest(body, outcome, response, { sessions, withSessionContext, send, answer })
+          return
+        }
         if (isMachinePublication(body)) {
           sessions.publishMachineState(body)
           return answer(outcome, response, 200, { ok: true })
@@ -335,9 +366,11 @@ export async function startRizzstructionsService(
   const url = `http://${options.host ?? "127.0.0.1"}:${address.port}`
   reportNote(`the service of the machine runs at ${url}`, SERVICE_STARTED, { url, port: address.port })
   if (options.announce !== false) {
-    writeServiceAddress({ url, pid: process.pid, startedAt }, env)
+    writeServiceAddress(
+      { url, pid: process.pid, startedAt, contributionContract: CONTRIBUTION_CONTRACT_VERSION },
+      env,
+    )
   }
-  warmChainReport(options.configDir)
 
   let resolveClosed: () => void = () => {}
   const closed = new Promise<void>((resolve) => {
@@ -352,6 +385,7 @@ export async function startRizzstructionsService(
     close: async () => {
       for (const stop of [...momentStreams]) stop()
       await new Promise<void>((resolve) => server.close(() => resolve()))
+      sessions.close()
       if (options.announce !== false) clearServiceAddress(env)
       reportNote("the service of the machine stops", SERVICE_STOPPED, { url })
       resolveClosed()

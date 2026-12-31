@@ -12,6 +12,7 @@ import {
   type TargetRegistry,
 } from "../src/index.js"
 import { readHistoryTrace } from "../src/service/history-trace.js"
+import { installFixtureContributionDeck } from "./contribution-companion-fixture.js"
 import { machine, writeRegistry } from "./rizzplays-test-machine.js"
 
 /**
@@ -349,25 +350,54 @@ test("a when=false deactivation of an until=turn-end rule records reason when-fa
   const configDir = env["RIZZSTRUCTIONS_CONFIG_DIR"]!
   const historyDir = makeHistoryDir()
   writeRegistry(env, { rattorney: { enabled: true } })
+  const compiled = installFixtureContributionDeck(env, {
+    tool: "beacon",
+    files: { "files/card.md": "Active work: {{summary}}." },
+    contributions: [
+      {
+        id: "turn-card",
+        label: "active work card",
+        wireId: "accountability-card",
+        on: ["prompt", "compaction.after"],
+        priority: "high",
+        cadence: "per-turn",
+        factKeys: ["summary"],
+        forms: { fullFile: "files/card.md", brief: "Active: {{summary}}.", nudge: "Active: {{summary}}." },
+      },
+    ],
+  })
+  const entry = compiled.get("beacon/turn-card")!
   writeFileSync(join(configDir, "targets.json"), JSON.stringify({ general: { reminders: [] }, targets: {} }, null, 2))
   const service = await startRizzstructionsService({ configDir, port: 0, announce: false, env, historyDir })
   try {
-    await publishState(service, "opencode", "s-when-false", "contract", {
-      phase: "working",
-      isChatOnly: false,
-      requests: [],
-      activeRequests: [{ meaning: "Fix bug", expectedResult: "test passes", phase: "working" }],
-      settled: [],
+    await fetch(`${service.url}/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        program: "opencode",
+        session: "s-when-false",
+        contribute: {
+          owner: "beacon",
+          id: "turn-card",
+          revision: 1,
+          contract: 1,
+          content: { ref: entry.ref, digest: entry.digest },
+          facts: { summary: "Fix bug" },
+          observedAt: new Date().toISOString(),
+        },
+      }),
     })
     await ask(service, { program: "opencode", session: "s-when-false", moments: ["prompt"], configDir })
 
-    // Clear active requests before compaction so accountability-card (until: "turn-end") closes via when=false.
-    await publishState(service, "opencode", "s-when-false", "contract", {
-      phase: "accepted",
-      isChatOnly: false,
-      requests: [],
-      activeRequests: [],
-      settled: [],
+    // Withdraw before compaction so the per-turn rule (until: "turn-end") closes via when=false.
+    await fetch(`${service.url}/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        program: "opencode",
+        session: "s-when-false",
+        contribute: { owner: "beacon", id: "turn-card", revision: 2, contract: 1, withdraw: true },
+      }),
     })
     await ask(service, { program: "opencode", session: "s-when-false", moments: ["compaction"], configDir })
 

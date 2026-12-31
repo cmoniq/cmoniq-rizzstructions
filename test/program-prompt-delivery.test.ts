@@ -177,7 +177,6 @@ test("SRQ-RIZ-085: a notification after an earlier user prompt gets no text and 
     )
 
     const first = await runClaudeHook(fixture, claudePrompt(sessionId, "p-user-1", "please fix the parser"))
-    assert.match(first.output?.hookSpecificOutput?.additionalContext ?? "", /Active requests in this session/)
     assert.match(first.output?.hookSpecificOutput?.additionalContext ?? "", /Follow the always-on reminder/)
 
     const before = readSessionState("claude-code", sessionId, fixture.env)
@@ -363,7 +362,6 @@ test("SRQ-RIZ-085: a session whose only prompt comes from a program still gets i
       .map((a) => a.text)
       .join("\n")
     assert.match(firstText, /Follow the always-on reminder/, "program-only session receives general reminders")
-    assert.match(firstText, /Four-ears request reading/, "program-only session receives contract instructions")
 
     const state = readSessionState("claude-code", sessionId, fixture.env)
     assert.equal(state.turnKey, "p-batch-1")

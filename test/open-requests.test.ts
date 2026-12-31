@@ -37,12 +37,12 @@ const STATES_OF_THE_NEWEST_MESSAGE = [
   "reading", "working", "unvalidated", "validated", "reported", "blocked", "question", "accepted", "superseded", "complete",
 ]
 
-test("a compaction brings the open requests back, whatever the newest message waits for", async () => {
+test("the compaction summary names the open requests, whatever the newest message waits for", async () => {
   await inSession(async (session) => {
     for (const state of STATES_OF_THE_NEWEST_MESSAGE) {
       await session.publishContract(withOpenRequest(state))
-      const message = await continueAfterSummary(session)
-      assert.match(message, /Repair the heartbeat → expected: the test of the heartbeat passes/, `the newest message is in the state ${state}`)
+      const message = await summarize(session)
+      assert.match(message, /- the active requests: Repair the heartbeat \(working\)/, `the newest message is in the state ${state}`)
     }
   })
 })
@@ -68,24 +68,6 @@ test("the summary of a compaction still names the open requests after a restart 
     await session.publishContract(withOpenRequest("working"))
     await session.restart()
     assert.match(await summarize(session), /- the active requests: Repair the heartbeat \(working\)/)
-    assert.match(await continueAfterSummary(session), /Repair the heartbeat → expected/)
-  })
-})
-
-test("after a restart of the service only the files that the session changes from then on are new", async () => {
-  await inSession(async (session) => {
-    const edit = (path: string) => session.hookMessage("PostToolUse", { tool_name: "Edit", tool_input: { file_path: path }, tool_response: "ok" })
-    const known = ["src/heartbeat.ts", "test/heartbeat.test.ts"]
-    // One message for each file: a message that names both again would be a new text after the restart.
-    for (const count of [1, 2]) {
-      await session.publishContract({ ...withOpenRequest("working"), paths: known.slice(0, count) })
-      assert.match(await edit(known[count - 1]!), /newly modified/)
-    }
-    await session.restart()
-    assert.doesNotMatch(await edit(known[0]!), /newly modified/)
-    await session.publishContract({ paths: [...known, "docs/heartbeat.md"] })
-    const message = await edit("docs/heartbeat.md")
-    assert.match(message, /newly modified file\(s\): docs\/heartbeat\.md\./)
   })
 })
 

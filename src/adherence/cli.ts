@@ -60,6 +60,7 @@ function formatHumanReport(report: AdherenceReport): string {
   const lines: string[] = [
     `Adherence (${report.sessionsScanned} session histories in ${report.historyDir}${sinceSuffix})`,
     `Totals: deliveries=${report.totals.deliveries} followed=${report.totals.followed} not-followed=${report.totals.notFollowed} not-needed=${report.totals.notNeeded} unmeasurable=${report.totals.unmeasurable}`,
+    `Evidence: confirmed=${report.evidence.confirmed.deliveries} (${report.evidence.confirmed.steps} steps) legacy-estimates=${report.evidence.legacyEstimates.deliveries} (${report.evidence.legacyEstimates.selectionOnlySteps} selection-only, ${report.evidence.legacyEstimates.unconfirmedLegacySteps} unconfirmed-legacy steps) unknown=${report.evidence.unknown.steps} steps`,
   ]
   if (report.rizzes.length === 0) {
     lines.push("No matching rizzes found.")

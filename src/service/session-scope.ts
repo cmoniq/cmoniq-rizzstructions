@@ -1,9 +1,9 @@
 import { writeSessionTargets } from "@cmoniq/cmoniq-ide-adapter"
 import { readTargetRegistry } from "../targets/registry.js"
-import type { TargetIdentificationResult } from "../targets/types.js"
+import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import { contractSummaryOf, type IdentificationOutcome } from "./identification.js"
 import type { ServiceEventRequest } from "./protocol.js"
-import { identifiedSnapshot } from "./scope.js"
+import { identifiedSnapshot, refreshScopeDomains, resolveFallbackScopeSnapshot } from "./scope.js"
 
 /**
  * How long a moment waits for the identification of the work before it answers without it.
@@ -85,4 +85,78 @@ export function publishIdentifiedScope(
   const snapshot = identifiedSnapshot(registry, request, identification)
   engine.setState(key, "target", snapshot)
   persistActiveSessionTargets(request.session, snapshot.handbooks, env)
+}
+
+/** Resolve and sync the active `target` scope snapshot for one evaluated session event. */
+export function resolveEvaluatedSessionScope(input: {
+  readonly engine: { setState(key: string, namespace: string, value: unknown): void; deleteState(key: string, namespace: string): void }
+  readonly key: string
+  readonly registry: TargetRegistry | undefined
+  readonly configDir: string
+  readonly request: ServiceEventRequest
+  readonly published: TargetSessionSnapshot | undefined
+  readonly currentPublished: TargetSessionSnapshot | undefined
+  readonly decided: boolean
+  readonly identified: TargetIdentificationResult | undefined
+  readonly recentPaths: readonly string[]
+  readonly fallbackScopes: Set<string>
+  readonly env?: NodeJS.ProcessEnv
+}): TargetSessionSnapshot | undefined {
+  const { engine, key, registry, configDir, request, published, currentPublished, decided, identified, recentPaths, fallbackScopes, env } = input
+  const baseScope = decided
+    ? currentPublished
+    : identified
+      ? identifiedSnapshot(registry, request, identified)
+      : currentPublished
+  let scope: TargetSessionSnapshot | undefined
+  if (baseScope && !fallbackScopes.has(key)) {
+    fallbackScopes.delete(key)
+    scope = refreshScopeDomains(registry, baseScope, request, recentPaths)
+  } else if (identified) {
+    fallbackScopes.delete(key)
+    scope = refreshScopeDomains(registry, identifiedSnapshot(registry, request, identified), request, recentPaths)
+  } else {
+    const fallback = resolveFallbackScopeSnapshot(registry, configDir, request, recentPaths)
+    if (fallback) {
+      fallbackScopes.add(key)
+      scope = fallback
+    } else if (fallbackScopes.delete(key)) {
+      engine.deleteState(key, "target")
+    }
+  }
+  if (scope && scope !== published) {
+    engine.setState(key, "target", scope)
+    if (scope.handbooks.length > 0) persistActiveSessionTargets(request.session, scope.handbooks, env)
+  }
+  return scope
+}
+
+/** Sync a published `target` namespace snapshot into handbooks, active targets, and moment log. */
+export function recordPublishedTargetSnapshot(input: {
+  readonly key: string
+  readonly publication: { readonly program: string; readonly session: string; readonly value: unknown }
+  readonly fallbackScopes: Set<string>
+  readonly targets: Map<string, readonly string[]>
+  readonly syncPublished: (key: string, snapshot: TargetSessionSnapshot | undefined) => void
+  readonly recordMoment: (
+    session: { readonly program: string; readonly session: string },
+    name: string,
+    payload: Readonly<Record<string, unknown>>,
+  ) => void
+  readonly keepMemory: () => void
+  readonly env?: NodeJS.ProcessEnv
+}): void {
+  const { key, publication, fallbackScopes, targets, syncPublished, recordMoment, keepMemory, env } = input
+  fallbackScopes.delete(key)
+  const snapshot = publication.value as TargetSessionSnapshot | undefined
+  syncPublished(key, snapshot)
+  const handbooks = snapshot?.handbooks ?? []
+  const known = targets.get(key) ?? []
+  targets.set(key, [...handbooks])
+  persistActiveSessionTargets(publication.session, handbooks, env)
+  for (const handbook of handbooks) {
+    if (known.includes(handbook)) continue
+    recordMoment(publication, "target.loaded", { target: handbook })
+  }
+  keepMemory()
 }

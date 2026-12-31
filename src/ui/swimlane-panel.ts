@@ -94,7 +94,9 @@ function swimlaneOpenMarker(marker) {
   mixSelect(promptId);
   const prompt = MIX.allPrompts.find((entry) => entry.id === promptId);
   if (!prompt) return;
-  const delivery = prompt.deliveries.find((entry) => entry.id === marker.id);
+  const delivery =
+    prompt.deliveries.find((entry) => entry.id === marker.id && entry.seq === marker.seq) ||
+    prompt.deliveries.find((entry) => entry.id === marker.id);
   if (delivery) mixPickDelivery(delivery);
 }
 

@@ -11,14 +11,72 @@
 export const MIX_MODEL = `
 const MIX = {
   records: [],
+  seenKeys: new Set(),
   prompts: [],
   allPrompts: [],
+  evidence: { kind: "confirmed", confirmed: 0, unconfirmedLegacy: 0, selectionOnly: 0, unknown: 0 },
   selected: null,
   program: "",
   session: "",
   playhead: null,
   listeners: {},
 };
+
+/** Delivery evidence quality of a history record (older records without 'evidence' establish selection only). */
+function mixEvidenceOf(record) {
+  return (record && record.evidence) || "selection-only";
+}
+
+/** Human-readable label for a delivery evidence quality value. */
+function mixEvidenceLabel(evidence) {
+  if (evidence === "selection-only") return "selection only (legacy)";
+  if (evidence === "unconfirmed-legacy") return "unconfirmed legacy";
+  if (evidence === "unknown") return "unknown handoff";
+  return "confirmed delivery";
+}
+
+/** Canonical step identity used to deduplicate records across live replay and reconnects. */
+function mixStepKey(record) {
+  if (!record) return "";
+  const base = String(record.program || "") + "/" + String(record.session || "");
+  if (record.eventId) {
+    const slot = record.momentIndex !== undefined && record.momentIndex !== null ? String(record.momentIndex) : String(record.moment || "");
+    return base + "#ev:" + String(record.eventId) + ":" + slot;
+  }
+  if (typeof record.seq === "number" && record.seq > 0) return base + "#seq:" + String(record.seq) + ":" + String(record.at || 0) + ":" + String(record.moment || "");
+  return base + "#step:" + String(record.step || 0) + ":" + String(record.at || 0) + ":" + String(record.moment || "");
+}
+
+/** Summarize evidence quality across a slice of records. */
+function mixSummarizeEvidence(records) {
+  let confirmed = 0, unconfirmedLegacy = 0, selectionOnly = 0, unknown = 0;
+  for (const record of records || []) {
+    const ev = mixEvidenceOf(record);
+    if (ev === "confirmed") confirmed += 1;
+    else if (ev === "unconfirmed-legacy") unconfirmedLegacy += 1;
+    else if (ev === "unknown") unknown += 1;
+    else selectionOnly += 1;
+  }
+  const kinds = [];
+  if (confirmed > 0) kinds.push("confirmed");
+  if (unconfirmedLegacy > 0) kinds.push("unconfirmed-legacy");
+  if (selectionOnly > 0) kinds.push("selection-only");
+  if (unknown > 0) kinds.push("unknown");
+  const kind = kinds.length === 0 ? "confirmed" : kinds.length === 1 ? kinds[0] : "mixed";
+  return { kind, confirmed, unconfirmedLegacy, selectionOnly, unknown };
+}
+
+/** Filter out duplicate records by canonical step identity in order. */
+function mixDeduplicate(records, seen) {
+  const unique = [];
+  for (const record of records || []) {
+    const key = mixStepKey(record);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    unique.push(record);
+  }
+  return unique;
+}
 
 /** The id of the prompt behind a delivery: a skill is one prompt in many forms. */
 function mixPromptId(deliveryId) {
@@ -75,7 +133,7 @@ function mixExtend(prompts, records, from, limit) {
   const ensure = (id, scopeId) => {
     let prompt = prompts.get(id);
     if (!prompt) {
-      prompt = { id, scopeId: scopeId || "", kind: scopeKindOf(scopeId || "", scopes), weight: 0, deliveries: [], lastIndex: -1 };
+      prompt = { id, scopeId: scopeId || "", kind: scopeKindOf(scopeId || "", scopes), weight: 0, bytes: 0, evidence: "", deliveries: [], lastIndex: -1 };
       prompts.set(id, prompt);
     }
     if (scopeId && !prompt.scopeId) {
@@ -85,21 +143,30 @@ function mixExtend(prompts, records, from, limit) {
   };
   for (let index = from; index < end; index += 1) {
     const record = list[index];
-    for (const delivery of record.deliveries || []) {
-      const prompt = ensure(mixPromptId(delivery.id), delivery.scope || "");
-      prompt.weight += delivery.tokens || 0;
-      prompt.lastIndex = index;
-      prompt.deliveries.push({
-        id: delivery.id,
-        promptId: prompt.id,
-        form: delivery.form || "full",
-        reason: delivery.reason || "activation",
-        tokens: delivery.tokens || 0,
-        step: index + 1,
-        moment: record.moment || "",
-        seq: record.seq,
-        at: record.at,
-      });
+    const evidence = mixEvidenceOf(record);
+    if (evidence !== "unknown") {
+      for (const delivery of record.deliveries || []) {
+        const prompt = ensure(mixPromptId(delivery.id), delivery.scope || "");
+        prompt.weight += delivery.tokens || 0;
+        prompt.bytes += delivery.bytes || 0;
+        prompt.evidence = !prompt.evidence ? evidence : (prompt.evidence === evidence ? evidence : "mixed");
+        prompt.lastIndex = index;
+        prompt.deliveries.push({
+          id: delivery.id,
+          promptId: prompt.id,
+          form: delivery.form || "full",
+          reason: delivery.reason || "activation",
+          tokens: delivery.tokens || 0,
+          bytes: delivery.bytes || 0,
+          evidence,
+          downgradedFromFull: Boolean(delivery.downgradedFromFull),
+          boundary: delivery.boundary || "",
+          step: index + 1,
+          moment: record.moment || "",
+          seq: record.seq,
+          at: delivery.emittedAt || record.emittedAt || record.at,
+        });
+      }
     }
     for (const prompt of record.activePrompts || []) {
       ensure(prompt.id, prompt.scope || "");
@@ -145,7 +212,9 @@ function mixShare(prompt, prompts) {
 
 /** Take the records of a session and build its prompts. */
 function mixSetRecords(records) {
-  MIX.records = Array.isArray(records) ? records : [];
+  MIX.seenKeys = new Set();
+  MIX.records = mixDeduplicate(Array.isArray(records) ? records : [], MIX.seenKeys);
+  MIX.evidence = mixSummarizeEvidence(MIX.records);
   MIX.playhead = null;
   mixRebuild();
 }
@@ -170,10 +239,11 @@ function mixSetSession(program, session, records) {
  * still.
  */
 function mixAppendRecords(added) {
-  const list = Array.isArray(added) ? added : [];
+  const list = mixDeduplicate(Array.isArray(added) ? added : [], MIX.seenKeys);
   if (!list.length) return;
   const from = MIX.records.length;
   MIX.records = MIX.records.concat(list);
+  MIX.evidence = mixSummarizeEvidence(MIX.records);
   const prompts = new Map(MIX.allPrompts.map((prompt) => [prompt.id, prompt]));
   mixExtend(prompts, MIX.records, from);
   MIX.allPrompts = mixSorted(prompts);

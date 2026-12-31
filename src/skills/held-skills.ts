@@ -1,12 +1,14 @@
-import { digestText } from "../core/known-text.js"
+import { forgetHeldTexts, isHeldByContext, noteHeldText } from "../core/known-text.js"
+import { freshLedger, type RuleSessionLedger } from "../core/ledger.js"
+import { decideUnifiedDelivery, decideWindowClose } from "../core/lifecycle-policy.js"
 import { priorityRank } from "../core/prompt.js"
 import type { SessionSkill } from "./types.js"
 
 /**
  * What the context of a session holds of its skills: the digest of the full form of each one.
  *
- * Every skill that belongs to the session is in the list, because a skill that the context does not
- * hold is handed over in the step that notices it.
+ * Public compatibility helper backed directly by the unified ledger's digest, compaction,
+ * delivery, and window-close primitives (`src/core/known-text.ts`, `src/core/lifecycle-policy.ts`).
  */
 export type HeldSkills = ReadonlyMap<string, string>
 
@@ -47,14 +49,39 @@ export function stepSkills(
     readonly compacted?: boolean
   },
 ): SkillStep {
+  const rules = new Map<string, RuleSessionLedger>()
+  for (const [id, digest] of held) {
+    rules.set(id, { ...freshLedger(), active: true, fires: 1, knownText: digest })
+  }
+  if (input.compacted) forgetHeldTexts(rules)
+
   const deliveries: SkillDelivery[] = []
   const next = new Map<string, string>()
+  const activeSet = new Set<string>()
   for (const skill of [...input.skills].sort(compareSkills)) {
-    const digest = digestText(skill.forms.full)
-    next.set(skill.id, digest)
-    const isLost = input.compacted === true && held.has(skill.id)
-    if (held.get(skill.id) === digest && !isLost) continue
-    deliveries.push({ skill, reason: isLost ? "compaction" : "activation" })
+    activeSet.add(skill.id)
+    const led = rules.get(skill.id) ?? { ...freshLedger(), active: true }
+    rules.set(skill.id, led)
+    const decision = decideUnifiedDelivery(
+      { ability: `skill:${skill.id}` },
+      led,
+      { isActive: true, hasOpened: !held.has(skill.id), matches: false, comesAgain: false },
+      isHeldByContext(led, skill.forms.full),
+      0,
+    )
+    if (decision) {
+      deliveries.push({ skill, reason: decision.reason === "compaction" ? "compaction" : "activation" })
+    }
+    noteHeldText(led, skill.forms.full, { form: "full", emissionStatus: "confirmed" })
+    if (led.knownText) next.set(skill.id, led.knownText)
   }
-  return { deliveries, withdrawn: [...held.keys()].filter((id) => !next.has(id)), held: next }
+
+  const withdrawn: string[] = []
+  for (const [id, led] of rules) {
+    if (activeSet.has(id)) continue
+    const closure = decideWindowClose({ ability: `skill:${id}` }, led, { env: [] }, "when=false", "explicit-ongoing")
+    if (closure.emitNotice) withdrawn.push(id)
+  }
+
+  return { deliveries, withdrawn, held: next }
 }

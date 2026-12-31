@@ -13,13 +13,18 @@ function isSopsEncryptedContent(content: string): boolean {
   return false
 }
 
+/** The program that decrypts, or the one that the machine names instead. */
+function resolveSopsBinary(): string {
+  return process.env.LOCKODILE_SOPS_BIN?.trim() || "sops"
+}
+
 /** Reads a local secret file, transparently decrypting SOPS-encrypted files via the SOPS CLI without a shell. */
 function readLocalSecretFile(path: string): string {
   const raw = readFileSync(path, "utf8")
   if (!isSopsEncryptedContent(raw)) return raw.trim()
-  const sopsBin = process.env.LOCKODILE_SOPS_BIN?.trim() || "sops"
   try {
-    return execFileSync(sopsBin, ["--decrypt", path], {
+    // connection: outside — sops
+    return execFileSync(resolveSopsBinary(), ["--decrypt", path], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim()

@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { CONTRIBUTION_CONTRACT_VERSION } from "../contributions/contribution-types.js"
 
 /**
  * Where the service of this machine is found.
@@ -17,6 +18,8 @@ export interface ServiceAddress {
   readonly pid: number
   /** When the service started. */
   readonly startedAt: string
+  /** Supported generic contribution contract version advertised to publishers (`SRQ-RIZ-111`). */
+  readonly contributionContract?: number
 }
 
 /** The directory the state of the service lives in. */
@@ -44,6 +47,9 @@ export function readServiceAddress(env: NodeJS.ProcessEnv = process.env): Servic
       url: parsed.url,
       pid: typeof parsed.pid === "number" ? parsed.pid : 0,
       startedAt: typeof parsed.startedAt === "string" ? parsed.startedAt : "",
+      ...(typeof parsed.contributionContract === "number"
+        ? { contributionContract: parsed.contributionContract }
+        : {}),
     }
   } catch {
     return undefined
@@ -91,4 +97,12 @@ export function addressIsAlive(address: ServiceAddress | undefined): boolean {
   } catch {
     return false
   }
+}
+
+/** Whether a running service announced support for the requested generic contribution contract version. */
+export function supportsContributionContract(
+  address: ServiceAddress | undefined,
+  requiredVersion: number = CONTRIBUTION_CONTRACT_VERSION,
+): boolean {
+  return address?.contributionContract === requiredVersion
 }

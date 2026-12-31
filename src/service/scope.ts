@@ -2,6 +2,7 @@ import { matchDomainScopes, matchUseScopes } from "../classifier/identify.js"
 import { developSkillsOf, handbooksOf, sameHandbooks } from "../targets/join.js"
 import { namesOfHint } from "../targets/match-hints.js"
 import { extractDomainSignals, extractUseScopeSignals, normalizeDomain } from "../targets/registry.js"
+import { resolveScopes } from "../targets/scopes.js"
 import type { TargetIdentificationResult, TargetRegistry, TargetSessionSnapshot } from "../targets/types.js"
 import type { ServiceEventRequest } from "./protocol.js"
 
@@ -119,4 +120,45 @@ export function refreshScopeDomains(
   const nextIds = nextDomains.map((d) => `${d.id}:${d.source}`).join(",")
   if (prevIds === nextIds) return snapshot
   return { ...snapshot, activeDomains: nextDomains }
+}
+
+/**
+ * Deterministic fallback scope snapshot used when neither a program nor handbook identification
+ * has established a `"target"` snapshot for the session (for example standalone domain/path signals).
+ */
+export function resolveFallbackScopeSnapshot(
+  registry: TargetRegistry | undefined,
+  configDir: string,
+  request: ServiceEventRequest,
+  recentPaths: readonly string[],
+): TargetSessionSnapshot | undefined {
+  if (!registry) return undefined
+  const facts = request.overrides ?? {}
+  const paths = recentPaths.length > 0 ? [...recentPaths] : facts.path ? [facts.path] : []
+  const resolved = resolveScopes(registry, configDir, {
+    text: facts.prompt ?? "",
+    paths,
+    ...(facts.repo ?? facts.cwd ? { repo: facts.repo ?? facts.cwd } : {}),
+  })
+  const handbooks = resolved.handbooks.map((h) => h.id)
+  const useTargets = resolved.useTargets.map((u) => ({ id: u.id, skills: [] as string[] }))
+  const activeDomains = resolved.domains.map((d) => {
+    const dom = registry.domains?.[d.id] ? normalizeDomain(registry.domains[d.id]!) : undefined
+    return {
+      id: d.id,
+      source: "match" as const,
+      ...(dom?.rules ? { rules: dom.rules } : {}),
+      skills: [] as string[],
+    }
+  })
+  if (handbooks.length === 0 && useTargets.length === 0 && activeDomains.length === 0) return undefined
+  return {
+    handbooks,
+    derived: false,
+    unmatched: handbooks.length === 0,
+    skills: developSkillsOf(registry, handbooks),
+    lastPrompt: facts.prompt ?? "",
+    useTargets,
+    activeDomains,
+  }
 }

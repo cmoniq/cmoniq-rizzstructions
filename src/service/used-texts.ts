@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto"
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, writeFileSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { xdgDataHome } from "@cmoniq/cmoniq-config"
 import { stripContextMarks } from "../core/context-marks.js"
 import { USED_TEXT_NOT_KEPT } from "../logging/events.js"
 import { reportWarning } from "../logging/output.js"
-import type { InjectionDelivery, InjectionReason, InjectionStepRecord } from "./history-protocol.js"
+import { parseLine } from "./history-lines.js"
+import { stepIdentityOf, type InjectionDelivery, type InjectionReason, type InjectionStepRecord } from "./history-protocol.js"
 
 /**
  * The collection of used texts: which skills, handbooks, manuals and domains the agents
@@ -61,6 +62,7 @@ export class UsedTexts {
 
   /** Add the used texts of a record that the session did not receive before. */
   add(record: InjectionStepRecord): void {
+    if (record.evidence === "unknown") return
     for (const delivery of record.deliveries) {
       if (delivery.form !== "full" || !delivery.text || !USED_TEXT_ID.test(delivery.id)) continue
       try {
@@ -76,6 +78,42 @@ export class UsedTexts {
     }
   }
 
+  /**
+   * Idempotently index every eligible full delivery across live and archived JSONL history files.
+   *
+   * Reads history folders strictly read-only, deduplicating by canonical step identity and content
+   * hash so rollover, restarts, duplicate lines, and out-of-order files never double-add uses.
+   */
+  syncFromHistoryDir(historyDir: string): void {
+    const folders = [historyDir, join(historyDir, "archive")]
+    const byStep = new Map<string, InjectionStepRecord>()
+    for (const folder of folders) {
+      if (!existsSync(folder)) continue
+      for (const name of readdirSync(folder).filter((file) => file.endsWith(".jsonl")).sort()) {
+        let raw: string
+        try {
+          raw = readFileSync(join(folder, name), "utf8")
+        } catch {
+          continue
+        }
+        for (const line of raw.split("\n")) {
+          if (!line.trim()) continue
+          const record = parseLine(line)
+          if (!record || record.evidence === "unknown") continue
+          const key = stepIdentityOf(record)
+          const prior = byStep.get(key)
+          if (!prior || (prior.evidence !== "confirmed" && record.evidence === "confirmed")) {
+            byStep.set(key, record)
+          }
+        }
+      }
+    }
+    const ordered = [...byStep.values()].sort(
+      (a, b) => (a.emittedAt ?? a.at) - (b.emittedAt ?? b.at) || a.seq - b.seq,
+    )
+    for (const record of ordered) this.add(record)
+  }
+
   private addUse(record: InjectionStepRecord, delivery: InjectionDelivery, text: string): void {
     this.readNewUses()
     const hash = createHash("sha256").update(text).digest("hex").slice(0, HASH_DIGITS)
@@ -83,8 +121,9 @@ export class UsedTexts {
     if (this.uses.has(use)) return
     const name = this.textNames.get(hash) ?? `${delivery.id.replace(/[^A-Za-z0-9-]+/g, "-")}--${hash}.md`
     this.keepText(name, text)
+    const deliveredAt = delivery.emittedAt ?? record.emittedAt ?? record.at
     const line: UsedTextLine = {
-      at: new Date(record.at).toISOString(),
+      at: new Date(deliveredAt).toISOString(),
       program: record.program,
       session: record.session,
       projectHandbooks: record.scopes.projectHandbooks,
@@ -93,6 +132,7 @@ export class UsedTexts {
       text: name,
     }
     appendFileSync(this.usesPath, `${this.endsInsideLine ? "\n" : ""}${JSON.stringify(line)}\n`, "utf8")
+    this.endsInsideLine = false
     this.uses.add(use)
     this.textNames.set(hash, name)
   }
@@ -111,7 +151,14 @@ export class UsedTexts {
     if (!existsSync(this.usesPath)) return
     const file = openSync(this.usesPath, "r")
     try {
-      const unread = Buffer.alloc(fstatSync(file).size - this.readBytes)
+      const size = fstatSync(file).size
+      if (size < this.readBytes) {
+        this.readBytes = 0
+        this.uses.clear()
+        this.textNames.clear()
+        this.endsInsideLine = false
+      }
+      const unread = Buffer.alloc(size - this.readBytes)
       if (unread.length === 0) return
       readSync(file, unread, 0, unread.length, this.readBytes)
       const complete = unread.lastIndexOf(NEWLINE) + 1

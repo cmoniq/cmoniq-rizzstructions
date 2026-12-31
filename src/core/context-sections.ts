@@ -29,11 +29,15 @@ export type ContextSectionKind = (typeof CONTEXT_SECTION_KINDS)[number]
  * instruction.
  */
 export function sectionKindOf(promptId: string): ContextSectionKind {
-  if (promptId.startsWith("reminder:")) return "rizzstructions.reminder"
+  if (promptId.startsWith("reminder:") || /^rizzplay:[^:]+:reminder:/.test(promptId)) {
+    return "rizzstructions.reminder"
+  }
   if (promptId.startsWith("rule:target:")) return "rizzstructions.handbook"
   if (promptId.startsWith("rule:use:")) return "rizzstructions.manual"
   if (promptId.startsWith("rule:domain:")) return "rizzstructions.domain"
-  if (promptId.startsWith("skill:")) return "rizzstructions.skill"
+  if (promptId.startsWith("skill:") || /^rizzplay:[^:]+:skill:/.test(promptId)) {
+    return "rizzstructions.skill"
+  }
   return "rizzstructions.instruction"
 }
 

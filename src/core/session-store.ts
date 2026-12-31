@@ -16,6 +16,7 @@ export interface SessionRuntimeSnapshot {
   readonly turn: number
   readonly toolCalls: number
   readonly steps: number
+  readonly pendingCompaction?: boolean
   readonly state: ReadonlyArray<readonly [string, unknown]>
   readonly notes: ReadonlyArray<readonly [string, readonly string[]]>
   readonly rules: ReadonlyArray<readonly [string, RuleSessionLedger]>
@@ -98,6 +99,7 @@ export class SessionStore {
         turn: rt.turn,
         toolCalls: rt.toolCalls,
         steps: rt.steps,
+        ...(rt.pendingCompaction ? { pendingCompaction: true } : {}),
         state: [...rt.state.entries()],
         notes: [...rt.notes.entries()].map(([name, list]) => [name, [...list]]),
         rules: [...rt.rules.entries()].map(([id, led]) => [id, { ...led }]),
@@ -114,6 +116,7 @@ export class SessionStore {
         turn: snap.turn,
         toolCalls: snap.toolCalls,
         steps: snap.steps,
+        ...(snap.pendingCompaction ? { pendingCompaction: true } : {}),
         state: new Map(snap.state),
         notes: new Map(snap.notes.map(([name, list]) => [name, [...list]])),
         // An older build may have written the snapshot: a field it did not know starts fresh.

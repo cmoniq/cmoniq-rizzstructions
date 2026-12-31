@@ -1,34 +1,16 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import type { SessionContributionLedgerEntry, StoredContribution } from "../contributions/contribution-types.js"
 import type { RizzstructionsEngine } from "../core/engine.js"
-import { namedIds, type FocusState } from "../core/focus.js"
 import type { RuleSessionLedger } from "../core/ledger.js"
-import type { SessionRuntimeSnapshot } from "../core/session-store.js"
-import type { HeldSkills } from "../skills/held-skills.js"
 import { ARCHIVE_AFTER_DAYS, MS_PER_DAY } from "./history-archive.js"
 import { mtimeOf } from "./history-file.js"
-
-/** What the file of one session holds. */
-interface KeptSession {
-  readonly schema: number
-  readonly savedAt: number
-  /** The counters of the session, its scopes and the ledgers of the instructions that spoke. */
-  readonly runtime: SessionRuntimeSnapshot
-  /** What the context holds of the skills: the digest of the full form of each one. */
-  readonly heldSkills: readonly (readonly [string, string])[]
-  readonly joinedSkills: readonly string[]
-  readonly idleSkills?: readonly string[]
-  readonly calledManuals: readonly string[]
-  readonly recentPaths: readonly string[]
-  readonly reported: readonly string[]
-  readonly advisedTarget?: string
-  readonly nudgedWakeUps?: readonly string[]
-  readonly recordedFailures?: readonly string[]
-  readonly awaitsCompaction: boolean
-}
-
-/** The shape of the file. A build that changes the shape raises the number, and no build reads another shape. */
-const SCHEMA = 2
+import type { SessionPendingState } from "./handoff-protocol.js"
+import {
+  parseKeptSession,
+  SESSION_MEMORY_SCHEMA,
+  type KeptSessionV3,
+} from "./session-memory-migration.js"
 
 /** The scopes of a session. The programs publish every other state again, or the service keeps it elsewhere. */
 const SCOPE_NAMESPACE = "target"
@@ -42,31 +24,31 @@ const FILE_MODE = 0o600
 /**
  * What the service knows about its sessions, in one file per session that outlives the service.
  *
- * A restart of the service changes nothing in the context of a session: the texts that arrived
- * still stand there. Without the files the service would take every context for an empty one and
- * say everything again.
+ * Persists unified-ledger snapshots (schema v3 — single authority for rule and skill ledgers plus
+ * `pendingCompaction`) and transparently migrates legacy schema v2 files without ever treating
+ * legacy records as proof of actual emission.
  */
 export class SessionMemory {
   /** Recently touched file paths per session, preventing path-matched domains from flapping on non-path steps. */
   readonly recentPaths = new Map<string, string[]>()
-  /** Sessions whose compaction happened on an observeOnly event and awaits flush on the next speakable event. */
-  readonly pendingCompaction = new Set<string>()
   /** The instructions already reported as missing in a session — one report is enough. */
   readonly reported = new Map<string, Set<string>>()
-  /** What the context of every session holds of its skills. */
-  readonly heldSkills = new Map<string, HeldSkills>()
-  /** The skills of the general layer that joined a session by their trigger. */
-  readonly joinedSkills = new Map<string, Set<string>>()
-  /** The joined skills that no trigger called for since the last compaction of their session. */
-  readonly idleSkills = new Map<string, Set<string>>()
   /** The usage manuals that the tool calls of every session selected. */
   readonly calledManuals = new Map<string, Set<string>>()
-  /** The recommendation of quotapus that a session heard last — it hears each one once. */
+  /** Last confirmed generic advice target delivered in a session — persisted across restarts. */
   readonly advisedTargets = new Map<string, string>()
   /** Waiting rattorney task IDs already surfaced as wake-up nudges in each session (`SRQ-RIZ-084`). */
   readonly nudgedWakeUps = new Map<string, Set<string>>()
   /** Prompt failures (`failureKey(id, reason)`) already written to the session history — once per session. */
   readonly recordedFailures = new Map<string, Set<string>>()
+  /** Monotonic per-session epoch persisted across restarts to reject stale handoff reports (`t-d4924c`). */
+  readonly sessionEpochs = new Map<string, number>()
+  /** Authoritative per-session pending queue persisted across restarts (`t-d4924c`). */
+  readonly pendingQueues = new Map<string, SessionPendingState>()
+  /** Persisted per-session generic contribution delivery, allowance, and settlement ledgers (`SRQ-RIZ-109`). */
+  readonly contributions = new Map<string, Map<string, SessionContributionLedgerEntry>>()
+  /** Persisted per-session stored generic contributions surviving service restarts (`SRQ-RIZ-109`). */
+  readonly storedContributions = new Map<string, Map<string, StoredContribution>>()
 
   constructor(
     /** The directory of the files; without one the sessions are remembered as long as the service lives. */
@@ -85,10 +67,11 @@ export class SessionMemory {
   recall(engine: RizzstructionsEngine, key: string): void {
     const kept = this.read(key)
     if (kept === undefined) return
-    engine.importSessions([kept.runtime])
-    this.heldSkills.set(key, new Map(kept.heldSkills))
-    this.joinedSkills.set(key, new Set(kept.joinedSkills))
-    this.idleSkills.set(key, new Set(kept.idleSkills ?? []))
+    const runtime =
+      kept.awaitsCompaction && !kept.runtime.pendingCompaction
+        ? { ...kept.runtime, pendingCompaction: true }
+        : kept.runtime
+    engine.importSessions([runtime])
     this.calledManuals.set(key, new Set(kept.calledManuals))
     this.recentPaths.set(key, [...kept.recentPaths])
     this.reported.set(key, new Set(kept.reported))
@@ -99,31 +82,61 @@ export class SessionMemory {
     if (Array.isArray(kept.recordedFailures) && kept.recordedFailures.length > 0) {
       this.recordedFailures.set(key, new Set(kept.recordedFailures))
     }
-    if (kept.awaitsCompaction) this.pendingCompaction.add(key)
+    if (typeof kept.sessionEpoch === "number" && Number.isInteger(kept.sessionEpoch) && kept.sessionEpoch >= 1) {
+      this.sessionEpochs.set(key, kept.sessionEpoch)
+    }
+    if (kept.pendingQueue) {
+      this.pendingQueues.set(key, kept.pendingQueue)
+    }
+    if (kept.contributions && typeof kept.contributions === "object") {
+      const entries = new Map<string, SessionContributionLedgerEntry>()
+      for (const [canonicalId, ledger] of Object.entries(kept.contributions)) {
+        if (ledger && typeof ledger === "object") entries.set(canonicalId, ledger)
+      }
+      if (entries.size > 0) this.contributions.set(key, entries)
+    }
+    if (kept.storedContributions && typeof kept.storedContributions === "object") {
+      const stored = new Map<string, StoredContribution>()
+      for (const [canonicalId, item] of Object.entries(kept.storedContributions)) {
+        if (item && typeof item === "object") stored.set(canonicalId, item)
+      }
+      if (stored.size > 0) this.storedContributions.set(key, stored)
+    }
   }
 
   /** Write down what the service knows about a session now. */
   keep(engine: RizzstructionsEngine, key: string): void {
     const runtime = engine.exportSessions().find((entry) => entry.sessionID === key)
     if (this.dir === undefined || runtime === undefined) return
-    const kept: KeptSession = {
-      schema: SCHEMA,
+    const awaitsCompaction = runtime.pendingCompaction === true
+    const sessionEpoch = this.sessionEpochs.get(key)
+    const pendingQueue = this.pendingQueues.get(key)
+    const hasPending =
+      pendingQueue !== undefined &&
+      (pendingQueue.prompts.length > 0 || pendingQueue.withdrawals.length > 0 || pendingQueue.missing.length > 0)
+    const kept: KeptSessionV3 = {
+      schema: SESSION_MEMORY_SCHEMA,
       savedAt: this.now(),
       runtime: {
         ...runtime,
         state: runtime.state.filter(([namespace]) => namespace === SCOPE_NAMESPACE),
         rules: runtime.rules.filter(([, ledger]) => hasHistory(ledger)),
       },
-      heldSkills: [...(this.heldSkills.get(key) ?? [])],
-      joinedSkills: [...(this.joinedSkills.get(key) ?? [])],
-      idleSkills: [...(this.idleSkills.get(key) ?? [])],
       calledManuals: [...(this.calledManuals.get(key) ?? [])],
       recentPaths: this.recentPaths.get(key) ?? [],
       reported: [...(this.reported.get(key) ?? [])],
-      advisedTarget: this.advisedTargets.get(key),
+      ...(this.advisedTargets.get(key) !== undefined ? { advisedTarget: this.advisedTargets.get(key) } : {}),
       ...(this.nudgedWakeUps.get(key)?.size ? { nudgedWakeUps: [...this.nudgedWakeUps.get(key)!] } : {}),
       ...(this.recordedFailures.get(key)?.size ? { recordedFailures: [...this.recordedFailures.get(key)!] } : {}),
-      awaitsCompaction: this.pendingCompaction.has(key),
+      awaitsCompaction,
+      ...(sessionEpoch !== undefined ? { sessionEpoch } : {}),
+      ...(hasPending ? { pendingQueue } : {}),
+      ...(this.contributions.get(key)?.size
+        ? { contributions: Object.fromEntries(this.contributions.get(key)!.entries()) }
+        : {}),
+      ...(this.storedContributions.get(key)?.size
+        ? { storedContributions: Object.fromEntries(this.storedContributions.get(key)!.entries()) }
+        : {}),
     }
     try {
       mkdirSync(this.dir, { recursive: true })
@@ -136,42 +149,29 @@ export class SessionMemory {
     }
   }
 
-  /** The skills that a trigger brought into a session, and which of them are idle; a step changes both sets. */
-  waitingSkillsOf(key: string): { readonly joined: Set<string>; readonly idle: Set<string> } {
-    const joined = this.joinedSkills.get(key) ?? new Set<string>()
-    const idle = this.idleSkills.get(key) ?? new Set<string>()
-    this.joinedSkills.set(key, joined)
-    this.idleSkills.set(key, idle)
-    return { joined, idle }
-  }
-
-  /**
-   * Take the skills out of a session that the work has not needed since the last compaction, unless
-   * the focus names them (SRQ-RIZ-103). The compaction dropped their texts, so nothing is announced.
-   */
-  removeIdleSkills(key: string, focus: FocusState | undefined): void {
-    const { joined, idle } = this.waitingSkillsOf(key)
-    const named = focus ? namedIds(focus, "skill") : []
-    const removed = [...joined].filter((id) => idle.has(id) && !named.includes(id))
-    for (const id of removed) joined.delete(id)
-    this.heldSkills.set(key, new Map([...(this.heldSkills.get(key) ?? [])].filter(([id]) => !removed.includes(id))))
-    this.idleSkills.set(key, new Set(joined))
-  }
-
-  /** A deleted session is not remembered any more. */
+  /** A deleted session is not remembered any more; frees only `key` with zero cross-session leakage. */
   forget(key: string): void {
-    const notes = [this.recentPaths, this.pendingCompaction, this.reported, this.heldSkills, this.joinedSkills, this.idleSkills, this.calledManuals, this.advisedTargets, this.nudgedWakeUps, this.recordedFailures]
+    const notes = [
+      this.recentPaths,
+      this.reported,
+      this.calledManuals,
+      this.advisedTargets,
+      this.nudgedWakeUps,
+      this.recordedFailures,
+      this.sessionEpochs,
+      this.pendingQueues,
+      this.contributions,
+      this.storedContributions,
+    ]
     for (const note of notes) note.delete(key)
     if (this.dir !== undefined) removeFile(fileOf(this.dir, key))
   }
 
-  /** What the file of a session holds. A missing, damaged or idle file holds nothing: the texts come once more. */
-  private read(key: string): KeptSession | undefined {
+  /** What the file of a session holds. Accepts schema v2 (migrating to v3) and schema v3. */
+  private read(key: string): KeptSessionV3 | undefined {
     if (this.dir === undefined) return undefined
     try {
-      const kept = JSON.parse(readFileSync(fileOf(this.dir, key), "utf8")) as KeptSession
-      const isOfSession = kept.schema === SCHEMA && kept.runtime.sessionID === key
-      return isOfSession && this.now() - kept.savedAt <= KEEP_MS ? kept : undefined
+      return parseKeptSession(readFileSync(fileOf(this.dir, key), "utf8"), key, this.now(), KEEP_MS)
     } catch {
       return undefined
     }
@@ -207,7 +207,13 @@ function filesIn(dir: string): string[] {
   }
 }
 
-/** Whether an instruction left something to remember: it spoke, it belongs to the session, or it is over for good. */
+/** Whether an instruction left something to remember: it spoke, belongs to the session, awaits compaction recovery, or expired. */
 function hasHistory(ledger: RuleSessionLedger): boolean {
-  return ledger.fires > 0 || ledger.active || ledger.expired
+  return (
+    ledger.fires > 0 ||
+    ledger.active ||
+    ledger.expired ||
+    ledger.isLostByCompaction ||
+    ledger.knownText !== undefined
+  )
 }

@@ -5,14 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
 import { serviceStartLockPath } from "../src/service/address.js"
-import {
-  chainReport,
-  chainReportRevision,
-  resetChainReportCacheForTests,
-  warmChainReport,
-} from "../src/service/chain-report.js"
 import { resolveCurrentCliPath, startServiceOnDemand } from "../src/service/client.js"
-import { startRizzstructionsService } from "../src/service/server.js"
 
 test("resolveCurrentCliPath follows dist/current even when the caller loaded an older or pruned build", () => {
   const root = mkdtempSync(join(tmpdir(), "rizz-cli-path-"))
@@ -24,10 +17,8 @@ test("resolveCurrentCliPath follows dist/current even when the caller loaded an 
     writeFileSync(newCli, "// new build\n")
     writeFileSync(join(dist, "current"), "bbbbbbbbbbbb\n")
 
-    // Even when build-aaaaaaaaaaaa no longer exists on disk, dist/current wins.
     assert.equal(resolveCurrentCliPath(pathToFileURL(oldClient).href), newCli)
 
-    // Without dist/current, falls back to the caller's own sibling ../cli.js.
     rmSync(join(dist, "current"))
     const plainClient = join(root, "plain", "src", "service", "client.js")
     const plainCli = join(root, "plain", "src", "cli.js")
@@ -82,62 +73,5 @@ test("startServiceOnDemand spawns detached daemon in tmpdir rather than pinning 
   } finally {
     process.chdir(prevCwd)
     rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("chainReport loads asynchronously without blocking /healthz or cold /event calls and updates RuleCache once ready", async () => {
-  resetChainReportCacheForTests()
-  const root = mkdtempSync(join(tmpdir(), "rizz-async-chain-"))
-  const configDir = join(root, "config")
-  const stateDir = join(root, "state")
-  const reqcoonDir = join(root, "08_devOps_projects", "reqcoon", "dist", "src")
-  mkdirSync(join(root, ".reqcoon", "projects"), { recursive: true })
-  mkdirSync(configDir, { recursive: true })
-  mkdirSync(reqcoonDir, { recursive: true })
-
-  // Fake reqcoon CLI that sleeps 450ms before outputting a valid report JSON.
-  const fakeReport = JSON.stringify({
-    systems: [{ id: "demo", mode: "internal", root: join(root, "demo") }],
-    requirements: [],
-  })
-  writeFileSync(
-    join(reqcoonDir, "cli.js"),
-    `setTimeout(() => { process.stdout.write(${JSON.stringify(fakeReport)}); }, 200)\n`,
-  )
-  writeFileSync(
-    join(configDir, "targets.json"),
-    JSON.stringify({ version: 2, general: { reminders: [], domains: [] }, targets: {} }),
-  )
-
-  const env = { ...process.env, RIZZSTRUCTIONS_CONFIG_DIR: configDir, RIZZSTRUCTIONS_STATE_DIR: stateDir }
-  const service = await startRizzstructionsService({ configDir, env, announce: false })
-  try {
-    // Trigger background warm-up and verify the event loop is NOT frozen while fake reqcoon sleeps 450ms.
-    warmChainReport(configDir)
-    assert.equal(chainReportRevision(configDir), "pending")
-
-    const healthStart = Date.now()
-    const health = await fetch(`${service.url}/healthz`)
-    const healthMs = Date.now() - healthStart
-    assert.equal(health.status, 200)
-    assert.ok(healthMs < 150, `/healthz must not block behind reqcoon report (took ${healthMs}ms)`)
-
-    // Cold call returns undefined immediately rather than blocking synchronously.
-    const coldStart = Date.now()
-    const cold = chainReport(configDir)
-    assert.equal(cold, undefined)
-    assert.ok(Date.now() - coldStart < 100)
-
-    // Wait for background async load to finish, then verify cached report is populated and revision flips.
-    const deadline = Date.now() + 5000
-    while (chainReportRevision(configDir) !== "ready" && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 15))
-    }
-    assert.equal(chainReportRevision(configDir), "ready")
-    assert.equal(chainReport(configDir), fakeReport)
-  } finally {
-    await service.close()
-    resetChainReportCacheForTests()
-    rmSync(root, { recursive: true, force: true })
   }
 })

@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { xdgStateHome } from "@cmoniq/cmoniq-config"
 import { parseLogLine } from "@cmoniq/cmoniq-logging"
+import type { DeliveryEvidence } from "../service/history-protocol.js"
 import { canonicalRizzId } from "./catalog.js"
 
 /** Aggregated per-author-session adherence-check metrics for one check (`SRQ-RIZ-090`). */
@@ -29,16 +30,27 @@ export interface CheckAdherenceSummary {
   readonly noAuthorSession: number
 }
 
-/** Earliest non-withdrawal delivery timestamp (UTC epoch ms) per `(bareSessionId, canonicalRizzId)`. */
+/** Earliest non-withdrawal emission timestamp (UTC epoch ms) per `(bareSessionId, canonicalRizzId)`. */
 export type SessionDeliveryIndex = Map<string, Map<string, number>>
+
+/** Evidence tier associated with the earliest recorded emission per `(bareSessionId, canonicalRizzId)`. */
+export type SessionDeliveryEvidenceIndex = Map<string, Map<string, DeliveryEvidence>>
 
 /** Inputs to `evaluateCheckResults`. */
 export interface EvaluateCheckResultsOptions {
   readonly sessionDeliveries: SessionDeliveryIndex
+  /** Optional evidence map distinguishing confirmed handoff emissions from legacy estimates. */
+  readonly sessionDeliveryEvidence?: SessionDeliveryEvidenceIndex
   readonly rizzId?: string
   readonly sinceMs?: number
   readonly cmonLogDir?: string
   readonly env?: NodeJS.ProcessEnv
+}
+
+/** Summary of how many delivered check-result sessions relied on confirmed vs legacy evidence. */
+export interface CheckDeliveryEvidenceCounts {
+  readonly confirmedDeliveredSessions: number
+  readonly legacyEstimateDeliveredSessions: number
 }
 
 type CheckOutcome = "passed" | "failed" | "not-applicable" | "error"
@@ -48,26 +60,15 @@ const VALID_OUTCOMES: ReadonlySet<string> = new Set(["passed", "failed", "not-ap
 const RIZZ_ID_MARKER = Buffer.from("rizz_id", "utf8")
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/**
- * Parse a strict `YYYY-MM-DD` UTC calendar date into its inclusive `00:00:00.000Z` epoch timestamp,
- * returning `undefined` for malformed or non-existent calendar dates (such as `2026-02-30`).
- */
+/** Parse a strict `YYYY-MM-DD` UTC date into inclusive `00:00:00.000Z` ms (or `undefined` when invalid). */
 export function parseSinceDate(raw: string): number | undefined {
   const match = ISO_DATE_RE.exec(raw.trim())
   if (!match) return undefined
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
   const ms = Date.UTC(year, month - 1, day)
   const check = new Date(ms)
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== month - 1 ||
-    check.getUTCDate() !== day
-  ) {
-    return undefined
-  }
-  return ms
+  const valid = check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day
+  return valid ? ms : undefined
 }
 
 interface SessionCheckState {
@@ -91,13 +92,34 @@ export function bareSessionId(sessionKey: string): string {
   return colon >= 0 ? sessionKey.slice(colon + 1) : sessionKey
 }
 
-/** Record the earliest non-withdrawal delivery timestamp for `(sessionKey, rizzId)`. */
+function setDeliveryEvidence(
+  evidenceIndex: SessionDeliveryEvidenceIndex | undefined,
+  bare: string,
+  rizzId: string,
+  evidence: DeliveryEvidence | undefined,
+): void {
+  if (!evidenceIndex || !evidence) return
+  let evByRizz = evidenceIndex.get(bare)
+  if (!evByRizz) {
+    evByRizz = new Map<string, DeliveryEvidence>()
+    evidenceIndex.set(bare, evByRizz)
+  }
+  evByRizz.set(rizzId, evidence)
+}
+
+/**
+ * Record the earliest non-withdrawal emission timestamp for `(sessionKey, rizzId)`.
+ * Unknown handoff records (`evidence === "unknown"`) are ignored because emission is unproven.
+ */
 export function recordSessionDelivery(
   index: SessionDeliveryIndex,
   sessionKey: string,
   rizzId: string,
-  atMs: number,
+  emittedAtMs: number,
+  evidenceIndex?: SessionDeliveryEvidenceIndex,
+  evidence?: DeliveryEvidence,
 ): void {
+  if (evidence === "unknown") return
   const bare = bareSessionId(sessionKey).trim()
   if (!bare) return
   let byRizz = index.get(bare)
@@ -106,8 +128,11 @@ export function recordSessionDelivery(
     index.set(bare, byRizz)
   }
   const prev = byRizz.get(rizzId)
-  if (prev === undefined || atMs < prev) {
-    byRizz.set(rizzId, atMs)
+  if (prev === undefined || emittedAtMs < prev) {
+    byRizz.set(rizzId, emittedAtMs)
+    setDeliveryEvidence(evidenceIndex, bare, rizzId, evidence)
+  } else if (prev === emittedAtMs && evidence === "confirmed") {
+    setDeliveryEvidence(evidenceIndex, bare, rizzId, "confirmed")
   }
 }
 
@@ -295,8 +320,11 @@ function ingestCheckLine(
   if (outcome === "passed") prev.hasPassed = true
 }
 
-/** Scan `cmon-logging` archives and compute per-author-session adherence check summaries (`SRQ-RIZ-090`). */
-export function evaluateCheckResults(options: EvaluateCheckResultsOptions): readonly CheckAdherenceSummary[] {
+/** Scan `cmon-logging` archives and return per-check summaries alongside delivery evidence basis. */
+export function evaluateCheckResultsWithEvidence(options: EvaluateCheckResultsOptions): {
+  readonly checks: readonly CheckAdherenceSummary[]
+  readonly evidence: CheckDeliveryEvidenceCounts
+} {
   const env = options.env ?? process.env
   const targetRizzId = options.rizzId !== undefined ? canonicalRizzId(options.rizzId) : undefined
   const buckets = new Map<string, MutableCheckBucket>()
@@ -318,17 +346,24 @@ export function evaluateCheckResults(options: EvaluateCheckResultsOptions): read
     }
   }
 
-  return [...buckets.values()]
+  let confirmedDeliveredSessions = 0
+  let legacyEstimateDeliveredSessions = 0
+
+  const checks = [...buckets.values()]
     .sort((a, b) => a.rizzId.localeCompare(b.rizzId) || a.check.localeCompare(b.check) || a.where.localeCompare(b.where))
     .map((bucket) => {
       let failedDelivered = 0
       let failedNotDelivered = 0
       let passedDelivered = 0
       let passedNotDelivered = 0
-
       for (const [authorSession, state] of bucket.sessions.entries()) {
         const deliveredAt = options.sessionDeliveries.get(authorSession)?.get(bucket.rizzId)
         const deliveredBefore = deliveredAt !== undefined && deliveredAt < state.firstCountedAt
+        if (deliveredBefore) {
+          const ev = options.sessionDeliveryEvidence?.get(authorSession)?.get(bucket.rizzId) ?? "selection-only"
+          if (ev === "confirmed") confirmedDeliveredSessions += 1
+          else legacyEstimateDeliveredSessions += 1
+        }
         if (state.hasFailed) {
           if (deliveredBefore) failedDelivered += 1
           else failedNotDelivered += 1
@@ -337,7 +372,6 @@ export function evaluateCheckResults(options: EvaluateCheckResultsOptions): read
           else passedNotDelivered += 1
         }
       }
-
       return {
         check: bucket.check,
         rizzId: bucket.rizzId,
@@ -348,4 +382,10 @@ export function evaluateCheckResults(options: EvaluateCheckResultsOptions): read
         noAuthorSession: bucket.noAuthorSession,
       }
     })
+  return { checks, evidence: { confirmedDeliveredSessions, legacyEstimateDeliveredSessions } }
+}
+
+/** Scan `cmon-logging` archives and compute per-author-session adherence check summaries (`SRQ-RIZ-090`). */
+export function evaluateCheckResults(options: EvaluateCheckResultsOptions): readonly CheckAdherenceSummary[] {
+  return evaluateCheckResultsWithEvidence(options).checks
 }

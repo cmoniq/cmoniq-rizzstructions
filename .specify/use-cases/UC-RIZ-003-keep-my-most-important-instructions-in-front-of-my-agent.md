@@ -11,7 +11,7 @@ ai_reason: "Wording approved by Simon on 2026-12-26."
 >
 > **Required by:** [PRQ-RIZ-002](../intent/PRQ-RIZ-002-important-instructions-stay-present.md)
 >
-> **Realised by:** `src/core/engine.ts`, `src/core/activation.ts`, `src/core/known-text.ts`, `src/core/idle-skills.ts`, `src/core/withdrawal.ts`, `src/targets/reminders.ts`, `src/skills/held-skills.ts`, `src/tools/rizzstructions-tool.ts`
+> **Realised by:** `src/core/engine.ts`, `src/core/lifecycle-policy.ts`, `src/core/session-ledger.ts`, `src/core/session-ledger-commit.ts`, `src/core/known-text.ts`, `src/core/compose-message.ts`, `src/targets/reminders.ts`, `src/skills/held-skills.ts`, `src/tools/rizzstructions-tool.ts`
 >
 > **Needs before it can be realised:** nothing
 
@@ -42,7 +42,7 @@ The registry contains prompts and rizzstructions is wired as a tool of `ide-adap
 ## Alternative flows
 
 - **2a. A skill trigger matches the work:** rizzstructions injects the full skill if the context does not hold it.
-- **2b. An injected prompt leaves the session (its scope leaves or its `until` holds):** rizzstructions stops injecting that prompt and withdraws it, or writes a withdrawal notice into the session if the agentic IDE cannot withdraw it.
+- **2b. An active prompt leaves the session (its scope leaves, focus drops it, or its `until` holds):** one-off conditional instructions end their activation window silently without writing a withdrawal notice while preserving once-per-turn nudge memory and recording the deactivation transition in session history; ongoing prompts (scope rules, reminders, skills, and standing obligations) stop being injected, record the deactivation transition in session history, and emit one origin-specific withdrawal notice (or terraform fallback when the agentic IDE cannot remove prior context) only while their text still stands in context — never for unsent items or texts already dropped by compaction.
 - **3a. The session is compacted:** rizzstructions removes every skill that the work has not needed since the previous compaction, and injects the full form of every reminder, rule and skill that is still active.
 - **4a. Any instruction cannot be delivered:** rizzstructions reports each missing instruction and the failure reason to the agent without blocking the session.
 
@@ -57,5 +57,5 @@ The registry contains prompts and rizzstructions is wired as a tool of `ide-adap
 | # | Criterion | How it is checked |
 |---|---|---|
 | 1 | Reminders, rules and skills speak in full when they start to belong to the session, and after a compaction while they still belong to the session | test |
-| 2 | While the context holds a prompt, only a new match of a conditional instruction on the moment itself (excluding a standing `requestMatches` match on an already-open request) brings its nudge form, at most once per message; trigger activation, same-step handoff and withdrawal notices work | test |
+| 2 | While the context holds a prompt, only a new match of a conditional instruction on the moment itself (excluding a standing `requestMatches` match on an already-open request) brings its nudge form, at most once per message; trigger activation, same-step handoff, silent one-off expiry, and explicit ongoing withdrawal notices (only while held in context) work | test |
 | 3 | Due prompts deliver through `ide-adapter` on every event, and undeliverable instructions are reported without blocking | test |

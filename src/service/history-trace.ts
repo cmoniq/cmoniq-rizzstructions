@@ -1,4 +1,4 @@
-import type { InjectionStepRecord } from "./history-protocol.js"
+import { recordEvidenceOf, type DeliveryEvidence, type InjectionStepRecord } from "./history-protocol.js"
 import { HistoryStore } from "./history-store.js"
 
 /**
@@ -24,6 +24,8 @@ export interface HistoryTraceEntry {
   /** The form of a delivered instruction. */
   readonly form?: string
   readonly reason?: string
+  /** Delivery evidence quality (`confirmed`, `unconfirmed-legacy`, `unknown`, or `selection-only`). */
+  readonly evidence?: DeliveryEvidence
 }
 
 /** What the reader of the trace asks for. */
@@ -38,9 +40,12 @@ export interface HistoryTraceFilter {
 function entriesOfRecords(records: readonly InjectionStepRecord[]): HistoryTraceEntry[] {
   const entries: HistoryTraceEntry[] = []
   for (const record of records) {
-    const step = { at: record.at, sessionID: record.session, program: record.program }
-    for (const delivery of record.deliveries ?? []) {
-      entries.push({ ...step, ruleId: delivery.id, event: record.moment, action: "delivered", form: delivery.form, reason: delivery.reason })
+    const evidence = recordEvidenceOf(record)
+    const step = { at: record.at, sessionID: record.session, program: record.program, evidence }
+    if (evidence !== "unknown") {
+      for (const delivery of record.deliveries ?? []) {
+        entries.push({ ...step, ruleId: delivery.id, event: record.moment, action: "delivered", form: delivery.form, reason: delivery.reason })
+      }
     }
     for (const transition of record.transitions ?? []) {
       entries.push({ ...step, ruleId: transition.id, event: record.moment, action: transition.kind, reason: transition.reason })

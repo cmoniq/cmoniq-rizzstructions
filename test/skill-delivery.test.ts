@@ -179,13 +179,18 @@ test("the service names the skill that stopped belonging to the session", async 
       configDir: fixture.configDir,
     })
 
-    // The skill leaves the session with a notice in the transcript: the transcript of the host
-    // keeps what was said, and nothing can be taken out of it again.
-    assert.equal(answer.withdrawals.length, 1)
-    assert.equal(answer.withdrawals[0]?.id, "web-craft")
-    assert.equal(answer.withdrawals[0]?.owner, "skills")
-    assert.equal(answer.withdrawals[0]?.reason, "not-belonging")
-    assert.match(answer.withdrawals[0]?.text ?? "", /web-craft/)
+    // The skill leaves the session with a notice in the transcript alongside its domain's rules:
+    // the transcript of the host keeps what was said, and nothing can be taken out of it again.
+    const skillWithdrawals = answer.withdrawals.filter((withdrawal) => withdrawal.owner === "skills")
+    assert.equal(skillWithdrawals.length, 1)
+    assert.equal(skillWithdrawals[0]?.id, "web-craft")
+    assert.equal(skillWithdrawals[0]?.owner, "skills")
+    assert.equal(skillWithdrawals[0]?.reason, "not-belonging")
+    assert.match(skillWithdrawals[0]?.text ?? "", /web-craft/)
+    assert.ok(
+      answer.withdrawals.some((withdrawal) => withdrawal.id === "rule:domain:web-design"),
+      "the domain rules withdraw alongside the domain's skill under the unified lifecycle",
+    )
     // The skill leaves the session with a terraform that names its origin: the transcript of the
     // host keeps what was said, and the terraform tells the reader to take the sections out.
     const terraform = answer.deliveries.find((delivery) => delivery.id === "skill:web-craft:terraform")

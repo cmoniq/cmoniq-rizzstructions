@@ -16,6 +16,7 @@ import {
   type TargetRegistry,
 } from "../src/index.js"
 import { closeLogger, optionalLogger } from "../src/logging/logger.js"
+import { installFixtureContributionDeck } from "./contribution-companion-fixture.js"
 
 /**
  * rizzstructions as a tool of the agentic IDE adapter interface: the plugin of Claude Code hands
@@ -297,14 +298,31 @@ test("the rules are found where a user of any agent keeps them", () => {
   }
 })
 
-test("rizzstructions runs after state-publishing tools on prompt events and sees fresh phase=reading", async () => {
+test("rizzstructions runs after state-publishing tools on prompt events and sees fresh contribution state", async () => {
   const fixture = writeFixture()
   const toolsFile = join(fixture.configDir, "cmoniq-tools.json")
   writeFileSync(
     toolsFile,
     JSON.stringify({ version: 1, tools: { rattorney: { enabled: true } } }),
   )
-  const baseEnv = { ...fixture.env, CMONIQ_TOOLS_FILE: toolsFile }
+  const baseEnv = { ...fixture.env, XDG_CONFIG_HOME: join(fixture.configDir, "xdg-config"), CMONIQ_TOOLS_FILE: toolsFile }
+  const compiled = installFixtureContributionDeck(baseEnv, {
+    tool: "beacon",
+    files: { "files/reading.md": "Four-ears request reading for {{session}}." },
+    contributions: [
+      {
+        id: "reading-cue",
+        label: "four-ears request reading",
+        wireId: "request-reading",
+        on: ["prompt"],
+        priority: "high",
+        cadence: "per-turn",
+        factKeys: ["session"],
+        forms: { fullFile: "files/reading.md", brief: "Read {{session}}.", nudge: "Read." },
+      },
+    ],
+  })
+  const entry = compiled.get("beacon/reading-cue")!
   const service = await startRizzstructionsService({
     configDir: fixture.configDir,
     port: 0,
@@ -326,15 +344,23 @@ test("rizzstructions runs after state-publishing tools on prompt events and sees
       async handle(event) {
         if (event.kind !== "prompt") return []
         orderSeen.push("producer")
-        await publishServiceState(
-          {
+        await fetch(`${service.url}/state`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
             program: event.ide,
             session: event.sessionId,
-            namespace: "contract",
-            value: { phase: "reading", isChatOnly: false },
-          },
-          { env, startOnDemand: false },
-        )
+            contribute: {
+              owner: "beacon",
+              id: "reading-cue",
+              revision: 1,
+              contract: 1,
+              content: { ref: entry.ref, digest: entry.digest },
+              facts: { session: event.sessionId },
+              observedAt: new Date().toISOString(),
+            },
+          }),
+        })
         return []
       },
     }

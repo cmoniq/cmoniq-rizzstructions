@@ -1,7 +1,14 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { DEFAULT_ARCHIVE_KEEP_DAYS, DEFAULT_MAX_ARCHIVE_BYTES, moveIdleHistories, pruneHistoryArchive } from "./history-archive.js"
-import { emptyScopes, historyFileName, historyKey, type InjectionStepRecord, type SessionSummary } from "./history-protocol.js"
+import {
+  historyFileName,
+  historyKey,
+  recordEvidenceOf,
+  type InjectionStepRecord,
+  type SessionSummary,
+} from "./history-protocol.js"
+import { deduplicateStepRecords, summarizeSessionRecords, withoutDeliveryText } from "./history-dedup.js"
 import { mtimeOf, sizeOf } from "./history-file.js"
 import { firstLineOf, lastRecordOf, parseLine } from "./history-lines.js"
 
@@ -269,13 +276,15 @@ export class HistoryStore {
       if (filter.program !== undefined && filter.program !== program) return []
       if (filter.session !== undefined && filter.session !== session) return []
     }
-    const own = this.recordsOf(file)
+    const own = deduplicateStepRecords(this.recordsOf(file))
     if (!this.readOnly) this.stamps.set(file, this.stampOf(file))
     const records: InjectionStepRecord[] = []
     for (const record of own) {
       if (!this.readOnly) this.remember(file, record.seq)
       if (filter.after !== undefined && record.seq <= filter.after) continue
-      records.push(filter.includeText ? record : withoutText(record))
+      const normalized: InjectionStepRecord =
+        record.evidence !== undefined ? record : { ...record, evidence: recordEvidenceOf(record) }
+      records.push(filter.includeText ? normalized : withoutDeliveryText(normalized))
     }
     return records
   }
@@ -331,28 +340,13 @@ export class HistoryStore {
    */
   private summaryOf(file: string): Omit<SessionSummary, "live"> | undefined {
     const { program, session } = this.identitiesOf(file)
-    const records = this.recordsOf(file)
+    const records = deduplicateStepRecords(this.recordsOf(file))
     if (records.length === 0) return undefined
     const stamp = this.stampOf(file)
     const known = this.summaryCache.get(file)
     if (known && known.stamp === stamp) return known.summary
-    const last = records[records.length - 1]
-    let deliveries = 0
-    let tokens = 0
-    for (const record of records) {
-      deliveries += record.deliveries.length
-      for (const delivery of record.deliveries) tokens += delivery.tokens
-    }
-    const summary: Omit<SessionSummary, "live"> = {
-      program,
-      session,
-      startedAt: records[0].at,
-      lastAt: last.at,
-      steps: records.length,
-      totalDeliveries: deliveries,
-      totalTokens: tokens,
-      scopes: last.scopes ?? emptyScopes(),
-    }
+    const summary = summarizeSessionRecords(program, session, records)
+    if (!summary) return undefined
     this.summaryCache.set(file, { stamp, summary })
     return summary
   }
@@ -360,17 +354,5 @@ export class HistoryStore {
   /** The stamp of a file: the moment it changed and its size. */
   private stampOf(file: string): string {
     return `${mtimeOf(join(this.dir, file)) ?? 0}:${sizeOf(join(this.dir, file))}`
-  }
-}
-
-/** The record without the text of its instructions — the fast shape of a heatmap. */
-function withoutText(record: InjectionStepRecord): InjectionStepRecord {
-  if (!record.deliveries || record.deliveries.length === 0) return record
-  return {
-    ...record,
-    deliveries: record.deliveries.map((delivery) => {
-      const { text: _text, ...rest } = delivery
-      return rest
-    }),
   }
 }

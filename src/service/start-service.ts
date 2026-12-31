@@ -7,7 +7,7 @@ import type { Logger } from "@cmoniq/cmoniq-logging"
 import { TOOL_NAME } from "../lifecycle/tools-registration.js"
 import { optionalLogger } from "../logging/logger.js"
 import { addressIsAlive, readServiceAddress, serviceStartLockPath } from "./address.js"
-import { resolveNodeInterpreter } from "./chain-report.js"
+import { resolveNodeInterpreter } from "./node-interpreter.js"
 import { readSupervisorCommand } from "./cmoniq-tools.js"
 
 /** How long a client waits for a service that is starting. */
@@ -83,6 +83,7 @@ export async function startServiceOnDemand(
     }
     try {
       // Pin the detached daemon to tmpdir() so it never holds a session worktree's cwd open.
+      // connection: outside — the service of rizzstructions itself, or the service manager that owns it
       const child = spawn(command, args, {
         cwd: tmpdir(),
         detached: true,

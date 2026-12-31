@@ -1,5 +1,8 @@
 import type { PromptDeliveryForm, PromptPriority } from "../core/prompt.js"
 import type { IdentificationOutcome } from "./identification.js"
+import type { ServiceHandoffAnswer, ServiceHandoffPlan } from "./handoff-protocol.js"
+
+export * from "./handoff-protocol.js"
 
 /**
  * The protocol of the rizzstructions service.
@@ -106,6 +109,16 @@ export interface ServiceEventRequest extends ServiceSession {
   readonly overrides?: Partial<HookFactOverrides>
   /** The registry the rules are read from; the service reads its own when the client names none. */
   readonly configDir?: string
+  /** Delivery commit mode: `"handoff"` defers delivery/history commit until `POST /handoff` confirms emission. */
+  readonly commitMode?: "handoff"
+  /** Unique client-generated correlation id for `POST /handoff` confirmation. */
+  readonly eventId?: string
+  /** Canonical IDE event kind (`prompt`, `tool.before`, `tool.after`, `compaction.before`, `compaction.after`, `session.end`). */
+  readonly eventKind?: string
+  /** Whether the host supports SRQ-HRN-101 context section marks (and `squirrelevant` is enabled). */
+  readonly includeContextMarks?: boolean
+  /** True for prompt-only hosts (e.g. Antigravity) whose tool calls cannot carry `say`. */
+  readonly promptOnlyHost?: boolean
 }
 
 /**
@@ -250,6 +263,8 @@ export interface ServiceEventAnswer {
   readonly missing: readonly ServiceMissing[]
   /** The skills that stopped belonging to the session. */
   readonly withdrawals: readonly ServiceWithdrawal[]
+  /** Server-composed delivery plan and correlation token when `commitMode: "handoff"` was requested. */
+  readonly handoff?: ServiceHandoffPlan
 }
 
 /** The answer of the service when the request itself is wrong. */
@@ -262,7 +277,7 @@ export interface ServiceFailure {
 }
 
 /** Every answer of the service. */
-export type ServiceAnswer = ServiceEventAnswer | ServiceFailure
+export type ServiceAnswer = ServiceEventAnswer | ServiceHandoffAnswer | ServiceFailure
 
 /**
  * The error a publisher reported as the state of its namespace.
@@ -283,7 +298,7 @@ export function publishedError(value: unknown): string | undefined {
 
 /** Is the answer of the service a delivery answer? */
 export function isEventAnswer(answer: ServiceAnswer): answer is ServiceEventAnswer {
-  return answer.ok
+  return answer.ok && "deliveries" in answer
 }
 
 export interface HookFactOverrides {

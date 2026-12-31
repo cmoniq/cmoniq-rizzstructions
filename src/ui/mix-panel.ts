@@ -14,6 +14,7 @@
 export const MIX_PANEL_VIEW = `
 const MIX_PANEL = {
   picked: null,
+  pickedSeq: null,
   body: null,
   prompt: null,
   limit: 50,
@@ -115,7 +116,14 @@ function mixDrawDetail() {
   }
   const heading = document.createElement("div");
   heading.className = "lc-group-label mix-detail-heading";
-  heading.textContent = prompt.id + " · " + (prompt.scopeId || scopeColourOf(prompt.kind).label);
+  const evidenceNote = prompt.evidence === "selection-only"
+    ? " · selection only (legacy)"
+    : prompt.evidence === "mixed"
+      ? " · mixed evidence (includes legacy selection-only)"
+      : prompt.evidence === "unconfirmed-legacy"
+        ? " · unconfirmed legacy"
+        : "";
+  heading.textContent = prompt.id + " · " + (prompt.scopeId || scopeColourOf(prompt.kind).label) + evidenceNote;
   detail.appendChild(heading);
   const deliveries = document.createElement("ul");
   deliveries.className = "mix-deliveries";
@@ -124,16 +132,26 @@ function mixDrawDetail() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    const picked = MIX_PANEL.picked === delivery.id;
+    const picked = MIX_PANEL.picked === delivery.id && (MIX_PANEL.pickedSeq === null || MIX_PANEL.pickedSeq === delivery.seq);
     button.className = "lc-row mix-delivery" + (picked ? " selected" : "");
     button.setAttribute("aria-pressed", picked ? "true" : "false");
     button.dataset.delivery = delivery.id;
+    button.dataset.seq = String(delivery.seq);
+    if (delivery.evidence) button.dataset.evidence = delivery.evidence;
+    const bytesPart = delivery.bytes > 0 ? " · " + delivery.bytes + " B" : "";
+    const evPart = delivery.evidence && delivery.evidence !== "confirmed"
+      ? " · " + mixEvidenceLabel(delivery.evidence)
+      : delivery.evidence === "confirmed"
+        ? " · confirmed"
+        : "";
     button.textContent =
       "step " + delivery.step +
       " · " + (delivery.moment || "step") +
       " · " + delivery.form +
       " · " + delivery.reason +
-      " · " + delivery.tokens + " tokens";
+      " · " + delivery.tokens + " tokens" +
+      bytesPart +
+      evPart;
     button.addEventListener("click", () => mixPickDelivery(delivery));
     item.appendChild(button);
     deliveries.appendChild(item);
@@ -187,10 +205,12 @@ function mixLoadingNode(label) {
  * The timeline picks a delivery of a lane; that delivery can lie behind the window of a
  * prompt with many deliveries, and a pick that shows nothing is a pick that is lost.
  */
-function mixRevealDelivery(id) {
+function mixRevealDelivery(id, seq) {
   const prompt = MIX.allPrompts.find((entry) => entry.id === MIX.selected);
   if (!prompt) return;
-  const index = prompt.deliveries.findIndex((delivery) => delivery.id === id);
+  const index = prompt.deliveries.findIndex((delivery) =>
+    delivery.id === id && (seq === undefined || seq === null || delivery.seq === seq),
+  );
   if (index < 0 || index < MIX_PANEL.limit) return;
   MIX_PANEL.limit = index + 1;
   mixDrawDetail();
@@ -207,7 +227,8 @@ let mixDeliverySeq = 0;
 async function mixPickDelivery(delivery) {
   const seq = ++mixDeliverySeq;
   MIX_PANEL.picked = delivery.id;
-  mixRevealDelivery(delivery.id);
+  MIX_PANEL.pickedSeq = delivery.seq;
+  mixRevealDelivery(delivery.id, delivery.seq);
   mixDrawDetail();
   const body = MIX_PANEL.body;
   if (!body) return;
@@ -230,6 +251,11 @@ async function mixPickDelivery(delivery) {
     const transition = record ? (record.transitions || []).find((entry) => entry.id === delivery.id) : null;
     const lines = [];
     lines.push(found && found.text ? found.text : "(no text)");
+    const recEvidence = record ? mixEvidenceOf(record) : (delivery.evidence || "selection-only");
+    const meta = ["evidence: " + mixEvidenceLabel(recEvidence)];
+    if (found && typeof found.bytes === "number") meta.push("bytes: " + found.bytes);
+    if (found && found.boundary) meta.push("boundary: " + found.boundary);
+    lines.push(meta.join(" · "));
     if (transition && transition.followUpAction) lines.push("follow up: " + transition.followUpAction);
     if (record && record.work) {
       const work = [];

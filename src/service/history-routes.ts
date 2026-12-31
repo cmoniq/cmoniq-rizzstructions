@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { historyKey, type InjectionStepRecord } from "./history-protocol.js"
+import { historyKey, recordEvidenceOf, type InjectionStepRecord } from "./history-protocol.js"
 import type { HistoryStore } from "./history-store.js"
 
 /**
@@ -124,7 +124,9 @@ export function streamSteps(
     const key = historyKey(record.program, record.session)
     if (record.seq <= (sent.get(key) ?? filter.after)) return
     sent.set(key, record.seq)
-    const body = includeText ? record : withoutText(record)
+    const normalized: InjectionStepRecord =
+      record.evidence !== undefined ? record : { ...record, evidence: recordEvidenceOf(record) }
+    const body = includeText ? normalized : withoutText(normalized)
     response.write(`id: ${record.seq}\ndata: ${JSON.stringify(body)}\n\n`)
   }
   for (const record of history.read({ ...filter, includeText })) write(record)

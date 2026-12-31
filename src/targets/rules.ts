@@ -13,8 +13,8 @@ const RULE_OWNER = "project-handbooks"
 /** The priority of the rules of a scope: they hold for as long as the scope holds. */
 const RULE_PRIORITY: PromptPriority = "high"
 
-/** The rule files that were read, with the moment they were read. */
-const fileCache = new Map<string, { readonly mtimeMs: number; readonly content: string }>()
+/** The rule files that were read, with the moment and byte size they were read at. */
+const fileCache = new Map<string, { readonly mtimeMs: number; readonly size: number; readonly content: string }>()
 
 /**
  * The content of a rule file of the registry.
@@ -27,9 +27,9 @@ function readRuleFile(configDir: string, relative: string): string {
   try {
     const stat = statSync(path)
     const cached = fileCache.get(path)
-    if (cached && cached.mtimeMs === stat.mtimeMs) return cached.content
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.content
     const content = readFileSync(path, "utf8")
-    fileCache.set(path, { mtimeMs: stat.mtimeMs, content })
+    fileCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, content })
     return content
   } catch {
     return ""

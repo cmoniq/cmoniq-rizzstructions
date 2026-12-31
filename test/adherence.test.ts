@@ -3,9 +3,10 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { rizzplayPath, writeStoredRizzplay, type Rizzplay } from "@cmoniq/cmoniq-rizzler"
 import { AdherenceDirectoryError, evaluateAdherence, parseSinceDate } from "../src/adherence/evaluate.js"
 import type { InjectionStepRecord } from "../src/service/history-protocol.js"
@@ -419,7 +420,7 @@ test("CLI adherence supports --json, --rizz, --history, missing default history,
     assert.equal(parsed.sessionsScanned, 1)
     assert.equal(parsed.totals.followed, 1)
     assert.equal(parsed.rizzes.filter((r) => r.source === "playbook").length, 2)
-    assert.equal(parsed.rizzes.filter((r) => r.source === "builtin").length, 8)
+    assert.equal(parsed.rizzes.filter((r) => r.source === "builtin").length, 1)
 
     const filtered = await runCliInProcess(["adherence", "--history", historyDir, "--config", configDir, "--rizz", "reminder:run-tests", "--json"], { env })
     assert.equal(filtered.status, 0, filtered.stderr)
@@ -523,61 +524,33 @@ test("--since filters records strictly at the inclusive UTC midnight boundary an
   })
 })
 
-test("classifies built-in engine prompts as source builtin and evaluates request-reading and requirement-identification across MCP and CLI spellings", async () => {
+test("classifies remaining built-in engine prompts as source builtin and measures reqcoon requirement-identification via rizzplay contribution aliases", async () => {
   await withTempWorkspace(async ({ configDir, historyDir, xdgConfig }) => {
     writePlaybook(configDir, { general: {} })
+    const reqcoonRizzplayPath = resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../reqcoon/rizzplay/reqcoon.json",
+    )
+    const reqcoonRizzplay = JSON.parse(readFileSync(reqcoonRizzplayPath, "utf8")) as Rizzplay
+    writeRizzplay(xdgConfig, "reqcoon", reqcoonRizzplay)
     writeHistory(join(historyDir, "claude-code__builtins.jsonl"), [
-      // request-reading followed by Antigravity/Claude MCP tool, OpenCode tool, CLI command, and missed once.
-      makeRecord({ seq: 1, at: 1000, deliveries: [{ id: "request-reading", form: "full", reason: "activation", tokens: 20 }] }),
-      makeRecord({ seq: 2, at: 1100, work: { tool: "mcp__rattorney__read_request" } }),
-      makeRecord({ seq: 3, at: 2000, deliveries: [{ id: "request-reading", form: "brief", reason: "activation", tokens: 10 }] }),
-      makeRecord({ seq: 4, at: 2100, work: { tool: "rattorney_read_request" } }),
-      makeRecord({ seq: 5, at: 3000, deliveries: [{ id: "request-reading", form: "nudge", reason: "activation", tokens: 5 }] }),
-      makeRecord({ seq: 6, at: 3100, work: { tool: "Bash", command: "rattorney request reading --session s1 --stdin" } }),
-      makeRecord({ seq: 7, at: 4000, deliveries: [{ id: "request-reading", form: "nudge", reason: "activation", tokens: 5 }] }),
-      makeRecord({ seq: 8, at: 4100, work: { tool: "Bash", command: "echo \"rattorney request reading\"" } }),
-
-      // requirement-identification followed by MCP search, MCP show, CLI search, and missed on quoted prose.
+      // Historical wireId deliveries + canonical reqcoon/requirement-identification delivery.
       makeRecord({ seq: 9, at: 5000, deliveries: [{ id: "requirement-identification", form: "full", reason: "activation", tokens: 20 }] }),
       makeRecord({ seq: 10, at: 5100, work: { tool: "mcp__reqcoon__reqcoon_search" } }),
-      makeRecord({ seq: 11, at: 6000, deliveries: [{ id: "requirement-identification", form: "brief", reason: "activation", tokens: 10 }] }),
+      makeRecord({ seq: 11, at: 6000, deliveries: [{ id: "reqcoon/requirement-identification", form: "brief", reason: "activation", tokens: 10 }] }),
       makeRecord({ seq: 12, at: 6100, work: { tool: "reqcoon_show" } }),
       makeRecord({ seq: 13, at: 7000, deliveries: [{ id: "requirement-identification", form: "nudge", reason: "activation", tokens: 5 }] }),
       makeRecord({ seq: 14, at: 7100, work: { tool: "Bash", command: "reqcoon search --project rattorney worktree" } }),
       makeRecord({ seq: 15, at: 8000, deliveries: [{ id: "requirement-identification", form: "nudge", reason: "activation", tokens: 5 }] }),
       makeRecord({ seq: 16, at: 8100, work: { tool: "Bash", command: "echo \"reqcoon show SRQ-RIZ-086\"" } }),
-
-      // Non-measurable built-in engine prompts remain source: "builtin" and unmeasurable.
-      makeRecord({
-        seq: 17,
-        at: 9000,
-        deliveries: [
-          { id: "accountability-card", form: "full", reason: "activation", tokens: 15 },
-          { id: "post-edit-mirror", form: "brief", reason: "activation", tokens: 10 },
-          { id: "quota-advice", form: "nudge", reason: "activation", tokens: 8 },
-        ],
-      }),
     ])
 
     const report = await evaluateAdherence({ historyDir, configDir, env: { XDG_CONFIG_HOME: xdgConfig } })
     const byId = new Map(report.rizzes.map((r) => [r.id, r]))
 
-    assert.deepEqual(byId.get("request-reading"), {
-      id: "request-reading",
-      source: "builtin",
-      measurable: true,
-      deliveries: 4,
-      followed: 3,
-      notFollowed: 1,
-      notNeeded: 0,
-      unmeasurable: 0,
-      lastDeliveredAt: 4000,
-      lastFollowedAt: 3000,
-    })
-
     assert.deepEqual(byId.get("requirement-identification"), {
       id: "requirement-identification",
-      source: "builtin",
+      source: "rizzplay",
       measurable: true,
       deliveries: 4,
       followed: 3,
@@ -588,17 +561,15 @@ test("classifies built-in engine prompts as source builtin and evaluates request
       lastFollowedAt: 7000,
     })
 
-    for (const id of ["accountability-card", "post-edit-mirror", "quota-advice"]) {
-      assert.equal(byId.get(id)?.source, "builtin")
-      assert.equal(byId.get(id)?.measurable, false)
-      assert.equal(byId.get(id)?.unmeasurable, 1)
+    for (const migrated of ["quota-advice", "request-reading", "accountability-card", "post-edit-mirror", "offline-mode", "deferred-wakeup"]) {
+      assert.equal(byId.has(migrated), false, `${migrated} must come from its owner rizzplay, not builtin`)
     }
 
-    for (const id of ["chain-propagation-instruction", "stale-mcp-server", "offline-mode"]) {
-      assert.equal(byId.get(id)?.source, "builtin")
-      assert.equal(byId.get(id)?.measurable, false)
-      assert.equal(byId.get(id)?.deliveries, 0)
-    }
+    assert.equal(byId.get("chain-propagation-instruction")?.source, "rizzplay")
+    assert.equal(byId.get("chain-propagation-instruction")?.measurable, false)
+    assert.equal(byId.get("stale-mcp-server")?.source, "builtin")
+    assert.equal(byId.get("stale-mcp-server")?.measurable, false)
+    assert.equal(byId.get("stale-mcp-server")?.deliveries, 0)
   })
 })
 

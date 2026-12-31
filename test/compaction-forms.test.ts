@@ -60,12 +60,12 @@ test("a text that a compaction took out of the session is new when its scope is 
     (await engine.evaluate("s1", event, {}, sink)).map(({ form, reason }) => [form, reason])
 
   assert.deepEqual(await formsOf("prompt"), [["full", "activation"]])
-  // The scope leaves with the compaction, and comes back later: the text belongs to the session anew.
+  // The scope leaves with the compaction: compaction already dropped the text from context so no withdrawal notice is sent (SRQ-RIZ-049 / t-91ce46).
   hasScope = false
-  assert.deepEqual(await formsOf("compaction"), [["withdrawal", undefined]])
+  assert.deepEqual(await formsOf("compaction"), [])
   hasScope = true
   assert.deepEqual(await formsOf("prompt"), [["full", "activation"]])
-  // Without a compaction, a text that left comes in full again as well.
+  // Without a compaction, the text still stands in context so leaving emits one withdrawal notice, and returning brings full again.
   hasScope = false
   assert.deepEqual(await formsOf("prompt"), [["withdrawal", undefined]])
   hasScope = true

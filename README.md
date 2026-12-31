@@ -50,7 +50,7 @@ WITHOUT rizzstructions — static AGENTS.md either stays tiny or bloats every tu
 
 WITH rizzstructions — deterministic routing + one full delivery per context:
   1. match       Layer 0 focus -> Layer 1 repo/path/host/keyword signals (<1 ms, zero LLM)
-  2. window      opens conditional instructions on trigger, closes cleanly at turn-end or until-condition
+  2. window      opens conditional instructions on trigger; expires one-off reminders silently and withdraws emitted ongoing rules explicitly
   3. deliver     brings the full text once, again after a compaction, and stays silent while the context holds it
   4. govern      compiles sibling rizzplays & selectively adopts native skills without touching IDE settings
 ```

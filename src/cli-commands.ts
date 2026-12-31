@@ -60,9 +60,9 @@ export const LEVELS: LevelNode = {
     },
     {
       name: "trace",
-      summary: "print the trace of the moments",
-      usage: "[--session <id>] [--tail <n>] [--history <dir>] [--json]",
-      flags: ["--session", "--tail", "--history", "--json"],
+      summary: "print the trace of the moments, or the opening-footprint summary with --opening",
+      usage: "[--session <id>] [--tail <n>] [--history <dir>] [--opening] [--json]",
+      flags: ["--session", "--tail", "--history", "--opening", "--json"],
       children: [],
     },
     {

@@ -66,6 +66,7 @@ export async function callService(
   const startedAt = Date.now()
   const slowThreshold = init.slowCallMs ?? SLOW_SERVICE_CALL_MS
   try {
+    // connection: outside — the service of rizzstructions itself
     const response = await fetch(url, {
       headers: init.headers,
       ...(init.body !== undefined ? { body: init.body } : {}),

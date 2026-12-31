@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { installFixtureContributionDeck } from "./contribution-companion-fixture.js"
 import {
   claimStartLock,
   clearServiceAddress,
@@ -66,24 +67,48 @@ function makeConfigDir(): string {
 async function startService(
   configDir: string,
   options: { withRattorney?: boolean } = {},
-): Promise<RizzstructionsService> {
+): Promise<RizzstructionsService & { readonly fixtureCardDigest?: string }> {
   const toolsFile = join(configDir, "cmoniq-tools.json")
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    XDG_CONFIG_HOME: join(configDir, "xdg-config"),
+    CMONIQ_TOOLS_FILE: toolsFile,
+    RIZZSTRUCTIONS_CONFIG_DIR: join(configDir, "playbook"),
+  }
+  let fixtureCardDigest: string | undefined
   if (options.withRattorney !== false) {
     writeFileSync(
       toolsFile,
       JSON.stringify({ version: 1, tools: { rattorney: { package: "@cmoniq/cmoniq-rattorney" } } }),
     )
+    const compiled = installFixtureContributionDeck(env, {
+      tool: "beacon",
+      files: { "files/card.md": "Active work: {{summary}}." },
+      contributions: [
+        {
+          id: "session-card",
+          label: "active session card",
+          wireId: "accountability-card",
+          on: ["prompt"],
+          priority: "high",
+          cadence: "per-turn",
+          factKeys: ["summary"],
+          forms: {
+            fullFile: "files/card.md",
+            brief: "Active work: {{summary}}.",
+            nudge: "Active: {{summary}}.",
+          },
+        },
+      ],
+    })
+    fixtureCardDigest = compiled.get("beacon/session-card")?.digest
   }
-  return startRizzstructionsService({
-    configDir,
-    port: 0,
-    announce: false,
-    env: { ...process.env, CMONIQ_TOOLS_FILE: toolsFile, RIZZSTRUCTIONS_CONFIG_DIR: join(configDir, "playbook") },
-  })
+  const service = await startRizzstructionsService({ configDir, port: 0, announce: false, env })
+  return Object.assign(service, { fixtureCardDigest })
 }
 
 /** Publish the state of a session. */
-async function publish(service: RizzstructionsService, publication: StatePublication): Promise<void> {
+async function publish(service: RizzstructionsService, publication: StatePublication | Record<string, unknown>): Promise<void> {
   const res = await fetch(`${service.url}/state`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -129,15 +154,22 @@ test("the state a program publishes switches its instruction on", async () => {
     await publish(service, {
       program: "claude-code",
       session: "s1",
-      namespace: "contract",
-      value: CONTRACT_STATE,
+      contribute: {
+        owner: "beacon",
+        id: "session-card",
+        revision: 1,
+        contract: 1,
+        content: { ref: "beacon/session-card", digest: service.fixtureCardDigest! },
+        facts: { summary: "the skills in the registry" },
+        observedAt: new Date().toISOString(),
+      },
     })
 
     const after = await ask(service, request)
     const card = after.deliveries.find((delivery) => delivery.id === "accountability-card")
     assert.ok(card, "the card is due")
     assert.match(card.text, /the skills in the registry/)
-    assert.equal(card.owner, "request-contract")
+    assert.equal(card.owner, "beacon")
   } finally {
     await service.close()
     rmSync(configDir, { recursive: true, force: true })
